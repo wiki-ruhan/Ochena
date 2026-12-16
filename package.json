@@ -1,0 +1,17 @@
+{
+  "name": "ochena-voice",
+  "version": "1.0.0",
+  "description": "Random voice-only chat with strangers (Ome TV style, audio only)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.0"
+  }
+}
