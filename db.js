@@ -53,6 +53,7 @@ function pgStore(url) {
           created_at timestamptz not null default now(),
           primary key (user_a, user_b)
         );
+        create table if not exists friend_labels (owner int not null, friend int not null, label text not null, primary key (owner, friend));
         create table if not exists site_stats (key text primary key, value bigint not null default 0);
         create table if not exists visitors (id text primary key, first_seen timestamptz not null default now());
         create table if not exists dm_messages (
@@ -72,6 +73,7 @@ function pgStore(url) {
       const [x, y] = a < b ? [a, b] : [b, a];
       await pool.query('delete from friends where user_a=$1 and user_b=$2', [x, y]);
       await pool.query('delete from dm_messages where (from_id=$1 and to_id=$2) or (from_id=$2 and to_id=$1)', [a, b]);
+      await pool.query('delete from friend_labels where (owner=$1 and friend=$2) or (owner=$2 and friend=$1)', [a, b]);
     },
     async areFriends(a, b) {
       const [x, y] = a < b ? [a, b] : [b, a];
@@ -81,12 +83,17 @@ function pgStore(url) {
     async listFriends(uid) {
       const r = await pool.query(`
         select u.id, u.username, u.avatar, u.gender,
+          (select label from friend_labels l where l.owner=$1 and l.friend=u.id) as label,
           (select max(created_at) from dm_messages m where (m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id)) as last_at,
           (select body from dm_messages m where (m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id) order by created_at desc limit 1) as last_body
         from friends f join users u on u.id = case when f.user_a=$1 then f.user_b else f.user_a end
         where f.user_a=$1 or f.user_b=$1
         order by last_at desc nulls last, u.username`, [uid]);
-      return r.rows.map(x => ({ id: x.id, username: x.username, avatar: x.avatar, gender: x.gender, lastAt: x.last_at, lastBody: x.last_body }));
+      return r.rows.map(x => ({ id: x.id, username: x.username, avatar: x.avatar, gender: x.gender, label: x.label || 'friend', lastAt: x.last_at, lastBody: x.last_body }));
+    },
+    async setFriendLabel(owner, friend, label) {
+      await pool.query(`insert into friend_labels (owner, friend, label) values ($1,$2,$3)
+        on conflict (owner, friend) do update set label = excluded.label`, [owner, friend, label]);
     },
     async saveDm(m) {
       const r = await pool.query('insert into dm_messages (id, from_id, to_id, body) values ($1,$2,$3,$4) returning created_at', [m.id, m.from, m.to, m.body]);
@@ -162,7 +169,7 @@ function fileStore(dir) {
   const socialFile = path.join(dir, 'social.json');
   let users = [];
   let nextId = 1;
-  let social = { friends: [], dms: [] };
+  let social = { friends: [], dms: [], labels: {} };
   const statsFile = path.join(dir, 'stats.json');
   let stats = { visitors: [], matches: 0 };
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
@@ -175,7 +182,7 @@ function fileStore(dir) {
     async init() {
       if (fs.existsSync(usersFile)) users = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
       nextId = users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
-      if (fs.existsSync(socialFile)) social = JSON.parse(fs.readFileSync(socialFile, 'utf8'));
+      if (fs.existsSync(socialFile)) social = { labels: {}, ...JSON.parse(fs.readFileSync(socialFile, 'utf8')) };
       if (fs.existsSync(statsFile)) stats = { visitors: [], matches: 0, ...JSON.parse(fs.readFileSync(statsFile, 'utf8')) };
     },
     async getStats() { return { visitors: stats.visitors.length, matches: stats.matches }; },
@@ -189,6 +196,7 @@ function fileStore(dir) {
       const k = pairKey(a, b);
       social.friends = social.friends.filter(x => x !== k);
       social.dms = social.dms.filter(m => !inPair(m, a, b));
+      delete social.labels[`${a}>${b}`]; delete social.labels[`${b}>${a}`];
       saveSocial();
     },
     async areFriends(a, b) { return social.friends.includes(pairKey(a, b)); },
@@ -201,10 +209,11 @@ function fileStore(dir) {
         if (!other) continue;
         const msgs = social.dms.filter(m => inPair(m, uid, other.id));
         const last = msgs[msgs.length - 1];
-        out.push({ id: other.id, username: other.username, avatar: other.avatar, gender: other.gender || null, lastAt: last ? last.at : null, lastBody: last ? last.body : null });
+        out.push({ id: other.id, username: other.username, avatar: other.avatar, gender: other.gender || null, label: social.labels[`${uid}>${other.id}`] || 'friend', lastAt: last ? last.at : null, lastBody: last ? last.body : null });
       }
       return out.sort((p, q) => String(q.lastAt || '').localeCompare(String(p.lastAt || '')) || p.username.localeCompare(q.username));
     },
+    async setFriendLabel(owner, friend, label) { social.labels[`${owner}>${friend}`] = label; saveSocial(); },
     async saveDm(m) { const row = { ...m, at: new Date().toISOString() }; social.dms.push(row); saveSocial(); return row; },
     async listDm(a, b, before, limit) {
       const msgs = social.dms.filter(m => inPair(m, a, b) && (!before || m.at < new Date(before).toISOString()));

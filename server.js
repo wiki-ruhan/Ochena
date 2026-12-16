@@ -14,12 +14,22 @@ const REPORT_BAN_THRESHOLD = Number(process.env.REPORT_BAN_THRESHOLD) || 3; // d
 const BAN_MINUTES = Number(process.env.BAN_MINUTES) || 60;
 const LOG_RETENTION_DAYS = Number(process.env.LOG_RETENTION_DAYS) || 90;
 const MAX_MEDIA_BYTES = 10 * 1024 * 1024; // 10 MB per photo / video / voice message
-const MAX_REQUESTS = 2;                   // permission requests per stranger, per type
+const MAX_REQUESTS = 5;                   // permission (call, media, link) requests per stranger, per type
 
 const AVATAR_COUNT = 12;
 const GENDERS = ['male', 'female', 'other'];
 const PURPOSES = ['adda', 'casual', 'bored', 'buddy'];
 const MATCH_WITH = ['anyone', 'male', 'female'];
+// Interests are picked from this list only (no free text)
+const INTERESTS = ['movies', 'music', 'coding', 'engineering', 'cricket', 'football', 'gaming', 'anime', 'books', 'travel',
+  'food', 'photography', 'art', 'fitness', 'study', 'business', 'technology', 'fashion', 'languages', 'poetry',
+  'science', 'cars', 'nature', 'pets', 'memes', 'cooking', 'dance', 'history', 'startups', 'singing'];
+const CITIES = ['Dhaka', 'Chattogram', 'Sylhet', 'Rajshahi', 'Khulna', 'Barishal', 'Rangpur', 'Mymensingh', 'Cumilla', 'Gazipur',
+  'Narayanganj', 'Bogura', 'Dinajpur', "Cox's Bazar", 'Jashore', 'Outside Bangladesh'];
+const LANGS = ['english', 'bangla', 'banglish'];
+const MOODS = ['chatty', 'bored', 'curious', 'chill', 'need-advice', 'night-owl', 'just-listening'];
+const FRIEND_LABELS = ['bestfriend', 'bestie', 'liked', 'friend'];
+const cleanAge = a => { const n = Number(a); return Number.isInteger(n) && n >= 18 && n <= 99 ? n : null; };
 
 const app = express();
 app.set('trust proxy', true);
@@ -50,13 +60,17 @@ const checkLimit = rateLimiter(60 * 1000, 60);
 
 function cleanProfile(d = {}) {
   const interests = Array.isArray(d.interests)
-    ? [...new Set(d.interests.filter(x => typeof x === 'string').map(x => x.trim().toLowerCase().slice(0, 24)).filter(Boolean))].slice(0, 5)
+    ? [...new Set(d.interests.filter(x => INTERESTS.includes(x)))].slice(0, 5)
     : [];
   return {
     gender: GENDERS.includes(d.gender) ? d.gender : null,
     purpose: PURPOSES.includes(d.purpose) ? d.purpose : 'casual',
     matchWith: MATCH_WITH.includes(d.matchWith) ? d.matchWith : 'anyone',
     interests,
+    age: cleanAge(d.age),
+    city: CITIES.includes(d.city) ? d.city : null,
+    lang: LANGS.includes(d.lang) ? d.lang : null,
+    mood: MOODS.includes(d.mood) ? d.mood : null,
   };
 }
 const validAvatar = a => Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT;
@@ -262,7 +276,8 @@ function guestName() {
 }
 
 function publicProfile(u) {
-  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId };
+  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId,
+    age: u.age || null, city: u.city || null, lang: u.lang || null, mood: u.mood || null, interests: u.interests };
 }
 const PERM_TYPES = ['calls', 'video', 'media', 'links'];
 const cleanPerms = d => ({ calls: !!(d && d.calls), video: !!(d && d.video), media: !!(d && d.media), links: !!(d && d.links) });
@@ -285,18 +300,32 @@ function endPair(u) {
   }
 }
 
-const accepts = (a, b) => !a.matchWith || a.matchWith === 'anyone' || b.gender === a.matchWith;
+// Gender is a preference, not a filter: we wait a few seconds for someone who fits,
+// then anyone can be matched. Purposes (Adda, Casual...) also mix freely; a shared one just ranks higher.
+const PREF_WAIT_MS = 6000;
+const genderOk = (a, b) => !a.matchWith || a.matchWith === 'anyone' || b.gender === a.matchWith;
+const patient = (a, now) => now - (a.findAt || 0) >= PREF_WAIT_MS;
+function canPair(u, o, now) {
+  if (avoid(u, o)) return false;
+  return (genderOk(u, o) || patient(u, now)) && (genderOk(o, u) || patient(o, now));
+}
+function pairScore(u, o, common) {
+  return (u.purpose === o.purpose ? 10 : 0) + common.length
+    + (u.matchWith && u.matchWith !== 'anyone' && genderOk(u, o) ? 20 : 0)
+    + (o.matchWith && o.matchWith !== 'anyone' && genderOk(o, u) ? 20 : 0)
+    + (u.lang && u.lang === o.lang ? 6 : 0) + (u.city && u.city === o.city ? 2 : 0);
+}
 
 function pickPartner(u, allowLast) {
   let best = -1, bestScore = -1, common = [];
+  const now = Date.now();
   for (let i = 0; i < queue.length; i++) {
     const o = users.get(queue[i]);
     if (!o || o.id === u.id || o.partner) continue;
-    if (!accepts(u, o) || !accepts(o, u)) continue;
-    if (avoid(u, o)) continue;
+    if (!canPair(u, o, now)) continue;
     if (!allowLast && (o.id === u.lastPartner || u.id === o.lastPartner)) continue;
     const c = u.interests.filter(x => o.interests.includes(x));
-    const score = (u.purpose === o.purpose ? 10 : 0) + c.length;
+    const score = pairScore(u, o, c);
     if (score > bestScore) { best = i; bestScore = score; common = c; } // ties: longest waiting wins
   }
   return { best, common };
@@ -310,6 +339,21 @@ function tryMatch(u) {
   queue.splice(best, 1);
   pairUp(u, o, common);
 }
+
+// People waiting with a gender preference get matched with anyone once they've waited long enough
+setInterval(() => {
+  const now = Date.now();
+  for (const id of [...queue]) {
+    const u = users.get(id);
+    if (!u || u.partner || !queue.includes(id) || !patient(u, now)) continue;
+    let { best, common } = pickPartner(u, false);
+    if (best === -1) ({ best, common } = pickPartner(u, true));
+    if (best === -1) continue;
+    const o = users.get(queue[best]);
+    removeFromQueue(u.id); removeFromQueue(o.id);
+    pairUp(u, o, common);
+  }
+}, 1500).unref();
 
 function pairUp(u, o, common, direct) {
   resetPairState(u); resetPairState(o);
@@ -362,7 +406,7 @@ io.on('connection', socket => {
     userId: acct ? acct.id : null,
     name: acct ? acct.username : (socket.data.guestName || guestName()),
     avatar: acct ? acct.avatar : randomAvatar(),
-    gender: null, purpose: 'casual', matchWith: 'anyone', interests: [],
+    gender: null, purpose: 'casual', matchWith: 'anyone', interests: [], age: null, city: null, lang: null, mood: null, findAt: 0,
     perms: { calls: false, video: false, media: false, links: false }, room: null,
     lastPartner: null, lastFind: 0, logged: false,
     mediaWindow: { start: Date.now(), bytes: 0, count: 0 },
@@ -398,6 +442,9 @@ io.on('connection', socket => {
     u.listed = !!d.listed;
     if (d.gender === 'male' || d.gender === 'female' || d.gender === null) u.gender = d.gender;
     if (['adda', 'casual', 'bored', 'buddy'].includes(d.purpose)) u.purpose = d.purpose;
+    if ('mood' in d) u.mood = MOODS.includes(d.mood) ? d.mood : null;
+    if ('city' in d) u.city = CITIES.includes(d.city) ? d.city : null;
+    if ('age' in d) u.age = cleanAge(d.age);
   });
   socket.on('who', (_d, ack) => {
     if (typeof ack !== 'function') return;
@@ -407,7 +454,7 @@ io.on('connection', socket => {
       const st = statusOf(x);
       counts[st]++;
       if (x === u || !x.listed || people.length >= 80 || avoid(u, x)) continue;
-      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, purpose: x.purpose, status: st, friendable: !!x.userId });
+      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
     people.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
@@ -427,11 +474,15 @@ io.on('connection', socket => {
     const t = users.get(pubIndex.get(d.to));
     const now = Date.now();
     if (now - u.inviteWindow.start > 60000) u.inviteWindow = { start: now, count: 0 };
-    if (u.inviteWindow.count >= 6) return reply({ ok: false, error: 'Too many requests. Wait a minute and try again.' });
+    if (u.inviteWindow.count >= 10) return reply({ ok: false, error: 'Too many requests. Wait a minute and try again.' });
     if (!t || t === u || !t.listed) return reply({ ok: false, error: 'That person is no longer online.' });
     if (!reachable(t) || avoid(u, t)) return reply({ ok: false, error: `${t.name} is busy right now.` });
     if (u.partner) return reply({ ok: false, error: 'Finish your chat first.' });
     if (isBanned(u)) return reply({ ok: false, error: 'You cannot send requests right now.' });
+    u.asked = u.asked || new Map();
+    const n = u.asked.get(t.pub) || 0;
+    if (n >= 5) return reply({ ok: false, error: `You've asked ${t.name} 5 times already.` });
+    u.asked.set(t.pub, n + 1);
     u.inviteWindow.count++;
     clearOut(u, true);
     Object.assign(u, cleanProfile(d.prefs || {}));
@@ -498,6 +549,7 @@ io.on('connection', socket => {
     if (u.userId && validAvatar(data.avatar)) u.avatar = data.avatar; // only accounts choose avatars
     u.perms = cleanPerms(data.perms);
     if (u.room) leaveRoom(u);
+    u.findAt = Date.now();
     // someone this person promised to "talk next" goes first
     if (u.nextUp) {
       const f = users.get(pubIndex.get(u.nextUp));
@@ -549,8 +601,103 @@ io.on('connection', socket => {
     const id = cleanId(m.id);
     if (!msg || !id) return reply({ ok: false, reason: 'bad' });
     if (URL_RE.test(msg) && !p.perms.links) return reply({ ok: false, reason: 'links-off' });
-    p.socket.emit('chat', { id, text: msg });
+    let replyTo = null;
+    if (m.reply && cleanId(m.reply.id) && typeof m.reply.text === 'string') {
+      replyTo = { id: m.reply.id, text: m.reply.text.slice(0, 140), mine: !!m.reply.mine };
+    }
+    p.socket.emit('chat', { id, text: msg, reply: replyTo });
     reply({ ok: true });
+  });
+  // reactions and "seen" receipts (passed through live, never stored)
+  const REACTIONS = ['heart', 'laugh', 'wow', 'like'];
+  socket.on('react', (m = {}) => {
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (p && id && (m.r === null || REACTIONS.includes(m.r))) p.socket.emit('react', { id, r: m.r });
+  });
+  // ----- stickers, edits, vanish mode, polls, nudges (all live, nothing stored) -----
+  const STICKERS = ['hi', 'hello', 'lol', 'thanks', 'wow', 'love', 'sorry', 'ok', 'night', 'bye', 'yes', 'hmm'];
+  socket.on('sticker', (m = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (!p || !id || !STICKERS.includes(m.s)) return reply({ ok: false });
+    p.socket.emit('sticker', { id, s: m.s });
+    reply({ ok: true });
+  });
+  socket.on('edit', (m = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (!p || !id || typeof m.text !== 'string') return reply({ ok: false });
+    const text = m.text.trim().slice(0, 1000);
+    if (!text) return reply({ ok: false });
+    if (URL_RE.test(text) && !p.perms.links) return reply({ ok: false, reason: 'links-off' });
+    p.socket.emit('edited', { id, text });
+    reply({ ok: true });
+  });
+  socket.on('vanish', (m = {}) => {
+    const p = partnerOf(u);
+    if (p) p.socket.emit('vanish', { on: !!(m && m.on) });
+  });
+  socket.on('poll', (m = {}) => {
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (!p || !id || typeof m.q !== 'string' || !Array.isArray(m.options)) return;
+    const options = m.options.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 60)).slice(0, 4);
+    const q = m.q.trim().slice(0, 140);
+    if (!q || options.length < 2) return;
+    p.socket.emit('poll', { id, q, options });
+  });
+  socket.on('vote', (m = {}) => {
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    const i = Number(m && m.i);
+    if (p && id && Number.isInteger(i) && i >= -1 && i < 4) p.socket.emit('vote', { id, i });
+  });
+  socket.on('nudge', () => {
+    const p = partnerOf(u);
+    const now = Date.now();
+    if (!p || now - (u.lastNudge || 0) < 8000) return;
+    u.lastNudge = now;
+    p.socket.emit('nudge');
+  });
+  socket.on('seen', (m = {}) => {
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (p && id) p.socket.emit('seen', { id });
+  });
+  // Change your name, age, city, mood or language in the middle of a chat
+  socket.on('profile-update', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const changes = [];
+    if (typeof d.name === 'string' && d.name.trim() && d.name.trim() !== u.name) {
+      if (u.userId) return reply({ ok: false, error: 'Account names can\'t be changed. Guests can change their name anytime.' });
+      const r = await guestNameProblem(d.name);
+      if (r.error) return reply({ ok: false, error: r.error });
+      if (![...users.values()].some(o => o !== u && o.name === u.name)) onlineNames.delete(u.name);
+      changes.push(`changed their name from ${u.name} to ${r.name}`);
+      u.name = r.name; onlineNames.add(u.name);
+    }
+    const c = cleanProfile({ ...u, ...d, interests: u.interests });
+    if ('age' in d && c.age !== u.age) { changes.push(c.age ? `is ${c.age}` : 'removed their age'); u.age = c.age; }
+    if ('city' in d && c.city !== u.city) { changes.push(c.city ? `is from ${c.city}` : 'removed their city'); u.city = c.city; }
+    if ('mood' in d && c.mood !== u.mood) { u.mood = c.mood; if (c.mood) changes.push('updated their mood'); }
+    if ('lang' in d && c.lang !== u.lang) { u.lang = c.lang; if (c.lang) changes.push('updated their chat language'); }
+    if ('gender' in d && c.gender !== u.gender) { u.gender = c.gender; }
+    const p = partnerOf(u);
+    if (p && changes.length) p.socket.emit('partner-updated', { profile: publicProfile(u), changes });
+    reply({ ok: true, name: u.name, profile: publicProfile(u) });
+  });
+  socket.on('friend-label', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const fid = Number(d.id);
+    if (!u.userId || !Number.isInteger(fid) || !FRIEND_LABELS.includes(d.label)) return reply({ ok: false });
+    try {
+      if (!(await db.areFriends(u.userId, fid))) return reply({ ok: false });
+      await db.setFriendLabel(u.userId, fid, d.label);
+      reply({ ok: true });
+    } catch (e) { console.error('[label]', e.message); reply({ ok: false }); }
   });
   socket.on('unsend', (m = {}) => {
     const p = partnerOf(u);
@@ -662,7 +809,7 @@ io.on('connection', socket => {
   socket.on('game', (g = {}) => {
     const p = partnerOf(u);
     if (!p || !g || typeof g !== 'object') return;
-    if (!['tod', 'wyr', 'ice'].includes(g.game)) return;
+    if (!['tod', 'wyr', 'ice', 'ttl'].includes(g.game)) return;
     if (!['invite', 'accept', 'decline', 'move', 'pick', 'next', 'end'].includes(g.type)) return;
     const clean = { game: g.game, type: g.type };
     for (const k of ['choice', 'prompt', 'a', 'b', 'pick', 'round']) {
