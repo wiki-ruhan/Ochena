@@ -53,6 +53,8 @@ function pgStore(url) {
           created_at timestamptz not null default now(),
           primary key (user_a, user_b)
         );
+        create table if not exists site_stats (key text primary key, value bigint not null default 0);
+        create table if not exists visitors (id text primary key, first_seen timestamptz not null default now());
         create table if not exists dm_messages (
           id text primary key,
           from_id int not null, to_id int not null,
@@ -125,6 +127,22 @@ function pgStore(url) {
         [id, p.avatar, p.gender, p.purpose, p.matchWith, JSON.stringify(p.interests)]);
       return rowToUser(r.rows[0]);
     },
+    // Counters: unique devices (stored only as a one-way hash) and stranger matches
+    async getStats() {
+      const r = await pool.query('select key, value from site_stats');
+      const o = { visitors: 0, matches: 0 };
+      for (const x of r.rows) o[x.key] = Number(x.value);
+      return o;
+    },
+    async addVisitor(hash) {
+      const r = await pool.query('insert into visitors (id) values ($1) on conflict do nothing', [hash]);
+      if (r.rowCount === 1) await this.incStat('visitors', 1);
+      return r.rowCount === 1;
+    },
+    async incStat(key, n) {
+      await pool.query(`insert into site_stats (key, value) values ($1, $2)
+        on conflict (key) do update set value = site_stats.value + excluded.value`, [key, n]);
+    },
     async logConnection(row) {
       await pool.query(
         'insert into connection_logs (user_id, display_name, ip, user_agent, device) values ($1,$2,$3,$4,$5)',
@@ -145,6 +163,8 @@ function fileStore(dir) {
   let users = [];
   let nextId = 1;
   let social = { friends: [], dms: [] };
+  const statsFile = path.join(dir, 'stats.json');
+  let stats = { visitors: [], matches: 0 };
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
   function save() { write(usersFile, users); }
   function saveSocial() { write(socialFile, social); }
@@ -156,7 +176,14 @@ function fileStore(dir) {
       if (fs.existsSync(usersFile)) users = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
       nextId = users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
       if (fs.existsSync(socialFile)) social = JSON.parse(fs.readFileSync(socialFile, 'utf8'));
+      if (fs.existsSync(statsFile)) stats = { visitors: [], matches: 0, ...JSON.parse(fs.readFileSync(statsFile, 'utf8')) };
     },
+    async getStats() { return { visitors: stats.visitors.length, matches: stats.matches }; },
+    async addVisitor(hash) {
+      if (stats.visitors.includes(hash)) return false;
+      stats.visitors.push(hash); write(statsFile, stats); return true;
+    },
+    async incStat(key, n) { if (key === 'matches') { stats.matches += n; write(statsFile, stats); } },
     async addFriend(a, b) { const k = pairKey(a, b); if (!social.friends.includes(k)) { social.friends.push(k); saveSocial(); } },
     async removeFriend(a, b) {
       const k = pairKey(a, b);

@@ -151,6 +151,21 @@ const bans = new Map();    // 'ip:x' | 'user:id' -> bannedUntil
 const reports = new Map(); // target ip -> Set(reporter ips)
 const onlineNames = new Set();
 const userSockets = new Map(); // account id -> Set(socket), for friends + saved chats
+const crypto = require('crypto');
+const stats = { visitors: 0, matches: 0 }; // loaded from the database on start
+const STATS_SALT = process.env.SESSION_SECRET || 'ochena-local';
+const pubIndex = new Map(); // public id (shown in the online list) -> socket id
+const statsPayload = () => ({ online: users.size, visitors: stats.visitors, matches: stats.matches });
+function countMatch() {
+  stats.matches++;
+  db.incStat('matches', 1).catch(e => console.error('[stats]', e.message));
+}
+function statusOf(x) {
+  if (x.partner) return 'chatting';
+  if (x.room) return 'room';
+  if (queue.includes(x.id)) return 'searching';
+  return 'free';
+}
 
 function emitToUser(uid, ev, data) { for (const s of userSockets.get(uid) || []) s.emit(ev, data); }
 async function notifyFriends(uid, online) {
@@ -171,9 +186,10 @@ function peerCard(room, sid) {
 function roomPeers(room, except) { return [...room.members.keys()].filter(s => s !== except && users.has(s)).map(s => peerCard(room, s)); }
 function roomPublic(room) {
   const host = users.get(room.hostSid);
-  return { id: room.id, title: room.title, topic: room.topic, count: room.members.size, max: ROOM_MAX, host: host ? host.name : '', hostSid: room.hostSid };
+  return { id: room.id, title: room.title, topic: room.topic, kind: room.kind, private: room.private, count: room.members.size, max: roomMax(room), host: host ? host.name : '', hostSid: room.hostSid };
 }
-function roomList() { return [...rooms.values()].filter(r => r.members.size > 0).sort((a, b) => b.members.size - a.members.size || b.createdAt - a.createdAt).map(roomPublic); }
+const roomMax = r => (r.kind === 'video' ? 4 : ROOM_MAX);
+function roomList() { return [...rooms.values()].filter(r => r.members.size > 0 && !r.private).sort((a, b) => b.members.size - a.members.size || b.createdAt - a.createdAt).map(roomPublic); }
 function roomEmit(room, ev, data, except) { for (const sid of room.members.keys()) if (sid !== except) users.get(sid)?.socket.emit(ev, data); }
 let roomsTimer = null;
 function broadcastRooms() {
@@ -230,16 +246,17 @@ function guestName() {
 function publicProfile(u) {
   return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId };
 }
-const PERM_TYPES = ['calls', 'media', 'links'];
-const cleanPerms = d => ({ calls: !!(d && d.calls), media: !!(d && d.media), links: !!(d && d.links) });
+const PERM_TYPES = ['calls', 'video', 'media', 'links'];
+const cleanPerms = d => ({ calls: !!(d && d.calls), video: !!(d && d.video), media: !!(d && d.media), links: !!(d && d.links) });
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
 function removeFromQueue(id) { queue = queue.filter(q => q !== id); }
 const partnerOf = u => (u.partner ? users.get(u.partner) : null);
 
 function resetPairState(u) {
   u.partner = null; u.call = null; u.callVideo = false;
-  u.req = { calls: 0, media: 0, links: 0, friend: 0 };
-  u.pendingReq = { calls: false, media: false, links: false, friend: false };
+  u.req = { calls: 0, video: 0, media: 0, links: 0, friend: 0 };
+  u.pendingReq = { calls: false, video: false, media: false, links: false, friend: false };
+  u.heart = false;
 }
 function endPair(u) {
   const p = partnerOf(u);
@@ -272,14 +289,19 @@ function tryMatch(u) {
   if (best === -1) { queue.push(u.id); u.socket.emit('waiting'); return; }
   const o = users.get(queue[best]);
   queue.splice(best, 1);
+  pairUp(u, o, common);
+}
+
+function pairUp(u, o, common, direct) {
   resetPairState(u); resetPairState(o);
+  countMatch();
   u.partner = o.id; o.partner = u.id;
   u.lastPartner = o.id; o.lastPartner = u.id;
   const samePurpose = u.purpose === o.purpose ? u.purpose : null;
   const send = friend => {
     if (u.partner !== o.id) return; // they moved on while we checked
-    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common } });
-    o.socket.emit('matched', { partner: { ...publicProfile(u), friend }, common: { purpose: samePurpose, interests: common } });
+    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct });
+    o.socket.emit('matched', { partner: { ...publicProfile(u), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct });
   };
   if (u.userId && o.userId) db.areFriends(u.userId, o.userId).then(send, () => send(false));
   else send(false);
@@ -322,11 +344,21 @@ io.on('connection', socket => {
     name: acct ? acct.username : (socket.data.guestName || guestName()),
     avatar: acct ? acct.avatar : randomAvatar(),
     gender: null, purpose: 'casual', matchWith: 'anyone', interests: [],
-    perms: { calls: false, media: false, links: false }, room: null,
+    perms: { calls: false, video: false, media: false, links: false }, room: null,
     lastPartner: null, lastFind: 0, logged: false,
     mediaWindow: { start: Date.now(), bytes: 0, count: 0 },
   };
   u.dmWindow = { start: Date.now(), count: 0 };
+  u.pub = crypto.randomBytes(6).toString('hex');
+  u.listed = false;          // shown in "Online now" only after the person's app says so (they can turn it off)
+  u.outInvite = null;        // { to: pub, timer }
+  u.inviteWindow = { start: Date.now(), count: 0 };
+  pubIndex.set(u.pub, socket.id);
+  const dev = socket.handshake.auth && socket.handshake.auth.device;
+  if (typeof dev === 'string' && /^[a-z0-9]{16,40}$/i.test(dev)) {
+    const hash = crypto.createHash('sha256').update(STATS_SALT + ':' + dev).digest('hex').slice(0, 32);
+    db.addVisitor(hash).then(isNew => { if (isNew) stats.visitors++; }, e => console.error('[stats]', e.message));
+  }
   resetPairState(u);
   users.set(socket.id, u);
   if (u.userId) {
@@ -338,6 +370,73 @@ io.on('connection', socket => {
   onlineNames.add(u.name);
   socket.emit('hello', { name: u.name, avatar: u.avatar, registered: !!acct, named: !!(acct || socket.data.guestName) });
   socket.emit('online', users.size);
+  socket.emit('stats', statsPayload());
+  socket.emit('you-pub', u.pub);
+
+  // ----- "Online now" list + tap to connect -----
+  socket.on('presence', (d = {}) => {
+    u.listed = !!d.listed;
+    if (d.gender === 'male' || d.gender === 'female' || d.gender === null) u.gender = d.gender;
+    if (['adda', 'casual', 'bored', 'buddy'].includes(d.purpose)) u.purpose = d.purpose;
+  });
+  socket.on('who', (_d, ack) => {
+    if (typeof ack !== 'function') return;
+    const counts = { free: 0, searching: 0, chatting: 0, room: 0 };
+    const people = [];
+    for (const x of users.values()) {
+      const st = statusOf(x);
+      counts[st]++;
+      if (x === u || !x.listed || people.length >= 80) continue;
+      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, purpose: x.purpose, status: st, friendable: !!x.userId });
+    }
+    const order = { free: 0, searching: 1, chatting: 2, room: 3 };
+    people.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
+    ack({ people, counts, ...statsPayload() });
+  });
+  const available = x => x && !x.partner && !x.room;
+  const clearOut = (x, notify) => {
+    if (!x.outInvite) return;
+    clearTimeout(x.outInvite.timer);
+    const t = users.get(pubIndex.get(x.outInvite.to));
+    if (t && notify) t.socket.emit('direct-cancelled', { from: x.pub });
+    x.outInvite = null;
+  };
+  socket.on('direct-request', (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = users.get(pubIndex.get(d.to));
+    const now = Date.now();
+    if (now - u.inviteWindow.start > 60000) u.inviteWindow = { start: now, count: 0 };
+    if (u.inviteWindow.count >= 6) return reply({ ok: false, error: 'Too many requests. Wait a minute and try again.' });
+    if (!t || t === u || !t.listed) return reply({ ok: false, error: 'That person is no longer online.' });
+    if (!available(t)) return reply({ ok: false, error: `${t.name} is busy right now.` });
+    if (isBanned(u)) return reply({ ok: false, error: 'You cannot send requests right now.' });
+    u.inviteWindow.count++;
+    clearOut(u, true);
+    Object.assign(u, cleanProfile(d.prefs || {}));
+    u.perms = cleanPerms(d.prefs && d.prefs.perms);
+    u.outInvite = { to: t.pub, timer: setTimeout(() => {
+      if (!u.outInvite || u.outInvite.to !== t.pub) return;
+      u.outInvite = null;
+      socket.emit('direct-expired', { to: t.pub, name: t.name });
+      t.socket.emit('direct-cancelled', { from: u.pub });
+    }, 25000) };
+    t.socket.emit('direct-invite', { from: u.pub, name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, expiresIn: 25000 });
+    reply({ ok: true, name: t.name });
+  });
+  socket.on('direct-cancel', () => clearOut(u, true));
+  socket.on('direct-answer', (d = {}) => {
+    const f = users.get(pubIndex.get(d.from));
+    if (!f || !f.outInvite || f.outInvite.to !== u.pub) return socket.emit('direct-gone');
+    clearOut(f, false);
+    if (!d.yes) { f.socket.emit('direct-declined', { name: u.name }); return; }
+    if (!available(f) || !available(u)) { socket.emit('direct-gone'); f.socket.emit('direct-declined', { name: u.name, busy: true }); return; }
+    Object.assign(u, cleanProfile(d.prefs || {}));
+    u.perms = cleanPerms(d.prefs && d.prefs.perms);
+    removeFromQueue(u.id); removeFromQueue(f.id);
+    u.lastPartner = f.id; f.lastPartner = u.id;
+    const common = f.interests.filter(x => u.interests.includes(x));
+    pairUp(f, u, common, true);
+  });
 
   // Connection log (IP, device, network) for safety and abuse prevention — see /privacy
   const logIt = device => {
@@ -440,9 +539,9 @@ io.on('connection', socket => {
   socket.on('call-invite', (d = {}) => {
     const p = partnerOf(u);
     if (!p) return;
-    if (!p.perms.calls) return socket.emit('call-unavailable', { reason: 'not-allowed' });
-    if (u.call || p.call) return socket.emit('call-unavailable', { reason: 'busy' });
     const video = !!(d && d.video);
+    if (!(video ? p.perms.video : p.perms.calls)) return socket.emit('call-unavailable', { reason: 'not-allowed', video });
+    if (u.call || p.call) return socket.emit('call-unavailable', { reason: 'busy' });
     u.call = 'outgoing'; p.call = 'incoming'; u.callVideo = p.callVideo = video;
     p.socket.emit('call-incoming', { video });
   });
@@ -503,13 +602,31 @@ io.on('connection', socket => {
   socket.on('game', (g = {}) => {
     const p = partnerOf(u);
     if (!p || !g || typeof g !== 'object') return;
-    if (!['tod', 'wyr'].includes(g.game)) return;
+    if (!['tod', 'wyr', 'ice'].includes(g.game)) return;
     if (!['invite', 'accept', 'decline', 'move', 'pick', 'next', 'end'].includes(g.type)) return;
     const clean = { game: g.game, type: g.type };
     for (const k of ['choice', 'prompt', 'a', 'b', 'pick', 'round']) {
       if (g[k] !== undefined) clean[k] = typeof g[k] === 'string' ? g[k].slice(0, 300) : Number(g[k]) || 0;
     }
     p.socket.emit('game', clean);
+  });
+
+  // ----- hearts: both send one -> friends (needs accounts) -----
+  socket.on('heart', async () => {
+    const p = partnerOf(u);
+    if (!p || u.heart) return;
+    u.heart = true;
+    p.socket.emit('heart-received');
+    if (!p.heart) return socket.emit('heart-result', { ok: true, waiting: true });
+    if (!u.userId || !p.userId) {
+      socket.emit('heart-result', { ok: false, reason: 'guest' });
+      p.socket.emit('heart-result', { ok: false, reason: 'guest' });
+      return;
+    }
+    await db.addFriend(u.userId, p.userId);
+    const card = x => ({ id: x.userId, username: x.name, avatar: x.avatar, gender: x.gender, online: true });
+    emitToUser(p.userId, 'friend-added', { friend: card(u), viaHeart: true });
+    emitToUser(u.userId, 'friend-added', { friend: card(p), viaHeart: true });
   });
 
   // ----- friends: both people need accounts -----
@@ -593,10 +710,12 @@ io.on('connection', socket => {
     const title = typeof d.title === 'string' ? d.title.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     if (title.length < 3) return reply({ ok: false, error: 'Give the room a name (3–40 characters)' });
     const topic = ROOM_TOPICS.includes(d.topic) ? d.topic : 'adda';
+    const kind = d.kind === 'video' ? 'video' : 'voice';
+    const priv = !!d.private;
     if ([...rooms.values()].some(r => r.hostSid === u.id)) return reply({ ok: false, error: 'You already host a room' });
     if (rooms.size >= 200) return reply({ ok: false, error: 'Too many rooms right now. Try again soon.' });
     let id; do { id = Math.random().toString(36).slice(2, 10); } while (rooms.has(id));
-    rooms.set(id, { id, title, topic, hostSid: u.id, members: new Map(), createdAt: Date.now() });
+    rooms.set(id, { id, title, topic, kind, private: priv, hostSid: u.id, members: new Map(), createdAt: Date.now() });
     reply({ ok: true, id });
   });
   socket.on('room-join', (d = {}, ack) => {
@@ -604,7 +723,7 @@ io.on('connection', socket => {
     const room = rooms.get(String(d.id || ''));
     if (!room) return reply({ ok: false, error: 'This room has closed' });
     if (u.room === room.id) return reply({ ok: true, room: roomPublic(room), peers: roomPeers(room, u.id), you: u.id });
-    if (room.members.size >= ROOM_MAX) return reply({ ok: false, error: 'This room is full' });
+    if (room.members.size >= roomMax(room)) return reply({ ok: false, error: 'This room is full' });
     if (room.kicked && room.kicked.has(u.ip)) return reply({ ok: false, error: 'The host removed you from this room' });
     endPair(u); removeFromQueue(u.id);
     if (u.room) leaveRoom(u);
@@ -666,6 +785,8 @@ io.on('connection', socket => {
   });
 
   socket.on('disconnect', () => {
+    clearOut(u, true);
+    pubIndex.delete(u.pub);
     endPair(u);
     removeFromQueue(u.id);
     if (u.room) leaveRoom(u);
@@ -678,12 +799,13 @@ io.on('connection', socket => {
   });
 });
 
-setInterval(() => io.emit('online', users.size), 4000);
+setInterval(() => { io.emit('online', users.size); io.emit('stats', statsPayload()); }, 4000);
 
 const purge = () => db.purgeLogs(LOG_RETENTION_DAYS).catch(e => console.error('[purge]', e.message));
 setInterval(purge, 24 * 3600 * 1000).unref();
 
-db.init().then(() => {
+db.init().then(async () => {
+  Object.assign(stats, await db.getStats());
   purge();
   server.listen(PORT, () => console.log(`Ochena running on http://localhost:${PORT} (storage: ${db.kind})`));
 }).catch(e => { console.error('Database setup failed:', e); process.exit(1); });
