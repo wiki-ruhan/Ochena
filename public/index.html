@@ -32,6 +32,7 @@
       <button type="button" data-nav="friends">Friends<span class="nav-badge" data-badge hidden></span></button>
     </nav>
     <div class="top-right">
+      <a class="help-btn" href="#howto" id="helpBtn" aria-label="How to use Ochena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-4h2v2h-2zm1-10a4 4 0 0 0-4 4h2a2 2 0 1 1 3 1.7c-1.2.7-2 1.6-2 3.3h2c0-1 .4-1.4 1.3-2A4 4 0 0 0 12 6Z"/></svg><span>How to use</span></a>
       <span class="online"><i class="dot"></i><span id="onlineText">—</span></span>
       <span class="me-chip" id="meChip"><span id="meFace"></span><span id="meName">…</span></span>
     </div>
@@ -187,10 +188,10 @@
       <div class="board-chart" id="boardChart" role="img" aria-label="Who is online">
         <div class="bar" id="boardBar"><i data-k="free"></i><i data-k="searching"></i><i data-k="chatting"></i><i data-k="room"></i></div>
         <ul class="legend">
-          <li data-k="free"><span class="sw"></span>Free <b id="cFree">0</b></li>
-          <li data-k="searching"><span class="sw"></span>Searching <b id="cSearching">0</b></li>
-          <li data-k="chatting"><span class="sw"></span>Chatting <b id="cChatting">0</b></li>
-          <li data-k="room"><span class="sw"></span>In rooms <b id="cRoom">0</b></li>
+          <li data-k="free"><span class="sw"></span>Free <b id="cFree" data-c="free">0</b></li>
+          <li data-k="searching"><span class="sw"></span>Searching <b id="cSearching" data-c="searching">0</b></li>
+          <li data-k="chatting"><span class="sw"></span>Chatting <b id="cChatting" data-c="chatting">0</b></li>
+          <li data-k="room"><span class="sw"></span>In rooms <b id="cRoom" data-c="room">0</b></li>
         </ul>
       </div>
       <div class="people" id="people"></div>
@@ -198,6 +199,98 @@
         <b>No one else is showing right now</b>
         <span>Start chatting and Ochena will pair you with the next person who comes online.</span>
       </div>
+    </section>
+
+    <section class="howto" id="howto" aria-labelledby="howtoTitle">
+      <h2 id="howtoTitle">How to use Ochena</h2>
+      <p class="howto-lede">Everything you can do here, in plain steps. Tap a topic to open it.</p>
+
+      <details open>
+        <summary>Get started in 4 steps</summary>
+        <ol>
+          <li>Type the name you want people to see. You can come as a guest, or make an account to keep friends and pick your avatar.</li>
+          <li>Choose <b>I am</b> (optional), <b>I'm here for</b> (Adda, Casual, Bored or Buddy Talking) and <b>Match me with</b>.</li>
+          <li>Add up to 5 interests, like music or cricket. People who share them are matched with you first.</li>
+          <li>Tap <b>Start chatting</b>. Ochena finds someone and opens a text chat.</li>
+        </ol>
+      </details>
+
+      <details>
+        <summary>Chatting with a stranger</summary>
+        <ul>
+          <li>Type in the box at the bottom and tap send, or press Enter. Press Shift and Enter for a new line.</li>
+          <li>Long chats scroll inside the chat window, and the typing box stays in place. If new messages arrive while you're reading older ones, tap <b>New messages</b> to jump down.</li>
+          <li>Tap one of your own messages and choose <b>Unsend</b> to delete it for both of you.</li>
+          <li><b>Next</b> ends this chat and finds someone new. <b>Stop</b> ends the chat and takes you back home.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Calls, video, photos and links</summary>
+        <ul>
+          <li>Nothing but text works until the other person allows it. Use the switches <b>Allow voice calls</b>, <b>Allow video calls</b>, <b>Allow photos &amp; media</b> and <b>Allow links</b>.</li>
+          <li>If something is locked, tapping it sends a request. Each person can ask at most 2 times per chat.</li>
+          <li>During a call, use <b>Mute</b>, <b>Speaker</b> (loud speaker or quieter phone mode) and <b>Camera</b>. In a video call, <b>Flip</b> switches between your front and back camera.</li>
+          <li>Photos arrive blurred. Tap to view. A view-once photo disappears after one look, and photos, videos and voice messages can't be downloaded.</li>
+          <li>Tap the microphone next to the typing box to record a voice message, then tap send. It needs <b>Allow photos &amp; media</b> from the other person.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Games and icebreakers</summary>
+        <ul>
+          <li>Use the buttons above the typing box: <b>Truth or Dare</b>, <b>Icebreaker</b> and <b>Would you rather</b>.</li>
+          <li>Truth or Dare and Would you rather start when the other person agrees. You can always skip a dare.</li>
+          <li>Icebreaker shows the same question to both of you. Tap <b>Another question</b> for a new one.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Online now: ask someone directly</summary>
+        <ul>
+          <li>The home page and the search screen show how many people are free, searching, chatting or in rooms, and who they are.</li>
+          <li>Tap a person to ask them to chat. They see a pop-up and can choose <b>Chat now</b> or <b>Not now</b>.</li>
+          <li>If they're already chatting, they can choose <b>Switch now</b> to move to you straight away, or <b>Talk next</b> to be connected to you as soon as their current chat ends.</li>
+          <li>Don't want to appear in the list? Switch off <b>Show me in Online now</b> on the home page.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Hearts and friends</summary>
+        <ul>
+          <li>Liked talking to someone? Tap the heart at the top of the chat.</li>
+          <li>If they send you a heart too, you become friends. You both need an account for this.</li>
+          <li>Open <b>Friends</b> to see who's online and continue your saved chat anytime. Removing a friend deletes the chat for both of you.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Voice rooms and video rooms</summary>
+        <ul>
+          <li>Open <b>Voice room</b> to join a group talk of up to 8 people, or <b>Video room</b> for up to 4 people on camera.</li>
+          <li>Tap <b>Start a voice room</b> or <b>Start a video room</b>, give it a name and a topic.</li>
+          <li>Switch on <b>Private</b> to keep it off the public list. Only people you send the link to can join. Use <b>Invite</b> to share the link.</li>
+          <li>The person who starts a room is the host and can remove people.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Dislike, report and staying safe</summary>
+        <ul>
+          <li><b>Dislike</b> skips the person, and Ochena won't match the two of you again for 5 minutes. They aren't told why.</li>
+          <li><b>Report</b> anyone who is rude, sexual, hateful or threatening. People reported by 3 different users are blocked for an hour.</li>
+          <li>Never share your phone number, address, passwords or money details with strangers.</li>
+          <li>You must be 18 or older to use Ochena. Read the full <a href="/privacy">privacy and rules</a>.</li>
+        </ul>
+      </details>
+
+      <details>
+        <summary>Put Ochena on your phone's home screen</summary>
+        <ul>
+          <li><b>Android (Chrome):</b> open the menu and tap <b>Add to Home screen</b> or <b>Install app</b>.</li>
+          <li><b>iPhone (Safari):</b> tap the Share button, then <b>Add to Home Screen</b>.</li>
+        </ul>
+      </details>
     </section>
   </main>
 
@@ -228,6 +321,9 @@
         </button>
         <button class="pill stop" id="stopBtn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop
+        </button>
+        <button class="pill dislike" id="dislikeBtn" type="button" disabled title="Skip, and don't match with them for 5 minutes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3H6c-.8 0-1.5.5-1.8 1.2l-3 7.1c-.1.2-.2.5-.2.7v2c0 1.1.9 2 2 2h6.3l-1 4.6v.3c0 .4.2.8.4 1.1L9.8 23l6.6-6.6c.4-.4.6-.9.6-1.4V5c0-1.1-.9-2-2-2Zm0 12-4.3 4.3L12 14H3v-2l3-7h9v10Zm4-12h4v12h-4z"/></svg>Dislike
         </button>
         <button class="pill report" id="reportBtn" type="button" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9l.4 2H20v9h-6l-.4-2H7v8H5Z"/></svg>Report
@@ -306,7 +402,10 @@
       </section>
 
       <section class="chatbox">
-        <div class="messages" id="messages" aria-live="polite"></div>
+        <div class="messages-wrap">
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <button type="button" class="jump" id="jumpBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v12l5-5 1.4 1.4L12 19.8l-7.4-7.4L6 11l5 5z"/></svg>New messages</button>
+        </div>
         <div class="typing" id="typing"><span class="dots"><i></i><i></i><i></i></span><span id="typingText">Typing…</span></div>
         <div class="quick" id="quickBar">
           <button type="button" id="qTod">Truth or Dare</button>
@@ -322,7 +421,7 @@
           <button type="button" class="round sm ghost" id="plusBtn" aria-label="More: photos, links, games" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
           </button>
-          <input id="msgInput" type="text" maxlength="1000" placeholder="Type a message…" disabled>
+          <textarea id="msgInput" rows="1" maxlength="1000" placeholder="Type a message…" enterkeyhint="send" disabled></textarea>
           <button type="button" class="round sm ghost" id="voiceBtn" aria-label="Record voice message" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
           </button>
@@ -450,6 +549,17 @@
     <p id="searchSub">Matching you by purpose and interests</p>
     <p class="search-online"><i class="dot"></i><span id="searchOnline">—</span></p>
     <button type="button" class="btn ghost-btn" id="searchStop">Stop</button>
+    <div class="search-board" id="searchBoard">
+      <div class="bar sb-bar" id="sBar"><i data-k="free"></i><i data-k="searching"></i><i data-k="chatting"></i><i data-k="room"></i></div>
+      <ul class="legend sb-legend">
+        <li data-k="free"><span class="sw"></span>Free <b data-c="free">0</b></li>
+        <li data-k="searching"><span class="sw"></span>Searching <b data-c="searching">0</b></li>
+        <li data-k="chatting"><span class="sw"></span>Chatting <b data-c="chatting">0</b></li>
+        <li data-k="room"><span class="sw"></span>In rooms <b data-c="room">0</b></li>
+      </ul>
+      <p class="sb-hint">Don't want to wait? Tap someone to ask them to chat.</p>
+      <div class="sb-people" id="sPeople"></div>
+    </div>
   </div>
 
   <!-- "+" menu -->
@@ -535,14 +645,15 @@
       <h3 id="inviteTitle">Someone wants to chat</h3>
       <p class="invite-sub" id="inviteSub"></p>
       <div class="sheet-actions">
+        <button type="button" class="btn primary" id="inviteYes">Chat now</button>
+        <button type="button" class="btn soft" id="inviteNext" hidden>Talk next</button>
         <button type="button" class="btn soft" id="inviteNo">Not now</button>
-        <button type="button" class="btn primary" id="inviteYes">Chat</button>
       </div>
     </div>
   </div>
   <div class="outgoing" id="outgoing" hidden>
     <span class="face sm" id="outFace"></span>
-    <span class="out-text"><b id="outName"></b><small>Waiting for them to accept…</small></span>
+    <span class="out-text"><b id="outName"></b><small id="outSub">Waiting for them to accept…</small></span>
     <button type="button" class="btn soft" id="outCancel">Cancel</button>
   </div>
 

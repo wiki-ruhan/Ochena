@@ -422,7 +422,9 @@
     chatState = s;
     $('partnerBar').dataset.state = s;
     const searching = s === 'searching' && chatEl.classList.contains('active');
+    const wasOpen = $('searchScreen').classList.contains('open');
     $('searchScreen').classList.toggle('open', searching);
+    if (searching && !wasOpen && typeof refreshWho === 'function') setTimeout(refreshWho, 30);
     document.body.classList.toggle('searching', searching);
     if (s !== 'searching') setSearchText();
   }
@@ -461,6 +463,8 @@
 
   socket.on('matched', ({ partner: p, common, direct }) => {
     if (chatState === 'idle' && direct && (outgoing || answering)) { showScreen(chatEl); prepareChat(); }
+    if (direct && partner) { endCallLocal(null); partner = null; } // switched over from another chat
+    if (!direct && outgoing) socket.emit('direct-cancel'); // matched with someone else while waiting
     outgoing = null; answering = false; $('outgoing').hidden = true;
     if (chatState === 'idle') { socket.emit('leave'); return; }
     clearTimeout(retryTimer);
@@ -526,6 +530,7 @@
     msgInput.disabled = sendBtn.disabled = !on;
     if (!on) { msgInput.value = ''; showTyping(false); }
     reportBtn.disabled = !on;
+    $('dislikeBtn').disabled = !on;
     $('theirPerms').hidden = !on;
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
@@ -536,6 +541,14 @@
   }
 
   nextBtn.onclick = () => { if (chatState !== 'idle') find(); };
+  // Dislike: skip, and don't get matched with them again for 5 minutes
+  $('dislikeBtn').onclick = () => {
+    if (!partner) return;
+    const name = partner.name;
+    socket.emit('dislike');
+    find();
+    setSearchText('Finding someone new…', `You won't be matched with ${name} for 5 minutes`);
+  };
   stopBtn.onclick = () => goHome();
   reportBtn.onclick = () => {
     if (!partner) return;
@@ -566,15 +579,44 @@
     $('homeError').textContent = errorText || '';
   }
 
+  // Size the chat to the visible screen, so the typing box sits just above the phone keyboard
+  function fitViewport() {
+    const vv = window.visualViewport;
+    const h = vv ? vv.height : window.innerHeight;
+    document.documentElement.style.setProperty('--app-h', h + 'px');
+    const tb = document.querySelector('.topbar');
+    if (tb) document.documentElement.style.setProperty('--top-h', tb.offsetHeight + 'px');
+    if (['chat', 'dm'].includes(document.body.dataset.screen) && window.scrollY) window.scrollTo(0, 0);
+  }
+  fitViewport();
+  window.addEventListener('resize', fitViewport);
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+  msgInput.addEventListener('focus', () => setTimeout(() => { fitViewport(); scrollDown(true); }, 250));
+
   // =====================================================================
   // Counters, "Online now" board, tap to connect
   // =====================================================================
   const fmtNum = n => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
+  // Numbers roll up to their new value
+  const shown = {};
+  function tweenNum(id, to) {
+    if (typeof to !== 'number') return;
+    const el = $(id), from = shown[id] ?? 0;
+    shown[id] = to;
+    if (from === to) { el.textContent = fmtNum(to); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmtNum(to); return; }
+    const t0 = performance.now(), dur = from === 0 ? 900 : 500;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmtNum(Math.round(from + (to - from) * e));
+      if (k < 1 && shown[id] === to) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
   function showStats(st) {
     if (!st) return;
-    $('stOnline').textContent = fmtNum(st.online);
-    $('stVisitors').textContent = fmtNum(st.visitors);
-    $('stMatches').textContent = fmtNum(st.matches);
+    tweenNum('stOnline', st.online); tweenNum('stVisitors', st.visitors); tweenNum('stMatches', st.matches);
   }
   socket.on('stats', showStats);
 
@@ -590,10 +632,11 @@
 
   const STATUS_LABEL = { free: 'Free', searching: 'Searching', chatting: 'Chatting', room: 'In a room' };
   let whoTimer = null, outgoing = null, answering = false, invite = null;
+  const searchOpen = () => $('searchScreen').classList.contains('open');
   function refreshWho() {
     clearTimeout(whoTimer);
-    whoTimer = setTimeout(refreshWho, 5000);
-    if (!homeEl.classList.contains('active') || document.hidden || !socket.connected) return;
+    whoTimer = setTimeout(refreshWho, searchOpen() ? 3000 : 5000);
+    if (!(homeEl.classList.contains('active') || searchOpen()) || document.hidden || !socket.connected) return;
     socket.emit('who', null, renderBoard);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWho(); });
@@ -601,37 +644,49 @@
     if (!r) return;
     showStats(r);
     const c = r.counts, total = c.free + c.searching + c.chatting + c.room || 1;
-    $('boardBar').querySelectorAll('i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
-    $('cFree').textContent = c.free; $('cSearching').textContent = c.searching; $('cChatting').textContent = c.chatting; $('cRoom').textContent = c.room;
+    document.querySelectorAll('#boardBar i, #sBar i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
+    document.querySelectorAll('[data-c]').forEach(b => { b.textContent = c[b.dataset.c]; });
     $('boardChart').setAttribute('aria-label', `${total} online: ${c.free} free, ${c.searching} searching, ${c.chatting} chatting, ${c.room} in rooms`);
-    const box = $('people');
-    box.innerHTML = '';
     $('boardEmpty').hidden = r.people.length > 0;
-    r.people.forEach(x => {
-      const open = x.status === 'free' || x.status === 'searching';
+    renderPeople($('people'), r.people);
+    renderPeople($('sPeople'), r.people);
+  }
+  function renderPeople(box, list) {
+    // keep tiles that didn't change so they don't re-animate every refresh
+    const old = new Map([...box.children].map(el => [el.dataset.pub, el]));
+    const frag = document.createDocumentFragment();
+    list.forEach((x, idx) => {
+      const sig = [x.name, x.avatar, x.gender, x.purpose, x.status].join('|');
+      const prev = old.get(x.pub);
+      if (prev && prev.dataset.sig === sig) { prev.classList.toggle('asked', !!(outgoing && outgoing.pub === x.pub)); frag.appendChild(prev); return; }
+      const open = x.status !== 'room';
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'person-tile'; b.dataset.status = x.status; b.disabled = !open;
+      b.dataset.pub = x.pub; b.dataset.sig = sig; b.style.animationDelay = Math.min(idx, 12) * 40 + 'ms';
       const f = document.createElement('span'); f.className = 'face';
       setFace(f, x.avatar, x.gender);
       const dot = document.createElement('i'); dot.className = 'st-dot';
       const fw = document.createElement('span'); fw.className = 'tile-face'; fw.append(f, dot);
       const n = document.createElement('b'); n.textContent = x.name;
-      const m = document.createElement('small'); m.textContent = open ? (PURPOSE_LABEL[x.purpose] || 'Casual') : STATUS_LABEL[x.status];
+      const m = document.createElement('small'); m.textContent = x.status === 'free' || x.status === 'searching' ? (PURPOSE_LABEL[x.purpose] || 'Casual') : STATUS_LABEL[x.status];
       b.append(fw, n, m);
       b.setAttribute('aria-label', `${x.name}, ${STATUS_LABEL[x.status]}${open ? '. Tap to ask to chat' : ''}`);
       if (outgoing && outgoing.pub === x.pub) b.classList.add('asked');
       b.onclick = () => askToChat(x);
-      box.appendChild(b);
+      frag.appendChild(b);
     });
+    box.replaceChildren(frag);
   }
   function askToChat(x) {
     if (!ensureReady()) return;
+    if (partner) { toast('Finish your chat first.'); return; }
     myPerms = { calls: !!prefs.allowCalls, video: !!prefs.allowVideo, media: !!prefs.allowMedia, links: !!prefs.allowLinks };
     socket.emit('direct-request', { to: x.pub, prefs: findPayload() }, r => {
       if (!r || !r.ok) { toast((r && r.error) || 'Could not send the request'); refreshWho(); return; }
       outgoing = { pub: x.pub, name: r.name };
       setFace($('outFace'), x.avatar, x.gender);
       $('outName').textContent = r.name;
+      $('outSub').textContent = x.status === 'chatting' ? 'They are in a chat. Waiting for their answer…' : 'Waiting for them to accept…';
       $('outgoing').hidden = false;
       document.querySelectorAll('.person-tile').forEach(t => t.classList.remove('asked'));
     });
@@ -640,14 +695,25 @@
   const endOutgoing = msg => { outgoing = null; $('outgoing').hidden = true; if (msg) toast(msg); refreshWho(); };
   socket.on('direct-declined', d => endOutgoing(d.busy ? `${d.name} is busy right now.` : `${d.name} can't chat right now.`));
   socket.on('direct-expired', d => endOutgoing(`${d.name} didn't answer.`));
+  socket.on('direct-next', d => {
+    if (!outgoing) outgoing = { name: d.name };
+    outgoing.next = true;
+    $('outSub').textContent = 'Will talk with you next, when their chat ends.';
+    $('outgoing').hidden = false;
+    toast(`${d.name} will talk with you next.`);
+  });
 
   let inviteTimer = null;
   socket.on('direct-invite', d => {
-    if (partner || (OC.inRoom && OC.inRoom())) { socket.emit('direct-answer', { from: d.from, yes: false }); return; }
+    if (OC.inRoom && OC.inRoom()) { socket.emit('direct-answer', { from: d.from, mode: 'no' }); return; }
     invite = d;
     setFace($('inviteFace'), d.avatar, d.gender);
     $('inviteTitle').textContent = `${d.name} wants to chat`;
-    $('inviteSub').textContent = `They found you in Online now. Here for ${PURPOSE_LABEL[d.purpose] || 'Casual'}.`;
+    $('inviteSub').textContent = d.busy
+      ? `Switch to ${d.name} now, or talk with them next when this chat ends.`
+      : `They found you in Online now. Here for ${PURPOSE_LABEL[d.purpose] || 'Casual'}.`;
+    $('inviteYes').textContent = d.busy ? 'Switch now' : 'Chat now';
+    $('inviteNext').hidden = !d.busy;
     const arc = $('inviteArc');
     arc.style.transition = 'none'; arc.style.strokeDashoffset = '0';
     requestAnimationFrame(() => requestAnimationFrame(() => { arc.style.transition = `stroke-dashoffset ${d.expiresIn}ms linear`; arc.style.strokeDashoffset = '296'; }));
@@ -658,15 +724,22 @@
   function closeInvite() { invite = null; clearTimeout(inviteTimer); $('inviteSheet').classList.remove('open'); }
   socket.on('direct-cancelled', d => { if (invite && invite.from === d.from) closeInvite(); });
   socket.on('direct-gone', () => { answering = false; toast('That request is no longer available.'); if (chatState === 'searching' && !partner && homeEl.classList.contains('active')) setChatState('idle'); });
-  $('inviteNo').onclick = () => { if (invite) socket.emit('direct-answer', { from: invite.from, yes: false }); closeInvite(); };
+  $('inviteNo').onclick = () => { if (invite) socket.emit('direct-answer', { from: invite.from, mode: 'no' }); closeInvite(); };
+  $('inviteNext').onclick = () => {
+    if (!invite) return;
+    socket.emit('direct-answer', { from: invite.from, mode: 'next' });
+    toast(`You'll be connected with ${invite.name} when this chat ends.`);
+    closeInvite();
+  };
   $('inviteYes').onclick = () => {
     if (!invite) return;
     const from = invite.from;
     closeInvite();
     if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
     answering = true;
+    if (partner) { endCallLocal(null); cancelRecording(); }
     if (chatState === 'idle') { showScreen(chatEl); prepareChat(); }
-    socket.emit('direct-answer', { from, yes: true, prefs: findPayload() });
+    socket.emit('direct-answer', { from, mode: 'now', prefs: findPayload() });
   };
   refreshWho();
 
@@ -695,10 +768,21 @@
     e.preventDefault();
     const v = msgInput.value.trim();
     if (!v || !partner) return;
-    if (sendText(v)) msgInput.value = '';
+    if (sendText(v)) { msgInput.value = ''; fitInput(); }
     sendTyping(false);
+    scrollDown(true);
+  });
+  // The typing box grows with long messages (up to about 5 lines), then scrolls inside itself
+  function fitInput() {
+    msgInput.style.height = 'auto';
+    msgInput.style.height = Math.min(msgInput.scrollHeight, 132) + 'px';
+    msgInput.style.overflowY = msgInput.scrollHeight > 132 ? 'auto' : 'hidden';
+  }
+  msgInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); }
   });
   msgInput.addEventListener('input', () => {
+    fitInput();
     sendTyping(!!msgInput.value);
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => sendTyping(false), 2500);
@@ -729,6 +813,7 @@
       const open = !bar.classList.contains('open');
       messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
       bar.classList.toggle('open', open);
+      if (open) setTimeout(() => bar.scrollIntoView({ block: 'nearest' }), 260);
     });
   }
   function replaceWithNote(el, text) {
@@ -752,7 +837,17 @@
   socket.on('typing', on => showTyping(on));
   function showTyping(on) { typingEl.classList.toggle('on', !!on); }
 
-  function scrollDown() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+  // Keep reading older messages without being pulled down; show a "New messages" button instead
+  const jumpBtn = $('jumpBtn');
+  function nearBottom() { return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80; }
+  function scrollDown(force) {
+    if (force || nearBottom() || messagesEl.childElementCount < 2) {
+      messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: force === true ? 'smooth' : 'auto' });
+      jumpBtn.hidden = true;
+    } else jumpBtn.hidden = false;
+  }
+  messagesEl.addEventListener('scroll', () => { if (nearBottom()) jumpBtn.hidden = true; }, { passive: true });
+  jumpBtn.onclick = () => scrollDown(true);
   // Text with clickable links; opening a link always asks first
   function renderRichText(el, text) {
     const re = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
@@ -782,7 +877,7 @@
     const d = document.createElement('div');
     d.className = 'msg ' + who;
     if (who === 'me' || who === 'them') renderRichText(d, text); else d.textContent = text;
-    messagesEl.appendChild(d); scrollDown();
+    { const stick = nearBottom() || d.classList.contains('me'); messagesEl.appendChild(d); scrollDown(stick); }
     return d;
   }
   function addSys(text, extra) { return addMsg(text, 'sys' + (extra ? ' ' + extra : '')); }
@@ -1437,7 +1532,7 @@
       openViewer(url, id);
     };
     d.appendChild(b);
-    messagesEl.appendChild(d); scrollDown();
+    { const stick = nearBottom() || d.classList.contains('me'); messagesEl.appendChild(d); scrollDown(stick); }
     return d;
   }
   function openViewer(url, id) {
@@ -1600,7 +1695,7 @@
       }
       d.appendChild(wrap);
     }
-    messagesEl.appendChild(d); scrollDown();
+    { const stick = nearBottom() || d.classList.contains('me'); messagesEl.appendChild(d); scrollDown(stick); }
     return d;
   }
 
