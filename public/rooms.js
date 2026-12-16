@@ -1,0 +1,345 @@
+// Voice rooms: up to 8 people. Audio goes person-to-person (WebRTC mesh); the server only
+// introduces people and passes connection messages. Nothing is recorded.
+(() => {
+  'use strict';
+  const OC = window.OC;
+  const { socket, $ } = OC;
+  const TOPIC = { adda: 'Adda', music: 'Music', study: 'Study', language: 'Language', games: 'Games', casual: 'Casual' };
+
+  let rooms = [];
+  let filter = 'all';
+  let current = null;          // { id, title, topic, hostSid }
+  let myId = null;
+  let stream = null, muted = false;
+  const peers = new Map();     // sid -> { info, pc, pending, audio, analyser, el }
+  const early = new Map();     // signals that arrived before we set up that person
+  let ctx = null, myAnalyser = null, levelTimer = null;
+
+  // ---------- list ----------
+  function openRooms() {
+    if (current) { OC.showScreen($('room')); return; }
+    OC.showScreen($('rooms'));
+    socket.emit('rooms-list', null, r => { rooms = (r && r.rooms) || []; renderList(); });
+  }
+  socket.on('rooms-updated', r => { rooms = r.rooms || []; if ($('rooms').classList.contains('active')) renderList(); });
+
+  function renderList() {
+    const box = $('roomList');
+    box.innerHTML = '';
+    const list = rooms.filter(r => filter === 'all' || r.topic === filter);
+    if (!list.length) {
+      const e = document.createElement('div');
+      e.className = 'empty';
+      e.innerHTML = '<b></b><span></span>';
+      e.querySelector('b').textContent = filter === 'all' ? 'No rooms open right now' : `No ${TOPIC[filter]} rooms right now`;
+      e.querySelector('span').textContent = 'Start one and share the invite link with friends.';
+      box.appendChild(e);
+      return;
+    }
+    list.forEach(r => {
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'room-card';
+      const full = r.count >= r.max;
+      c.disabled = full;
+      c.innerHTML = '<span class="room-topic"></span><b class="room-name"></b><span class="room-host"></span><span class="room-count"><i></i><span></span></span>';
+      c.querySelector('.room-topic').textContent = TOPIC[r.topic] || 'Room';
+      c.querySelector('.room-name').textContent = r.title;
+      c.querySelector('.room-host').textContent = `Hosted by ${r.host}`;
+      c.querySelector('.room-count span').textContent = full ? 'Full' : `${r.count} of ${r.max} inside`;
+      c.onclick = () => join(r.id);
+      box.appendChild(c);
+    });
+  }
+  $('roomFilter').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      filter = b.dataset.v;
+      $('roomFilter').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      renderList();
+    };
+  });
+
+  // ---------- create ----------
+  let newTopic = 'adda';
+  $('newRoomBtn').onclick = () => {
+    $('roomError').textContent = '';
+    $('roomName').value = '';
+    $('roomSheet').classList.add('open');
+    setTimeout(() => $('roomName').focus(), 200);
+  };
+  $('roomTopic').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      newTopic = b.dataset.v;
+      $('roomTopic').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    };
+  });
+  const closeCreate = () => $('roomSheet').classList.remove('open');
+  $('roomCancel').onclick = closeCreate;
+  $('roomSheet').addEventListener('click', e => { if (e.target === $('roomSheet')) closeCreate(); });
+  $('roomForm').addEventListener('submit', e => {
+    e.preventDefault();
+    socket.emit('room-create', { title: $('roomName').value, topic: newTopic }, r => {
+      if (!r || !r.ok) { $('roomError').textContent = (r && r.error) || 'Could not start the room'; return; }
+      closeCreate();
+      join(r.id);
+    });
+  });
+
+  // ---------- join / leave ----------
+  async function getStream() {
+    if (stream) return true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    } catch {
+      OC.toast('Microphone access is needed to join a voice room');
+      return false;
+    }
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      ctx = new Ctx(); ctx.resume().catch(() => {});
+      myAnalyser = ctx.createAnalyser(); myAnalyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(myAnalyser);
+    } catch { /* no level meter */ }
+    return true;
+  }
+
+  async function join(id) {
+    if (!OC.ensureReady()) { OC.pendingRoom = id; return; }
+    if (OC.inCall()) { OC.toast('End your call first'); return; }
+    OC.leaveStranger();
+    if (current && current.id === id) { OC.showScreen($('room')); return; }
+    if (current) leave(true);
+    if (!(await getStream())) return;
+    await OC.getIce();
+    socket.emit('room-join', { id }, async r => {
+      if (!r || !r.ok) {
+        OC.toast((r && r.error) || 'Could not join the room');
+        releaseStream();
+        openRooms();
+        return;
+      }
+      current = r.room; myId = r.you; muted = false; applyMute();
+      $('roomMessages').innerHTML = '';
+      OC.showScreen($('room'));
+      renderHead();
+      renderPeople();
+      sys(`You joined ${current.title}.`);
+      for (const peer of r.peers) await connect(peer, true); // newcomer calls everyone already inside
+      levelTimer = setInterval(updateLevels, 160);
+    });
+  }
+
+  function releaseStream() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (ctx) { ctx.close().catch(() => {}); ctx = null; myAnalyser = null; }
+  }
+
+  function leave(silent) {
+    if (!current) return;
+    socket.emit('room-leave');
+    for (const sid of [...peers.keys()]) dropPeer(sid);
+    clearInterval(levelTimer);
+    releaseStream();
+    current = null; myId = null;
+    if (!silent) { OC.toast('You left the room'); openRooms(); }
+  }
+  $('roomLeave').onclick = () => leave(false);
+  $('roomBack').onclick = () => leave(false);
+  socket.on('room-kicked', () => { if (!current) return; for (const sid of [...peers.keys()]) dropPeer(sid); clearInterval(levelTimer); releaseStream(); current = null; OC.toast('The host removed you from the room'); openRooms(); });
+  socket.on('disconnect', () => { if (current) { for (const sid of [...peers.keys()]) dropPeer(sid); clearInterval(levelTimer); releaseStream(); current = null; OC.toast('Connection lost. Please rejoin the room.'); openRooms(); } });
+
+  // ---------- people + audio ----------
+  async function connect(info, initiator) {
+    const ice = await OC.getIce();
+    const pc = new RTCPeerConnection(ice);
+    const p = { info, pc, pending: [], audio: null, analyser: null, el: null };
+    peers.set(info.sid, p);
+    stream.getTracks().forEach(t => pc.addTrack(t, stream));
+    const queued = early.get(info.sid);
+    if (queued) { early.delete(info.sid); setTimeout(() => queued.forEach(d => handleSignal(info.sid, d)), 0); }
+    pc.onicecandidate = e => { if (e.candidate) socket.emit('room-signal', { to: info.sid, data: { candidate: e.candidate } }); };
+    pc.ontrack = e => {
+      const s = e.streams[0] || new MediaStream([e.track]);
+      if (!p.audio) {
+        p.audio = document.createElement('audio');
+        p.audio.autoplay = true; p.audio.setAttribute('playsinline', '');
+        $('roomAudio').appendChild(p.audio);
+      }
+      p.audio.srcObject = s;
+      p.audio.play().catch(() => {});
+      if (ctx) { try { p.analyser = ctx.createAnalyser(); p.analyser.fftSize = 512; ctx.createMediaStreamSource(s).connect(p.analyser); } catch { /* ignore */ } }
+    };
+    pc.onconnectionstatechange = () => { if (p.el) p.el.classList.toggle('connecting', pc.connectionState !== 'connected'); };
+    renderPeople();
+    if (initiator) {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('room-signal', { to: info.sid, data: { sdp: pc.localDescription } });
+    }
+    return p;
+  }
+  function dropPeer(sid) {
+    const p = peers.get(sid);
+    if (!p) return;
+    try { p.pc.close(); } catch { /* ignore */ }
+    if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+    peers.delete(sid);
+  }
+
+  socket.on('room-peer-joined', async ({ peer }) => {
+    if (!current) return;
+    sys(`${peer.name} joined.`);
+    if (!peers.has(peer.sid)) {
+      // wait for their offer; create the connection now so early signals have somewhere to go
+      await connect(peer, false);
+    }
+    updateCount(1);
+  });
+  socket.on('room-peer-left', ({ sid }) => {
+    if (!current) return;
+    const p = peers.get(sid);
+    if (p) sys(`${p.info.name} left.`);
+    dropPeer(sid);
+    updateCount(-1);
+    renderPeople();
+  });
+  socket.on('room-peer-state', ({ sid, muted: m }) => { const p = peers.get(sid); if (p) { p.info.muted = m; renderPeople(); } });
+  socket.on('room-host', ({ sid }) => {
+    if (!current) return;
+    current.hostSid = sid;
+    peers.forEach(p => { p.info.host = p.info.sid === sid; });
+    if (sid === myId) sys('You are now the host.');
+    renderHead(); renderPeople();
+  });
+  socket.on('room-signal', ({ from, data }) => {
+    if (!current) return;
+    if (!peers.has(from)) { if (!early.has(from)) early.set(from, []); early.get(from).push(data); return; }
+    handleSignal(from, data);
+  });
+  async function handleSignal(from, data) {
+    const p = peers.get(from);
+    if (!p) return;
+    const pc = p.pc;
+    try {
+      if (data.sdp) {
+        await pc.setRemoteDescription(data.sdp);
+        for (const c of p.pending.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+        if (data.sdp.type === 'offer') {
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          socket.emit('room-signal', { to: from, data: { sdp: pc.localDescription } });
+        }
+      } else if (data.candidate) {
+        if (pc.remoteDescription) await pc.addIceCandidate(data.candidate).catch(() => {});
+        else p.pending.push(data.candidate);
+      }
+    } catch (e) { console.warn('room signal', e); }
+  }
+
+  function updateCount(d) { if (current) { current.count = Math.max(1, (current.count || 1) + d); renderHead(); } }
+  function renderHead() {
+    if (!current) return;
+    $('roomTitle').textContent = current.title;
+    const n = peers.size + 1;
+    $('roomMeta').textContent = `${TOPIC[current.topic] || 'Room'} room. ${n} of 8 inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
+  }
+  function personTile(info, isMe) {
+    const t = document.createElement('div');
+    t.className = 'person' + (info.muted ? ' is-muted' : '');
+    const f = document.createElement('div'); f.className = 'face';
+    OC.setFace(f, info.avatar, info.gender);
+    const ring = document.createElement('div'); ring.className = 'speak-ring';
+    const wrap = document.createElement('div'); wrap.className = 'person-face'; wrap.append(ring, f);
+    const name = document.createElement('div'); name.className = 'person-name'; name.textContent = isMe ? `${info.name} (you)` : info.name;
+    const meta = document.createElement('div'); meta.className = 'person-meta';
+    if (info.host) { const h = document.createElement('span'); h.className = 'host-badge'; h.textContent = 'Host'; meta.appendChild(h); }
+    if (info.muted) { const m = document.createElement('span'); m.className = 'muted-badge'; m.textContent = 'Muted'; meta.appendChild(m); }
+    t.append(wrap, name, meta);
+    if (!isMe && current && current.hostSid === myId) {
+      const k = document.createElement('button');
+      k.type = 'button'; k.className = 'kick'; k.textContent = 'Remove';
+      k.onclick = () => { if (confirm(`Remove ${info.name} from the room?`)) socket.emit('room-kick', { sid: info.sid }); };
+      t.appendChild(k);
+    }
+    return t;
+  }
+  function renderPeople() {
+    if (!current) return;
+    const box = $('roomPeople');
+    box.innerHTML = '';
+    const me = { sid: myId, name: OC.myName(), avatar: OC.me.avatar, gender: OC.prefs.gender, muted, host: current.hostSid === myId };
+    const meTile = personTile(me, true);
+    meTile.dataset.sid = 'me';
+    box.appendChild(meTile);
+    peers.forEach(p => {
+      const t = personTile(p.info, false);
+      t.dataset.sid = p.info.sid;
+      p.el = t;
+      box.appendChild(t);
+    });
+    renderHead();
+  }
+  const buf = new Uint8Array(512);
+  function level(an) {
+    if (!an) return 0;
+    an.getByteTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < an.fftSize; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+    return Math.sqrt(sum / an.fftSize);
+  }
+  function updateLevels() {
+    const box = $('roomPeople');
+    const meEl = box.querySelector('[data-sid="me"]');
+    if (meEl) meEl.classList.toggle('speaking', !muted && level(myAnalyser) > 0.04);
+    peers.forEach(p => { if (p.el) p.el.classList.toggle('speaking', !p.info.muted && level(p.analyser) > 0.04); });
+  }
+
+  // ---------- controls ----------
+  function applyMute() {
+    if (stream) stream.getAudioTracks().forEach(t => { t.enabled = !muted; });
+    $('roomMute').setAttribute('aria-pressed', String(muted));
+    $('roomMute').setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  }
+  $('roomMute').onclick = () => {
+    if (!current) return;
+    muted = !muted; applyMute();
+    socket.emit('room-state', { muted });
+    renderPeople();
+  };
+  $('roomShare').onclick = async () => {
+    if (!current) return;
+    const url = `${location.origin}/?room=${current.id}`;
+    const text = `Join my voice room "${current.title}" on Ochena`;
+    if (navigator.share) { try { await navigator.share({ title: 'Ochena voice room', text, url }); return; } catch { /* fall back to copy */ } }
+    try { await navigator.clipboard.writeText(url); OC.toast('Invite link copied'); }
+    catch { prompt('Copy this invite link:', url); }
+  };
+
+  // ---------- room text chat ----------
+  function addLine(who, text, mine) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (mine ? 'me' : 'them') + ' room-line';
+    if (!mine) { const n = document.createElement('b'); n.className = 'line-name'; n.textContent = who; d.appendChild(n); }
+    const tx = document.createElement('span'); tx.textContent = text; d.appendChild(tx);
+    $('roomMessages').appendChild(d);
+    $('roomMessages').scrollTop = $('roomMessages').scrollHeight;
+  }
+  function sys(text) {
+    const d = document.createElement('div');
+    d.className = 'msg sys'; d.textContent = text;
+    $('roomMessages').appendChild(d);
+    $('roomMessages').scrollTop = $('roomMessages').scrollHeight;
+  }
+  $('roomComposer').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = $('roomInput').value.trim();
+    if (!v || !current) return;
+    if (/\b(?:https?:\/\/|www\.)\S+/i.test(v)) { OC.toast('Links are not allowed in voice rooms'); return; }
+    socket.emit('room-chat', { text: v });
+    addLine('You', v, true);
+    $('roomInput').value = '';
+  });
+  socket.on('room-chat', m => { if (current) addLine(m.name, m.text, false); });
+  socket.on('room-notice', m => OC.toast(m.text));
+
+  Object.assign(OC, { openRooms, joinRoom: join, leaveRoom: () => leave(true), inRoom: () => !!current });
+})();

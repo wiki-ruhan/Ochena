@@ -24,13 +24,14 @@
       "<path d=\"M12 3c.9 4.6 4.4 8.1 9 9-4.6.9-8.1 4.4-9 9-.9-4.6-4.4-8.1-9-9 4.6-.9 8.1-4.4 9-9z\"/>"
   ];
   const AVATAR_NAMES = ['Circle', 'Square', 'Triangle', 'Diamond', 'Ring', 'Half moon', 'Bars', 'Cross', 'Hexagon', 'Pair', 'Arch', 'Star'];
-  function setFace(el, idx) {
+  function setFace(el, idx, gender) {
     if (Number.isInteger(idx) && AVATARS[idx]) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${AVATARS[idx]}</svg>`;
     else el.textContent = '?';
+    el.classList.toggle('female', gender === 'female'); // pink profile picture for women
   }
-  const PURPOSE_LABEL = { dating: 'Dating', casual: 'Casual', bored: 'Bored', buddy: 'Buddy Talking' };
+  const PURPOSE_LABEL = { adda: 'Adda', casual: 'Casual', bored: 'Bored', buddy: 'Buddy Talking' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
-  const TYPE_LABEL = { calls: 'calls', media: 'photos & media' };
+  const TYPE_LABEL = { calls: 'calls', media: 'photos & media', links: 'links' };
   const MAX_MEDIA = 10 * 1024 * 1024;
   const MAX_VOICE_SEC = 60;
   const MAX_REQUESTS = 2;
@@ -40,6 +41,9 @@
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(store.get('ochena.prefs') || '{}') }; } catch { /* defaults */ }
   if (!Array.isArray(prefs.interests)) prefs.interests = [];
+  if (!PURPOSE_LABEL[prefs.purpose]) prefs.purpose = 'casual';
+  let savedName = store.get('ochena.name') || '';
+  const genId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const savePrefs = () => store.set('ochena.prefs', JSON.stringify(prefs));
 
   let token = store.get('ochena.token');
@@ -52,14 +56,16 @@
   const msgInput = $('msgInput'), sendBtn = $('sendBtn');
   const callBtn = $('callBtn'), attachBtn = $('attachBtn'), voiceBtn = $('voiceBtn');
   const nextBtn = $('nextBtn'), stopBtn = $('stopBtn'), reportBtn = $('reportBtn');
-  const allowCallsEl = $('allowCalls'), allowMediaEl = $('allowMedia');
+  const allowCallsEl = $('allowCalls'), allowMediaEl = $('allowMedia'), allowLinksEl = $('allowLinks');
+  const videoBtn = $('videoBtn'), friendBtn = $('friendBtn'), plusBtn = $('plusBtn');
   const callPanel = $('callPanel'), callStatus = $('callStatus'), timerEl = $('timer');
   const remoteAudio = $('remoteAudio');
 
   // ---------- chat state ----------
   let chatState = 'idle';  // idle | searching | chatting
   let partner = null;      // { name, avatar, gender, purpose, perms }
-  let myPerms = { calls: false, media: false };
+  let myPerms = { calls: false, media: false, links: false };
+  let callVideo = false, facing = 'user', camOff = false;
   let reqLeft = { calls: MAX_REQUESTS, media: MAX_REQUESTS };
   let retryTimer = null, typingTimer = null, typingSent = false;
   const objectUrls = [];
@@ -73,7 +79,7 @@
   // =====================================================================
   // Identity + accounts
   // =====================================================================
-  const socket = io({ auth: cb => cb({ token }), transports: ['websocket', 'polling'] });
+  const socket = io({ auth: cb => cb({ token, name: savedName }), transports: ['websocket', 'polling'] });
 
   async function api(path, body) {
     const opts = { method: body ? 'POST' : 'GET', headers: {} };
@@ -108,6 +114,10 @@
   socket.on('hello', h => {
     me = h;
     if (token && !h.registered) { token = null; account = null; store.del('ochena.token'); } // expired login
+    if (!h.registered && savedName && h.name !== savedName) {
+      $('guestHint').textContent = 'That name is not available. Please choose another.';
+      $('guestHint').className = 'field-hint bad';
+    }
     renderIdentity();
   });
   socket.on('online', n => { $('onlineText').textContent = `${n} online`; });
@@ -120,23 +130,27 @@
       endCallLocal(null);
       setChatState('searching');
       partner = null; renderPartner();
-      addSys('Connection lost. Reconnecting…', 'warn');
+      setSearchText('Connection lost', 'Reconnecting…');
     }
   });
 
   function reconnectSocket() { socket.disconnect(); socket.connect(); }
 
   function renderIdentity() {
-    setFace($('meFace'), me.avatar); $('meName').textContent = me.name || '…';
-    setFace($('guestFace'), me.avatar); $('guestName').textContent = me.name || '…';
-    setFace($('youFace'), me.avatar);
+    const myName = account ? account.username : (savedName || me.name || '');
+    setFace($('meFace'), me.avatar, prefs.gender); $('meName').textContent = myName || 'You';
+    setFace($('guestFace'), me.avatar, prefs.gender);
+    setFace($('youFace'), me.avatar, prefs.gender);
+    setFace($('searchFace'), me.avatar, prefs.gender);
+    const gi = $('guestNameInput');
+    if (document.activeElement !== gi) gi.value = savedName;
     const loggedIn = !!account;
     $('tabs').hidden = loggedIn;
     document.querySelectorAll('[data-panel]').forEach(p => {
       p.hidden = loggedIn ? p.dataset.panel !== 'me' : p.dataset.panel !== currentTab;
     });
     if (loggedIn) {
-      setFace($('accFace'), account.avatar);
+      setFace($('accFace'), account.avatar, prefs.gender);
       $('accName').textContent = account.username;
     }
     $('avatarSection').hidden = !loggedIn;
@@ -219,6 +233,30 @@
     reconnectSocket();
   };
 
+  // ---------- guest name (kept on this device) ----------
+  function setName(v) {
+    return new Promise(resolve => {
+      if (!socket.connected) return resolve({ ok: false, error: 'Not connected yet. Try again in a moment.' });
+      socket.timeout(8000).emit('set-name', v, (err, r) => resolve(err ? { ok: false, error: 'Could not save your name. Try again.' } : r));
+    });
+  }
+  let nameTimer = null;
+  $('guestNameInput').addEventListener('input', () => {
+    clearTimeout(nameTimer);
+    const v = $('guestNameInput').value.trim();
+    const hint = $('guestHint');
+    if (v.length < 2) { hint.className = 'field-hint'; hint.textContent = 'Your name stays the same on this device. Create an account to also pick your avatar.'; return; }
+    nameTimer = setTimeout(async () => {
+      const r = await setName(v);
+      if ($('guestNameInput').value.trim() !== v) return;
+      if (r.ok) {
+        savedName = r.name; store.set('ochena.name', savedName); me.name = r.name;
+        hint.className = 'field-hint ok'; hint.textContent = `People will see you as ${r.name}.`;
+        renderIdentity();
+      } else { hint.className = 'field-hint bad'; hint.textContent = r.error; }
+    }, 500);
+  });
+
   // ---------- profile options ----------
   let profileTimer = null;
   function profileChanged() { if (account) { clearTimeout(profileTimer); profileTimer = setTimeout(saveProfileNow, 500); } }
@@ -238,7 +276,7 @@
     if (!account) return;
     AVATARS.forEach((a, i) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'avatar-opt'; setFace(b, i);
+      b.type = 'button'; b.className = 'avatar-opt'; setFace(b, i, prefs.gender);
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === account.avatar));
       b.setAttribute('aria-label', AVATAR_NAMES[i]);
       b.onclick = () => {
@@ -259,6 +297,7 @@
         let v = b.dataset.v;
         if (allowEmpty && prefs[key] === v) v = null;
         prefs[key] = v; savePrefs(); renderSegs(); profileChanged();
+        if (key === 'gender') renderIdentity();
       };
     });
   });
@@ -297,9 +336,21 @@
   // =====================================================================
   // Matching + chat
   // =====================================================================
-  $('startForm').addEventListener('submit', e => {
+  $('startForm').addEventListener('submit', async e => {
     e.preventDefault();
     $('homeError').textContent = '';
+    if (!account) {
+      const v = $('guestNameInput').value.trim();
+      if (v.length < 2) {
+        $('homeError').textContent = 'Add your name first so people know what to call you.';
+        $('guestNameInput').focus();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      const r = await setName(v);
+      if (!r.ok) { $('homeError').textContent = r.error; $('guestNameInput').focus(); return; }
+      savedName = r.name; store.set('ochena.name', savedName); me.name = r.name;
+    }
     if (interestInput.value.trim()) { addInterest(interestInput.value); interestInput.value = ''; }
     if (!$('agree').checked) {
       $('homeError').textContent = 'Please confirm you are 18+ and agree to the rules.';
@@ -307,21 +358,72 @@
       a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake');
       return;
     }
+    renderIdentity();
+    store.set('ochena.agreed', '1');
+    if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
     try { // created on a tap so the ringtone is allowed to play later
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx && !uiCtx) uiCtx = new Ctx();
       if (uiCtx) uiCtx.resume().catch(() => {});
     } catch { /* no ringtone */ }
+    if (OC.pendingRoom && OC.joinRoom) {
+      const id = OC.pendingRoom; OC.pendingRoom = null;
+      history.replaceState(null, '', '/');
+      $('startBtn').textContent = 'Start chatting';
+      OC.joinRoom(id);
+      return;
+    }
     showScreen(chatEl);
     find();
+    setChatState('searching');
   });
 
+  const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends' };
   function showScreen(el) {
-    [homeEl, chatEl].forEach(x => x.classList.toggle('active', x === el));
+    document.querySelectorAll('main.screen').forEach(x => x.classList.toggle('active', x === el));
+    document.querySelectorAll('[data-nav]').forEach(b => b.setAttribute('aria-current', NAV_OF[el.id] === b.dataset.nav ? 'page' : 'false'));
+    document.body.dataset.screen = el.id;
     window.scrollTo({ top: 0 });
   }
+  function ensureReady() {
+    const named = !!account || !!savedName;
+    const agreed = store.get('ochena.agreed') === '1';
+    if (named && agreed) return true;
+    showScreen(homeEl);
+    $('homeError').textContent = !named ? 'Add your name first so people know what to call you.' : 'Tick the 18+ box and press Start once first.';
+    return false;
+  }
+  function go(where) {
+    const inRoom = OC.inRoom && OC.inRoom();
+    if (where === 'home') {
+      if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; goHome(); return; }
+      showScreen(homeEl); return;
+    }
+    if (!ensureReady()) return;
+    if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; leaveStranger(); }
+    if (where === 'rooms') OC.openRooms(); else OC.openFriends();
+    if (inRoom && where === 'friends') toast('You are still in the voice room. Open Rooms to go back.');
+  }
+  document.querySelectorAll('[data-nav]').forEach(b => { b.onclick = () => go(b.dataset.nav); });
+  let toastTimer = null;
+  function toast(text) {
+    const t = $('toast');
+    t.textContent = text; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
 
-  function setChatState(s) { chatState = s; $('partnerBar').dataset.state = s; }
+  function setChatState(s) {
+    chatState = s;
+    $('partnerBar').dataset.state = s;
+    $('searchScreen').classList.toggle('open', s === 'searching' && chatEl.classList.contains('active'));
+    if (s !== 'searching') setSearchText();
+  }
+  function setSearchText(title, sub) {
+    $('searchTitle').textContent = title || 'Looking for someone…';
+    $('searchSub').textContent = sub || 'Matching you by purpose and interests';
+  }
+  $('searchScreen').hidden = false;
+  $('searchStop').onclick = () => goHome();
 
   function find() {
     clearTimeout(retryTimer);
@@ -330,8 +432,9 @@
     clearMessages();
     partner = null;
     reqLeft = { calls: MAX_REQUESTS, media: MAX_REQUESTS };
-    myPerms = { calls: !!prefs.allowCalls, media: !!prefs.allowMedia };
-    allowCallsEl.checked = myPerms.calls; allowMediaEl.checked = myPerms.media;
+    myPerms = { calls: !!prefs.allowCalls, media: !!prefs.allowMedia, links: !!prefs.allowLinks };
+    allowCallsEl.checked = myPerms.calls; allowMediaEl.checked = myPerms.media; allowLinksEl.checked = myPerms.links;
+    game = null;
     setChatState('searching');
     renderPartner();
     if (!socket.connected) return; // 'connect' will call find()
@@ -366,17 +469,18 @@
     partner = null;
     setChatState('searching');
     renderPartner();
-    addSys(`${name} left. Finding someone new…`);
-    retryTimer = setTimeout(find, 1500);
+    setSearchText(`${name} left the chat`, 'Finding someone new for you…');
+    retryTimer = setTimeout(() => { find(); setSearchText(`${name} left the chat`, 'Finding someone new for you…'); }, 1200);
   });
 
   function renderPartner() {
     const on = !!partner;
-    if (on) setFace($('pFace'), partner.avatar); else $('pFace').textContent = '?';
+    if (on) setFace($('pFace'), partner.avatar, partner.gender); else { $('pFace').textContent = '?'; $('pFace').classList.remove('female'); }
     $('pName').textContent = on ? partner.name : 'Looking for someone…';
     const tags = $('pTags');
     tags.innerHTML = '';
     if (on) {
+      if (partner.friend) addTag('Friend', true);
       if (partner.gender) addTag(GENDER_LABEL[partner.gender]);
       if (partner.purpose) addTag(PURPOSE_LABEL[partner.purpose], partner.purpose === prefs.purpose);
     } else {
@@ -392,6 +496,11 @@
     callBtn.classList.toggle('locked', on && !callsOk);
     $('callBadge').hidden = !on || callsOk;
     callBtn.setAttribute('aria-label', callsOk ? 'Voice call' : 'Ask to allow calls');
+    videoBtn.disabled = !on || callState !== 'none';
+    videoBtn.classList.toggle('locked', on && !callsOk);
+    videoBtn.setAttribute('aria-label', callsOk ? 'Video call' : 'Ask to allow calls');
+    friendBtn.hidden = !(on && partner.registered && account && !partner.friend);
+    plusBtn.disabled = !on;
     attachBtn.disabled = voiceBtn.disabled = !on;
     attachBtn.title = mediaOk ? 'Send photo or video (max 10 MB)' : 'Ask to allow photos & media';
     voiceBtn.title = mediaOk ? 'Record voice message' : 'Ask to allow photos & media';
@@ -402,8 +511,9 @@
     $('theirPerms').hidden = !on;
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
+    $('tpLinks').classList.toggle('on', on && !!partner.perms.links);
     $('typingText').textContent = on ? `${partner.name} is typing…` : 'Typing…';
-    if (on) setFace($('callFace'), partner.avatar); else $('callFace').textContent = '?';
+    if (on) setFace($('callFace'), partner.avatar, partner.gender); else $('callFace').textContent = '?';
     $('callName').textContent = on ? partner.name : 'Stranger';
   }
 
@@ -414,33 +524,55 @@
     if (!confirm(`Report ${partner.name} and skip to someone new?`)) return;
     socket.emit('report');
     find();
-    addSys('Report sent. You are now looking for someone new.');
+    setSearchText('Report sent', 'Thanks. Finding someone new for you…');
   };
   document.addEventListener('keydown', e => {
     if (!chatEl.classList.contains('active') || e.key !== 'Escape') return;
     e.preventDefault(); nextBtn.click();
   });
 
-  function goHome(errorText) {
+  function leaveStranger() {
     clearTimeout(retryTimer);
     if (chatState !== 'idle' && socket.connected) socket.emit('leave');
     endCallLocal(null);
     cancelRecording();
     setChatState('idle');
-    partner = null;
+    $('searchScreen').classList.remove('open');
+    partner = null; game = null;
     clearMessages();
+  }
+  function goHome(errorText) {
+    leaveStranger();
     showScreen(homeEl);
     $('homeError').textContent = errorText || '';
   }
 
   // ---------- text messages ----------
+  const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
+  function sendText(v) {
+    if (!v || !partner) return false;
+    if (URL_RE.test(v) && !partner.perms.links) {
+      requestPerm('links');
+      addSys(`${partner.name} hasn't allowed links yet, so your message wasn't sent.`, 'warn');
+      return false;
+    }
+    const id = genId();
+    const d = addMsg(v, 'me');
+    allowUnsend(d, id);
+    socket.timeout(15000).emit('chat', { id, text: v }, (err, r) => {
+      if (!err && r && r.ok) return;
+      d.classList.add('failed');
+      const m = document.createElement('span'); m.className = 'meta fail';
+      m.textContent = r && r.reason === 'links-off' ? 'Not sent: they turned off links' : 'Not sent';
+      d.appendChild(m);
+    });
+    return true;
+  }
   $('composer').addEventListener('submit', e => {
     e.preventDefault();
     const v = msgInput.value.trim();
     if (!v || !partner) return;
-    socket.emit('chat', v);
-    addMsg(v, 'me');
-    msgInput.value = '';
+    if (sendText(v)) msgInput.value = '';
     sendTyping(false);
   });
   msgInput.addEventListener('input', () => {
@@ -449,14 +581,84 @@
     typingTimer = setTimeout(() => sendTyping(false), 2500);
   });
   function sendTyping(on) { if (on !== typingSent && partner) { typingSent = on; socket.emit('typing', on); } }
-  socket.on('chat', text => { addMsg(text, 'them'); showTyping(false); });
+  socket.on('chat', m => { const d = addMsg(m.text, 'them'); d.dataset.id = m.id; showTyping(false); });
+
+  // ---------- unsend ----------
+  function allowUnsend(d, id) {
+    d.dataset.id = id;
+    d.classList.add('mine');
+    d.tabIndex = 0;
+    d.setAttribute('aria-label', 'Your message. Tap for options.');
+    const bar = document.createElement('div');
+    bar.className = 'msg-actions';
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Unsend';
+    b.onclick = ev => {
+      ev.stopPropagation();
+      socket.emit('unsend', { id });
+      replaceWithNote(d, 'You unsent a message.');
+    };
+    bar.appendChild(b);
+    d.after(bar);
+    d._bar = bar;
+    d.addEventListener('click', ev => {
+      if (ev.target.closest('button, .vp, video')) return;
+      const open = !bar.classList.contains('open');
+      messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
+      bar.classList.toggle('open', open);
+    });
+  }
+  function replaceWithNote(el, text) {
+    if (!el) return;
+    el.querySelectorAll('canvas').forEach(c => { c.width = 1; c.height = 1; });
+    el.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+    if (el._audio) { el._audio.pause(); el._audio.src = ''; }
+    if (el._bar) el._bar.remove();
+    const n = document.createElement('div');
+    n.className = 'msg sys unsent'; n.textContent = text;
+    el.replaceWith(n);
+  }
+  socket.on('unsent', ({ id }) => {
+    const el = messagesEl.querySelector(`[data-id="${id}"]`);
+    if (viewerId === id) closeViewer();
+    if (el) replaceWithNote(el, `${partner ? partner.name : 'They'} unsent a message.`);
+  });
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('.msg.mine, .msg-actions')) messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
+  });
   socket.on('typing', on => showTyping(on));
   function showTyping(on) { typingEl.classList.toggle('on', !!on); }
 
   function scrollDown() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+  // Text with clickable links; opening a link always asks first
+  function renderRichText(el, text) {
+    const re = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      let raw = m[0].replace(/[.,!?;:)]+$/, '');
+      const href = /^https?:/i.test(raw) ? raw : 'https://' + raw;
+      let host = '';
+      try { const u = new URL(href); if (u.protocol !== 'http:' && u.protocol !== 'https:') throw 0; host = u.hostname.replace(/^www\./, ''); } catch { el.appendChild(document.createTextNode(raw)); last = m.index + raw.length; continue; }
+      const a = document.createElement('a');
+      a.className = 'msg-link'; a.href = href; a.rel = 'noopener noreferrer nofollow'; a.target = '_blank';
+      const hostEl = document.createElement('b'); hostEl.textContent = host;
+      const urlEl = document.createElement('span'); urlEl.textContent = raw.length > 60 ? raw.slice(0, 57) + '…' : raw;
+      a.append(hostEl, urlEl);
+      a.onclick = ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (confirm(`Open ${host}?\n\nYou're leaving Ochena. Only open links from people you trust.`)) window.open(href, '_blank', 'noopener,noreferrer');
+      };
+      el.appendChild(a);
+      last = m.index + raw.length;
+      re.lastIndex = last;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+  }
   function addMsg(text, who) {
     const d = document.createElement('div');
-    d.className = 'msg ' + who; d.textContent = text;
+    d.className = 'msg ' + who;
+    if (who === 'me' || who === 'them') renderRichText(d, text); else d.textContent = text;
     messagesEl.appendChild(d); scrollDown();
     return d;
   }
@@ -472,8 +674,8 @@
     const done = label => { if (card.classList.contains('done')) return; row.remove(); card.classList.add('done'); const s = document.createElement('div'); s.className = 'result'; s.textContent = label; card.appendChild(s); };
     card._close = () => done('Answered.');
     const closeGroup = () => { if (group) messagesEl.querySelectorAll(`.sys-card[data-group="${group}"]:not(.done)`).forEach(c => c !== card && c._close()); };
-    yes.onclick = () => { done('You allowed this.'); closeGroup(); onYes(); };
-    no.onclick = () => { done('You declined.'); closeGroup(); onNo(); };
+    yes.onclick = () => { done(yesLabel === 'Allow' ? 'You allowed this.' : `You chose: ${yesLabel}.`); closeGroup(); onYes(); };
+    no.onclick = () => { done(noLabel === 'Not now' ? 'You declined.' : `You chose: ${noLabel}.`); closeGroup(); onNo(); };
     row.append(yes, no); card.appendChild(row);
     messagesEl.appendChild(card); scrollDown();
     return card;
@@ -490,12 +692,15 @@
   function onToggle(type, el) {
     myPerms[type] = el.checked;
     if (el.checked) messagesEl.querySelectorAll(`.sys-card[data-group="req-${type}"]:not(.done)`).forEach(c => c._close());
-    if (type === 'calls') prefs.allowCalls = el.checked; else prefs.allowMedia = el.checked;
+    if (type === 'calls') prefs.allowCalls = el.checked;
+    else if (type === 'media') prefs.allowMedia = el.checked;
+    else prefs.allowLinks = el.checked;
     savePrefs();
     if (partner) socket.emit('perms', myPerms);
   }
   allowCallsEl.onchange = () => onToggle('calls', allowCallsEl);
   allowMediaEl.onchange = () => onToggle('media', allowMediaEl);
+  allowLinksEl.onchange = () => onToggle('links', allowLinksEl);
 
   function requestPerm(type) {
     if (!partner) return;
@@ -515,12 +720,13 @@
   socket.on('perm-request', ({ type }) => {
     if (!partner) return;
     const text = type === 'calls'
-      ? `${partner.name} wants to call you. Allow calls?`
+      ? `${partner.name} wants to call you (voice or video). Allow calls?`
+      : type === 'links' ? `${partner.name} wants to share links with you. Allow links?`
       : `${partner.name} wants to send you photos, videos and voice messages. Allow?`;
     addCard(text, 'Allow', 'Not now', () => {
       socket.emit('perm-answer', { type, allow: true });
       myPerms[type] = true; // for this chat only; your saved default stays the same
-      (type === 'calls' ? allowCallsEl : allowMediaEl).checked = true;
+      ({ calls: allowCallsEl, media: allowMediaEl, links: allowLinksEl })[type].checked = true;
     }, () => socket.emit('perm-answer', { type, allow: false }), 'req-' + type);
   });
   socket.on('perm-granted', ({ type }) => { if (partner) addSys(`${partner.name} allowed ${TYPE_LABEL[type]}.`); });
@@ -535,23 +741,31 @@
     callPanel.dataset.call = s === 'none' ? '' : s;
     callPanel.hidden = s === 'none';
     if (status !== undefined) callStatus.textContent = status;
+    $('hangL').textContent = s === 'incoming' ? 'Decline' : s === 'outgoing' ? 'Cancel' : 'Hang up';
+    $('callSub').textContent = s === 'outgoing' ? 'Waiting for them to answer…' : s === 'incoming' ? (callVideo ? 'Incoming video call' : 'Incoming voice call') : '';
+    callPanel.dataset.video = callVideo && s !== 'none' ? '1' : '';
+    document.body.classList.toggle('video-live', callVideo && s === 'active');
     renderPartner();
   }
 
-  async function getMic() {
+  async function getMic(video) {
     if (localStream) return true;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
       addSys("Your browser doesn't support voice calls. Try Chrome, Firefox or Safari.", 'warn');
       return false;
     }
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false,
-      });
+      const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      if (video) {
+        try { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } } }); }
+        catch { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: false }); addSys('Camera not available, so your side is voice only.', 'warn'); }
+      } else localStream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
     } catch {
-      addSys('Microphone access is needed for calls. Allow the mic in your browser and try again.', 'warn');
+      addSys(video ? 'Camera and microphone access are needed for video calls.' : 'Microphone access is needed for calls. Allow the mic in your browser and try again.', 'warn');
       return false;
     }
+    camOff = false; applyCam();
+    if (localStream.getVideoTracks().length) { $('localVideo').srcObject = localStream; $('localVideo').play().catch(() => {}); }
     muted = false; applyMute();
     setupAudioMeters();
     if (!iceConfig) {
@@ -564,29 +778,56 @@
     if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; localAnalyser = null; remoteAnalyser = null; remoteSource = null; }
   }
 
-  callBtn.onclick = async () => {
+  async function startCall(video) {
     if (!partner || callState !== 'none') return;
     if (!partner.perms.calls) { requestPerm('calls'); return; }
-    if (!(await getMic()) || !partner) return;
-    setCall('outgoing', `Calling ${partner.name}…`);
-    socket.emit('call-invite');
+    callVideo = video;
+    if (!(await getMic(video)) || !partner) { callVideo = false; return; }
+    setCall('outgoing', `${video ? 'Video calling' : 'Calling'} ${partner.name}…`);
+    socket.emit('call-invite', { video });
+    startRing('outgoing');
     clearTimeout(ringTimer);
     ringTimer = setTimeout(() => {
       if (callState === 'outgoing') { socket.emit('call-cancel'); endCallLocal('No answer.'); }
     }, 30000);
+  }
+  callBtn.onclick = () => startCall(false);
+  videoBtn.onclick = () => startCall(true);
+  function applyCam() {
+    if (localStream) localStream.getVideoTracks().forEach(t => { t.enabled = !camOff; });
+    $('camBtn').setAttribute('aria-pressed', String(camOff));
+    $('camL').textContent = camOff ? 'Camera off' : 'Camera';
+    callPanel.classList.toggle('cam-off', camOff);
+  }
+  $('camBtn').onclick = () => { camOff = !camOff; applyCam(); };
+  $('flipBtn').onclick = async () => {
+    if (!localStream || !localStream.getVideoTracks().length) return;
+    facing = facing === 'user' ? 'environment' : 'user';
+    try {
+      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } } });
+      const nt = s2.getVideoTracks()[0];
+      const old = localStream.getVideoTracks()[0];
+      const sender = pc && pc.getSenders().find(x => x.track && x.track.kind === 'video');
+      if (sender) await sender.replaceTrack(nt);
+      localStream.removeTrack(old); old.stop(); localStream.addTrack(nt);
+      nt.enabled = !camOff;
+      $('localVideo').srcObject = localStream;
+      $('localVideo').classList.toggle('mirror', facing === 'user');
+    } catch { toast('Could not switch camera'); facing = facing === 'user' ? 'environment' : 'user'; }
   };
   socket.on('call-unavailable', ({ reason }) => {
     endCallLocal(reason === 'not-allowed' ? `${partner ? partner.name : 'They'} hasn't allowed calls.` : 'Call is not available right now.');
   });
-  socket.on('call-incoming', () => {
+  socket.on('call-incoming', (d = {}) => {
     if (!partner) return;
-    setCall('incoming', `${partner.name} is calling…`);
-    startRing();
+    callVideo = !!d.video;
+    setCall('incoming', `${partner.name} is ${callVideo ? 'video calling' : 'calling'} you`);
+    startRing('incoming');
   });
   $('acceptBtn').onclick = async () => {
     if (callState !== 'incoming') return;
     stopRing();
-    if (!(await getMic())) { socket.emit('call-decline'); endCallLocal(null); return; }
+    if (!(await getMic(callVideo))) { socket.emit('call-decline'); endCallLocal(null); return; }
     if (callState !== 'incoming') return;
     createPeer();
     setCall('connecting', 'Connecting…');
@@ -596,6 +837,7 @@
   socket.on('call-accepted', async () => {
     if (callState !== 'outgoing') return;
     clearTimeout(ringTimer);
+    stopRing();
     setCall('connecting', 'Connecting…');
     createPeer();
     armFailTimer();
@@ -636,8 +878,10 @@
     if (pc) { const old = pc; pc = null; try { old.close(); } catch { /* ignore */ } }
     pending = [];
     remoteAudio.srcObject = null;
+    $('remoteVideo').srcObject = null; $('localVideo').srcObject = null;
     releaseMic();
     startedAt = 0;
+    callVideo = false;
     if (wasInCall || callState !== 'none') setCall('none', '');
     if (msg) addSys(msg);
   }
@@ -650,9 +894,15 @@
     my.ontrack = e => {
       if (my !== pc) return;
       const stream = e.streams[0] || new MediaStream([e.track]);
-      remoteAudio.srcObject = stream;
-      remoteAudio.play().catch(() => {});
-      attachRemoteMeter(stream);
+      if (callVideo) {
+        const rv = $('remoteVideo');
+        if (rv.srcObject !== stream) { rv.srcObject = stream; rv.play().catch(() => {}); }
+        $('videoName').textContent = partner ? partner.name : '';
+      } else {
+        remoteAudio.srcObject = stream;
+        remoteAudio.play().catch(() => {});
+      }
+      if (e.track.kind === 'audio') attachRemoteMeter(stream);
     };
     const onState = () => {
       if (my !== pc) return;
@@ -705,23 +955,34 @@
   }
   function stopTimer() { clearInterval(timerInt); timerEl.classList.remove('on'); }
 
-  function startRing() {
+  // Mild sounds: a soft two-note chime for an incoming call, a quiet ringback while calling
+  function tone(freqs, start, len, peak) {
+    const t = uiCtx.currentTime + start;
+    const g = uiCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.06);
+    g.gain.setValueAtTime(peak, t + len - 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    g.connect(uiCtx.destination);
+    freqs.forEach(f => {
+      const o = uiCtx.createOscillator();
+      o.type = 'sine'; o.frequency.value = f;
+      o.connect(g); o.start(t); o.stop(t + len + 0.05);
+    });
+  }
+  function startRing(kind) {
     stopRing();
-    const beep = () => {
+    const play = () => {
       try {
         if (uiCtx) {
-          const o = uiCtx.createOscillator(), g = uiCtx.createGain(), t = uiCtx.currentTime;
-          o.frequency.value = 880;
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-          o.connect(g).connect(uiCtx.destination);
-          o.start(t); o.stop(t + 0.5);
+          uiCtx.resume().catch(() => {});
+          if (kind === 'incoming') { tone([659.25], 0, 0.42, 0.07); tone([880], 0.36, 0.55, 0.06); }
+          else tone([440, 480], 0, 1.4, 0.022);
         }
-        if (navigator.vibrate) navigator.vibrate(300);
+        if (kind === 'incoming' && navigator.vibrate) navigator.vibrate([120, 90, 120]);
       } catch { /* ignore */ }
     };
-    beep(); ringInt = setInterval(beep, 1600);
+    play(); ringInt = setInterval(play, kind === 'incoming' ? 2600 : 3800);
   }
   function stopRing() { clearInterval(ringInt); ringInt = null; }
 
@@ -730,6 +991,7 @@
   // =====================================================================
   const fileInput = $('fileInput');
   attachBtn.onclick = () => {
+    $('plusSheet').classList.remove('open');
     if (!partner) return;
     if (!partner.perms.media) { requestPerm('media'); return; }
     fileInput.click();
@@ -741,8 +1003,301 @@
     const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('video/') ? 'video' : null;
     if (!kind) { addSys('You can send photos and videos only.', 'warn'); return; }
     if (f.size > MAX_MEDIA) { addSys(`That file is ${(f.size / 1048576).toFixed(1)} MB. The limit is 10 MB.`, 'warn'); return; }
-    sendMedia(kind, f.type, await f.arrayBuffer(), 0);
+    openSheet(kind, f.type, await f.arrayBuffer());
   };
+
+  // ---------- send sheet (preview + view once) ----------
+  let pendingFile = null, sheetUrl = null;
+  function openSheet(kind, mime, buf) {
+    pendingFile = { kind, mime, buf };
+    $('sheetTitle').textContent = kind === 'image' ? 'Send photo' : 'Send video';
+    $('onceRow').hidden = kind !== 'image';
+    $('onceToggle').checked = false;
+    const box = $('sheetPreview');
+    box.innerHTML = '';
+    sheetUrl = URL.createObjectURL(new Blob([buf], { type: mime }));
+    if (kind === 'image') paintImage(sheetUrl, box);
+    else { const v = document.createElement('video'); v.src = sheetUrl; v.muted = true; v.playsInline = true; v.autoplay = true; v.loop = true; box.appendChild(v); }
+    $('sendSheet').classList.add('open');
+    $('sheetSend').focus();
+  }
+  function closeSheet() {
+    $('sendSheet').classList.remove('open');
+    if (sheetUrl) { URL.revokeObjectURL(sheetUrl); sheetUrl = null; }
+    setTimeout(() => { if (!$('sendSheet').classList.contains('open')) $('sheetPreview').innerHTML = ''; }, 300);
+  }
+  $('sheetCancel').onclick = () => { pendingFile = null; closeSheet(); };
+  $('sendSheet').addEventListener('click', e => { if (e.target === $('sendSheet')) { pendingFile = null; closeSheet(); } });
+  $('sheetSend').onclick = () => {
+    const f = pendingFile; pendingFile = null; closeSheet();
+    if (f && partner) sendMedia(f.kind, f.mime, f.buf, 0, f.kind === 'image' && $('onceToggle').checked);
+  };
+
+  // ---------- "+" menu ----------
+  const openSheetEl = id => $(id).classList.add('open');
+  const closeSheetEl = id => $(id).classList.remove('open');
+  plusBtn.onclick = () => { if (partner) openSheetEl('plusSheet'); };
+  $('plusClose').onclick = () => closeSheetEl('plusSheet');
+  $('plusSheet').addEventListener('click', e => { if (e.target === $('plusSheet')) closeSheetEl('plusSheet'); });
+  $('linkItem').onclick = () => {
+    closeSheetEl('plusSheet');
+    if (!partner) return;
+    if (!partner.perms.links) { requestPerm('links'); return; }
+    $('linkInput').value = ''; $('linkNote').value = '';
+    $('linkHint').className = 'field-hint'; $('linkHint').textContent = "They'll see the website name before opening it.";
+    openSheetEl('linkSheet'); setTimeout(() => $('linkInput').focus(), 200);
+  };
+  $('linkCancel').onclick = () => closeSheetEl('linkSheet');
+  $('linkSheet').addEventListener('click', e => { if (e.target === $('linkSheet')) closeSheetEl('linkSheet'); });
+  $('linkForm').addEventListener('submit', e => {
+    e.preventDefault();
+    let v = $('linkInput').value.trim();
+    if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+    let u;
+    try { u = new URL(v); if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) throw 0; }
+    catch { $('linkHint').className = 'field-hint bad'; $('linkHint').textContent = 'That doesn\'t look like a web link.'; return; }
+    const note = $('linkNote').value.trim();
+    closeSheetEl('linkSheet');
+    sendText(note ? `${note} ${u.href}` : u.href);
+  });
+
+  // ---------- icebreakers + games ----------
+  const ICEBREAKERS = [
+    "What's something you're excited about this week?", 'If you could learn any skill instantly, what would it be?',
+    "What's the best thing you've eaten recently?", 'What are you listening to these days?', 'Morning person or night owl?',
+    "What's a place you'd love to visit?", "What's a hobby you could talk about for hours?", "What's the last show you binge-watched?",
+    'Tea or coffee, and how do you take it?', "What's something small that made your day better recently?",
+    'If your life had a theme song, what would it be?', "What's your favourite way to spend a rainy day?",
+    'Cats, dogs, or neither?', "What's a book or film you'd recommend to everyone?", "What's the most interesting thing you learned this year?",
+  ];
+  const TRUTHS = [
+    "What's something you're secretly proud of?", "What's the last thing that made you laugh out loud?", "What's a small habit you can't break?",
+    "What's your most embarrassing autocorrect moment?", "What's a song you'd never admit you love?", "What's the best advice anyone has given you?",
+    'If you could live anywhere for a year, where would it be?', "What's a food you pretend to like?", "What's the weirdest dream you remember?",
+    "What's one thing you'd change about your city?", 'Who was your childhood hero?', "What's the most spontaneous thing you've done?",
+    "What's a skill you wish you had?", "What's the worst haircut you've ever had?", "What's a movie that made you cry?",
+    "What's the funniest thing that happened to you at school?", 'What do people usually get wrong about you?', "What's your guilty-pleasure snack?",
+    'What would your perfect weekend look like?', "What's a fear you've never told anyone online?",
+  ];
+  const DARES = [
+    'Send a voice message singing one line of your favourite song.', 'Describe your room in exactly five words.',
+    'Type your next message with your eyes closed.', 'Tell a joke, even a bad one.', 'Read your last message out loud like a news presenter, as a voice message.',
+    "Write a two-line poem about the other person's name.", 'Describe your day as a movie title.', "Say 'Ochena' in three different accents in a voice message.",
+    'Name five things you can see right now.', 'Give the other person a nickname and explain why.', 'Talk for 20 seconds about potatoes in a voice message.',
+    "Make up a short story that starts with 'Once on a rickshaw…'", 'Write your next three messages in capital letters.',
+    'Rate your own cooking out of ten, honestly.', 'Hum a tune in a voice message and let them guess it.', 'Describe the weather where you are like a poet.',
+    'Compliment the other person in the most creative way you can.', 'Rename yourself as a superhero and explain your power.',
+    'Send a voice message laughing like a movie villain.', 'Explain how to make tea as if it were rocket science.',
+  ];
+  const WYR = [
+    ['Be able to fly', 'Be invisible whenever you want'], ['Live without music', 'Live without movies'],
+    ['Always be 10 minutes late', 'Always be 20 minutes early'], ['Eat only biryani forever', 'Never eat biryani again'],
+    ['Talk to animals', 'Speak every human language'], ['Live by the sea', 'Live in the mountains'],
+    ['Have a rewind button for life', 'Have a pause button for life'], ['Be famous', 'Be rich but unknown'],
+    ['Give up social media', 'Give up TV and films'], ['Explore space', 'Explore the deep ocean'],
+    ['Always say what you think', 'Never speak again'], ['Have a personal chef', 'Have a personal driver'],
+    ['Read minds', 'See the future'], ['Live in the past', 'Live in the future'], ['Have endless free time', 'Have endless money'],
+    ['Be a great singer', 'Be a great dancer'], ['Lose your phone for a week', 'Lose your wallet for a day'],
+    ['Only travel by rickshaw', 'Only travel by boat'], ['Win the lottery', 'Live twice as long'], ['Know every language', 'Play every instrument'],
+  ];
+  const GAME_NAME = { tod: 'Truth or Dare', wyr: 'Would you rather' };
+  const pickOne = list => list[Math.floor(Math.random() * list.length)];
+  let game = null, invitedGame = null;
+
+  $('iceItem').onclick = () => {
+    closeSheetEl('plusSheet');
+    msgInput.value = pickOne(ICEBREAKERS);
+    msgInput.focus();
+  };
+  $('todItem').onclick = () => { closeSheetEl('plusSheet'); inviteGame('tod'); };
+  $('wyrItem').onclick = () => { closeSheetEl('plusSheet'); inviteGame('wyr'); };
+
+  function inviteGame(kind) {
+    if (!partner) return;
+    if (game) { addSys(`You're already playing ${GAME_NAME[game.kind]}. End it first to start another.`, 'warn'); return; }
+    invitedGame = kind;
+    socket.emit('game', { game: kind, type: 'invite' });
+    addSys(`You invited ${partner.name} to play ${GAME_NAME[kind]}.`);
+  }
+  function gameCard(title, body, buttons, extraClass) {
+    const c = document.createElement('div');
+    c.className = 'game-card' + (extraClass ? ' ' + extraClass : '');
+    const h = document.createElement('div'); h.className = 'game-title'; h.textContent = title; c.appendChild(h);
+    if (body) { const b = document.createElement('div'); b.className = 'game-body'; b.textContent = body; c.appendChild(b); }
+    if (buttons && buttons.length) {
+      const row = document.createElement('div'); row.className = 'game-row';
+      buttons.forEach(bt => {
+        const el = document.createElement('button');
+        el.type = 'button'; el.textContent = bt.label; el.className = bt.kind || '';
+        el.onclick = () => { if (!bt.keep) row.querySelectorAll('button').forEach(x => { x.disabled = true; }); el.classList.add('chosen'); bt.onClick(); };
+        row.appendChild(el);
+      });
+      c.appendChild(row);
+    }
+    messagesEl.appendChild(c); scrollDown();
+    return c;
+  }
+  const endBtn = { label: 'End game', kind: 'ghost', onClick: () => { socket.emit('game', { game: game ? game.kind : 'tod', type: 'end' }); endGame('You ended the game.'); } };
+  function beginGame(kind, myTurn) {
+    game = { kind, myTurn, round: 1, mine: null, theirs: null, q: null };
+    addSys(`${GAME_NAME[kind]} started.`, 'common');
+    if (kind === 'tod') todTurn();
+    else if (myTurn) wyrAsk();
+    else gameCard(GAME_NAME.wyr, `Waiting for ${partner.name}'s question…`, [endBtn]);
+  }
+  function endGame(text) { game = null; invitedGame = null; addSys(text); }
+  function todTurn() {
+    if (!game || !partner) return;
+    if (game.myTurn) {
+      gameCard(`Truth or Dare · Round ${game.round}`, 'Your turn. Pick one:', [
+        { label: 'Truth', kind: 'primary', onClick: () => todPick('truth') },
+        { label: 'Dare', kind: 'primary', onClick: () => todPick('dare') },
+        endBtn,
+      ]);
+    } else gameCard(`Truth or Dare · Round ${game.round}`, `Waiting for ${partner.name} to choose truth or dare…`, [endBtn]);
+  }
+  function todPick(choice) {
+    const prompt = pickOne(choice === 'truth' ? TRUTHS : DARES);
+    socket.emit('game', { game: 'tod', type: 'move', choice, prompt, round: game.round });
+    gameCard(`You chose ${choice === 'truth' ? 'Truth' : 'Dare'}`, prompt, [], 'prompt');
+    addSys('Answer in the chat. They will start the next round.');
+  }
+  function wyrAsk() {
+    if (!game) return;
+    const [a, b] = pickOne(WYR);
+    game.q = { a, b }; game.mine = null; game.theirs = null;
+    socket.emit('game', { game: 'wyr', type: 'move', a, b, round: game.round });
+    wyrCard();
+  }
+  function wyrCard() {
+    const { a, b } = game.q;
+    game.card = gameCard(`Would you rather · Question ${game.round}`, null, [
+      { label: a, kind: 'option', onClick: () => wyrPick('a') },
+      { label: b, kind: 'option', onClick: () => wyrPick('b') },
+    ], 'wyr');
+  }
+  function wyrPick(which) {
+    game.mine = which;
+    socket.emit('game', { game: 'wyr', type: 'pick', pick: which, round: game.round });
+    wyrReveal();
+  }
+  function wyrReveal() {
+    if (!game || !game.q) return;
+    if (!game.mine) { addSys(`${partner.name} has picked. Your turn.`); return; }
+    if (!game.theirs) { addSys(`Waiting for ${partner.name} to pick…`); return; }
+    const t = w => game.q[w];
+    const same = game.mine === game.theirs;
+    gameCard(same ? 'You picked the same!' : 'Different picks', `You: ${t(game.mine)}\n${partner.name}: ${t(game.theirs)}`, [
+      { label: 'Next question', kind: 'primary', onClick: () => { socket.emit('game', { game: 'wyr', type: 'next' }); game.round++; wyrAsk(); } },
+      endBtn,
+    ], 'result');
+  }
+  socket.on('game', g => {
+    if (!partner) return;
+    if (g.type === 'invite') {
+      if (game) return socket.emit('game', { game: g.game, type: 'decline' });
+      addCard(`${partner.name} wants to play ${GAME_NAME[g.game]}.`, 'Play', 'Not now',
+        () => { socket.emit('game', { game: g.game, type: 'accept' }); beginGame(g.game, g.game === 'tod'); },
+        () => socket.emit('game', { game: g.game, type: 'decline' }), 'game');
+    } else if (g.type === 'accept') {
+      if (invitedGame !== g.game) return;
+      invitedGame = null;
+      beginGame(g.game, g.game !== 'tod');
+    } else if (g.type === 'decline') {
+      invitedGame = null;
+      addSys(`${partner.name} doesn't want to play right now.`, 'warn');
+    } else if (!game || game.kind !== g.game) {
+      return;
+    } else if (g.type === 'move' && g.game === 'tod') {
+      gameCard(`${partner.name} chose ${g.choice === 'truth' ? 'Truth' : 'Dare'}`, g.prompt, [
+        { label: 'Next round: my turn', kind: 'primary', onClick: () => { socket.emit('game', { game: 'tod', type: 'next' }); game.round++; game.myTurn = true; todTurn(); } },
+        endBtn,
+      ], 'prompt');
+    } else if (g.type === 'next' && g.game === 'tod') {
+      game.round++; game.myTurn = false; todTurn();
+    } else if (g.type === 'move' && g.game === 'wyr') {
+      game.round = g.round || game.round;
+      game.q = { a: g.a, b: g.b }; game.mine = null; game.theirs = null;
+      wyrCard();
+    } else if (g.type === 'next' && g.game === 'wyr') {
+      game.round++;
+    } else if (g.type === 'pick') {
+      game.theirs = g.pick === 'b' ? 'b' : 'a';
+      wyrReveal();
+    } else if (g.type === 'end') {
+      endGame(`${partner.name} ended the game.`);
+    }
+  });
+
+  // ---------- add a stranger as a friend (both need accounts) ----------
+  friendBtn.onclick = () => { if (partner) socket.emit('friend-request'); };
+  socket.on('friend-result', r => {
+    if (!partner) return;
+    const msg = r.ok ? `Friend request sent to ${partner.name}.`
+      : r.reason === 'you-guest' ? 'Create an account to add friends.'
+      : r.reason === 'they-guest' ? `${partner.name} is a guest. Only people with accounts can be added.`
+      : r.reason === 'already' ? `You're already friends with ${partner.name}.`
+      : `You've already asked ${partner.name} twice.`;
+    addSys(msg, r.ok ? '' : 'warn');
+  });
+  socket.on('friend-request', () => {
+    if (!partner) return;
+    addCard(`${partner.name} wants to add you as a friend. Your chats with each other would then be saved, so you can talk again later.`, 'Accept', 'Not now',
+      () => socket.emit('friend-answer', { allow: true }), () => socket.emit('friend-answer', { allow: false }), 'friend');
+  });
+  socket.on('friend-declined', () => { if (partner) addSys(`${partner.name} didn't accept your friend request.`, 'warn'); });
+  socket.on('friend-added', ({ friend }) => {
+    if (partner && partner.registered && friend && friend.username === partner.name) {
+      partner.friend = true; renderPartner();
+      addSys(`You and ${partner.name} are now friends. You'll find them under Friends.`, 'common');
+    }
+  });
+
+  // ---------- view-once photos ----------
+  const ONCE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-.6 3.5L9 9.2l1 1.5 1.1-.8V17h2V7.5h-1.7Z"/></svg>';
+  let viewerId = null;
+  function onceBubble(who, id, url) {
+    const d = document.createElement('div');
+    d.className = `msg ${who} once`;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'once-btn';
+    b.innerHTML = ONCE_SVG;
+    const label = document.createElement('span');
+    label.textContent = who === 'me' ? 'View-once photo' : 'View-once photo. Tap to open.';
+    b.appendChild(label);
+    if (who === 'me') b.disabled = true;
+    else b.onclick = () => {
+      b.disabled = true;
+      label.textContent = 'Opened';
+      d.classList.add('opened');
+      openViewer(url, id);
+    };
+    d.appendChild(b);
+    messagesEl.appendChild(d); scrollDown();
+    return d;
+  }
+  function openViewer(url, id) {
+    viewerId = id;
+    const frame = $('viewerFrame');
+    frame.innerHTML = '';
+    paintImage(url, frame);
+    $('viewer').classList.add('open');
+    socket.emit('media-opened', { id });
+  }
+  function closeViewer() {
+    viewerId = null;
+    $('viewer').classList.remove('open');
+    const frame = $('viewerFrame');
+    frame.querySelectorAll('canvas').forEach(c => { c.width = 1; c.height = 1; });
+    setTimeout(() => { if (!$('viewer').classList.contains('open')) frame.innerHTML = ''; }, 300);
+  }
+  $('viewerClose').onclick = closeViewer;
+  $('viewer').addEventListener('contextmenu', e => e.preventDefault());
+  $('viewer').addEventListener('dragstart', e => e.preventDefault());
+  socket.on('media-opened', ({ id }) => {
+    const el = messagesEl.querySelector(`[data-id="${id}"] .meta`);
+    if (el) el.textContent = 'Opened';
+  });
 
   const FAIL_TEXT = {
     'not-allowed': 'Not sent: they turned off media',
@@ -750,14 +1305,20 @@
     'slow-down': 'Not sent: slow down a little',
     'no-partner': 'Not sent: they left',
   };
-  function sendMedia(kind, mime, buf, duration) {
-    const url = URL.createObjectURL(new Blob([buf], { type: mime }));
-    objectUrls.push(url);
-    const bubble = mediaBubble(kind, url, 'me', false, duration);
+  function sendMedia(kind, mime, buf, duration, once) {
+    const id = genId();
+    let bubble;
+    if (once) bubble = onceBubble('me', id);
+    else {
+      const url = URL.createObjectURL(new Blob([buf], { type: mime }));
+      objectUrls.push(url);
+      bubble = mediaBubble(kind, url, 'me', false, duration);
+    }
     const meta = document.createElement('span');
     meta.className = 'meta'; meta.textContent = 'Sending…';
     bubble.appendChild(meta);
-    socket.timeout(90000).emit('media', { kind, mime, data: buf, duration }, (err, res) => {
+    allowUnsend(bubble, id);
+    socket.timeout(90000).emit('media', { id, kind, mime, data: buf, duration, once: !!once }, (err, res) => {
       if (!err && res && res.ok) { meta.textContent = 'Sent'; return; }
       meta.textContent = FAIL_TEXT[res && res.reason] || 'Not sent';
       meta.classList.add('fail');
@@ -769,7 +1330,8 @@
     if (!partner) return;
     const url = URL.createObjectURL(new Blob([m.data], { type: m.mime }));
     objectUrls.push(url);
-    mediaBubble(m.kind, url, 'them', m.kind !== 'voice', m.duration);
+    const d = m.once ? onceBubble('them', m.id, url) : mediaBubble(m.kind, url, 'them', m.kind !== 'voice', m.duration);
+    d.dataset.id = m.id;
   });
 
   // Media is shown without any built-in "save" option: photos are painted onto a canvas
@@ -837,6 +1399,7 @@
       audio.currentTime = Math.max(0, Math.min(d, ((e.clientX - r.left) / r.width) * d));
     };
     wrap.append(btn, track, time);
+    wrap._audio = audio;
     return wrap;
   }
 
@@ -844,7 +1407,9 @@
     const d = document.createElement('div');
     d.className = `msg ${who} media` + (kind === 'voice' ? ' voice' : '');
     if (kind === 'voice') {
-      d.appendChild(voicePlayer(url, seconds));
+      const vp = voicePlayer(url, seconds);
+      d._audio = vp._audio;
+      d.appendChild(vp);
     } else {
       const wrap = document.createElement('div');
       wrap.className = 'blurwrap' + (blurred ? ' hidden-media' : '');
@@ -943,6 +1508,7 @@
     } catch (e) { console.warn('remote meter', e); }
   }
   const BARS = 48;
+  const PINK = [158, 88, 115];
   const fbuf = new Uint8Array(256);
   function bands(an, out) {
     if (!an) { out.fill(0); return; }
@@ -955,8 +1521,8 @@
     }
   }
   const rings = {
-    you: { cv: $('youRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), c: [31, 78, 70] },
-    stranger: { cv: $('strangerRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), c: [164, 116, 37] },
+    you: { cv: $('youRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), base: [31, 78, 70], c: [31, 78, 70] },
+    stranger: { cv: $('strangerRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), base: [164, 116, 37], c: [164, 116, 37] },
   };
   let phase = 0;
   function drawRing(r, an, mode) {
@@ -985,11 +1551,38 @@
     phase += 0.05;
     if (!callPanel.hidden) {
       const live = callState === 'active';
+      rings.you.c = prefs.gender === 'female' ? PINK : rings.you.base;
+      rings.stranger.c = partner && partner.gender === 'female' ? PINK : rings.stranger.base;
       drawRing(rings.you, localAnalyser, live && !muted ? 'live' : 'idle');
       drawRing(rings.stranger, remoteAnalyser, live ? 'live' : 'idle');
     }
     requestAnimationFrame(loop);
   }
+
+  // ---------- shared with rooms.js and friends.js ----------
+  const OC = window.OC = window.OC || {};
+  Object.assign(OC, {
+    socket, $, setFace, AVATARS, PURPOSE_LABEL, genId, toast, showScreen, ensureReady, goHome, leaveStranger, renderRichText,
+    myName: () => (account ? account.username : savedName || me.name),
+    getIce: async () => {
+      if (!iceConfig) iceConfig = await fetch('/api/ice').then(r => r.json()).catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
+      return iceConfig;
+    },
+    audioCtx: () => uiCtx,
+    inCall: () => callState !== 'none',
+  });
+  Object.defineProperties(OC, { // live values, not copies
+    account: { get: () => account, configurable: true },
+    me: { get: () => me, configurable: true },
+    prefs: { get: () => prefs, configurable: true },
+  });
+  const roomParam = new URLSearchParams(location.search).get('room');
+  if (roomParam && /^[a-z0-9]{6,12}$/i.test(roomParam)) {
+    OC.pendingRoom = roomParam;
+    $('startBtn').textContent = 'Join the voice room';
+    $('homeError').textContent = "You've been invited to a voice room. Add your name, tick the box and press Join.";
+  }
+  if (store.get('ochena.agreed') === '1') $('agree').checked = true;
 
   // ---------- boot ----------
   renderSegs();
