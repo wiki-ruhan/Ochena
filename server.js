@@ -160,6 +160,24 @@ function countMatch() {
   stats.matches++;
   db.incStat('matches', 1).catch(e => console.error('[stats]', e.message));
 }
+// "Not for me": someone you dislike isn't matched with you (either way) for 5 minutes.
+// Keyed by account id, else device, else IP, so it survives a page reload.
+const DISLIKE_MS = 5 * 60 * 1000;
+const dislikes = new Map(); // personKey -> Map(otherKey -> until)
+const keyOf = x => (x.userId ? 'u:' + x.userId : x.devKey ? 'd:' + x.devKey : 'ip:' + x.ip);
+function dislikes_(a, b) {
+  const m = dislikes.get(keyOf(a));
+  if (!m) return false;
+  const until = m.get(keyOf(b));
+  if (!until) return false;
+  if (until < Date.now()) { m.delete(keyOf(b)); return false; }
+  return true;
+}
+const avoid = (a, b) => dislikes_(a, b) || dislikes_(b, a);
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, m] of dislikes) { for (const [o, t] of m) if (t < now) m.delete(o); if (!m.size) dislikes.delete(k); }
+}, 60000).unref();
 function statusOf(x) {
   if (x.partner) return 'chatting';
   if (x.room) return 'room';
@@ -275,6 +293,7 @@ function pickPartner(u, allowLast) {
     const o = users.get(queue[i]);
     if (!o || o.id === u.id || o.partner) continue;
     if (!accepts(u, o) || !accepts(o, u)) continue;
+    if (avoid(u, o)) continue;
     if (!allowLast && (o.id === u.lastPartner || u.id === o.lastPartner)) continue;
     const c = u.interests.filter(x => o.interests.includes(x));
     const score = (u.purpose === o.purpose ? 10 : 0) + c.length;
@@ -357,6 +376,7 @@ io.on('connection', socket => {
   const dev = socket.handshake.auth && socket.handshake.auth.device;
   if (typeof dev === 'string' && /^[a-z0-9]{16,40}$/i.test(dev)) {
     const hash = crypto.createHash('sha256').update(STATS_SALT + ':' + dev).digest('hex').slice(0, 32);
+    u.devKey = hash;
     db.addVisitor(hash).then(isNew => { if (isNew) stats.visitors++; }, e => console.error('[stats]', e.message));
   }
   resetPairState(u);
@@ -386,7 +406,7 @@ io.on('connection', socket => {
     for (const x of users.values()) {
       const st = statusOf(x);
       counts[st]++;
-      if (x === u || !x.listed || people.length >= 80) continue;
+      if (x === u || !x.listed || people.length >= 80 || avoid(u, x)) continue;
       people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, purpose: x.purpose, status: st, friendable: !!x.userId });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
@@ -394,6 +414,7 @@ io.on('connection', socket => {
     ack({ people, counts, ...statsPayload() });
   });
   const available = x => x && !x.partner && !x.room;
+  const reachable = x => x && !x.room; // chatting people can still get a request and switch
   const clearOut = (x, notify) => {
     if (!x.outInvite) return;
     clearTimeout(x.outInvite.timer);
@@ -408,7 +429,8 @@ io.on('connection', socket => {
     if (now - u.inviteWindow.start > 60000) u.inviteWindow = { start: now, count: 0 };
     if (u.inviteWindow.count >= 6) return reply({ ok: false, error: 'Too many requests. Wait a minute and try again.' });
     if (!t || t === u || !t.listed) return reply({ ok: false, error: 'That person is no longer online.' });
-    if (!available(t)) return reply({ ok: false, error: `${t.name} is busy right now.` });
+    if (!reachable(t) || avoid(u, t)) return reply({ ok: false, error: `${t.name} is busy right now.` });
+    if (u.partner) return reply({ ok: false, error: 'Finish your chat first.' });
     if (isBanned(u)) return reply({ ok: false, error: 'You cannot send requests right now.' });
     u.inviteWindow.count++;
     clearOut(u, true);
@@ -420,16 +442,30 @@ io.on('connection', socket => {
       socket.emit('direct-expired', { to: t.pub, name: t.name });
       t.socket.emit('direct-cancelled', { from: u.pub });
     }, 25000) };
-    t.socket.emit('direct-invite', { from: u.pub, name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, expiresIn: 25000 });
+    t.socket.emit('direct-invite', { from: u.pub, name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, expiresIn: 25000, busy: !!t.partner });
     reply({ ok: true, name: t.name });
   });
-  socket.on('direct-cancel', () => clearOut(u, true));
+  socket.on('direct-cancel', () => {
+    clearOut(u, true);
+    const t = u.nextFor && users.get(pubIndex.get(u.nextFor));
+    if (t && t.nextUp === u.pub) t.nextUp = null;
+    u.nextFor = null;
+  });
   socket.on('direct-answer', (d = {}) => {
     const f = users.get(pubIndex.get(d.from));
     if (!f || !f.outInvite || f.outInvite.to !== u.pub) return socket.emit('direct-gone');
     clearOut(f, false);
-    if (!d.yes) { f.socket.emit('direct-declined', { name: u.name }); return; }
-    if (!available(f) || !available(u)) { socket.emit('direct-gone'); f.socket.emit('direct-declined', { name: u.name, busy: true }); return; }
+    const mode = d.mode || (d.yes ? 'now' : 'no');
+    if (mode === 'no') { f.socket.emit('direct-declined', { name: u.name }); return; }
+    if (mode === 'next') {
+      // "Talk next": connect them as soon as this person's current chat ends
+      if (u.nextUp && u.nextUp !== f.pub) { const old = users.get(pubIndex.get(u.nextUp)); if (old) { old.nextFor = null; old.socket.emit('direct-declined', { name: u.name, busy: true }); } }
+      u.nextUp = f.pub; f.nextFor = u.pub;
+      f.socket.emit('direct-next', { name: u.name });
+      return;
+    }
+    if (!available(f) || !reachable(u)) { socket.emit('direct-gone'); f.socket.emit('direct-declined', { name: u.name, busy: true }); return; }
+    if (u.partner) endPair(u); // "Switch now" from an ongoing chat
     Object.assign(u, cleanProfile(d.prefs || {}));
     u.perms = cleanPerms(d.prefs && d.prefs.perms);
     removeFromQueue(u.id); removeFromQueue(f.id);
@@ -462,7 +498,31 @@ io.on('connection', socket => {
     if (u.userId && validAvatar(data.avatar)) u.avatar = data.avatar; // only accounts choose avatars
     u.perms = cleanPerms(data.perms);
     if (u.room) leaveRoom(u);
+    // someone this person promised to "talk next" goes first
+    if (u.nextUp) {
+      const f = users.get(pubIndex.get(u.nextUp));
+      u.nextUp = null;
+      if (f && f !== u && f.nextFor === u.pub && available(f) && !avoid(u, f)) {
+        f.nextFor = null;
+        removeFromQueue(f.id);
+        u.lastPartner = f.id; f.lastPartner = u.id;
+        pairUp(f, u, f.interests.filter(x => u.interests.includes(x)), true);
+        return;
+      }
+      if (f && f.nextFor === u.pub) f.nextFor = null;
+    }
     tryMatch(u);
+  });
+
+  socket.on('dislike', () => {
+    const p = partnerOf(u);
+    if (!p) return;
+    const k = keyOf(u);
+    if (!dislikes.has(k)) dislikes.set(k, new Map());
+    dislikes.get(k).set(keyOf(p), Date.now() + DISLIKE_MS);
+    if (p.nextFor === u.pub) p.nextFor = null;
+    if (u.nextUp === p.pub) u.nextUp = null;
+    socket.emit('disliked', { name: p.name, minutes: 5 });
   });
 
   socket.on('leave', () => { endPair(u); removeFromQueue(u.id); });
