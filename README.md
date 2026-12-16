@@ -3,21 +3,28 @@
 Ochena is a random stranger chat. You start with text. Voice calls, photos, videos and voice messages only work when the other person allows them.
 
 ## Features
-- **Accounts or guest:** sign up with a unique username and password (the server checks that the name isn't taken), or go anonymous. Guests get a random name like `Ochena12233` and a random avatar.
-- **Avatars:** 12 animals. Guests get one at random. Account holders can choose and change theirs.
-- **Text first:** every match starts as a text chat, with a typing indicator. Messages disappear when the chat ends.
-- **Permissions above the chat:** "Allow calls" and "Allow photos & media" switches.
-  - You can call someone only if they allow calls. They see Accept / Decline.
-  - You can send photos, videos (up to 10 MB) and voice messages only if they allow media.
-  - If they haven't allowed it, you can send a request, at most **2 times** per person per type.
-  - Photos and videos you receive stay blurred until you tap them.
-- **Call buttons:** Mute, Hang up, Next, Stop, Report. On a computer, Esc = Next.
-- **Matching:** gender (optional), purpose (Dating / Casual / Bored / Buddy Talking), "match me with" (Anyone / Male / Female) and up to 5 interests. The gender filter is strict, and the same purpose and shared interests are matched first.
-- **Automatic Next:** finds someone new when the stranger leaves, and avoids re-matching the person you just talked to.
-- **Safety:** an 18+ checkbox, rules, 3 reports from different people = 60-minute block (by IP and account), and a spam guard on Next and media.
-- **Logging:** each visit records the IP, device and network type, listed openly on the Privacy page (`/privacy`). Records are auto-deleted after 90 days.
-- **Never stored:** chats, calls, photos, videos and voice messages are relayed live and never saved.
-- **Design:** formal and flat, with solid colours only (porcelain, ink, bottle green and brass) and no gradients. Spectral headings with IBM Plex Sans text, line icons, a live voice equalizer during calls and a mobile-first layout. English only.
+**Meeting strangers**
+- **Accounts or guest:** sign up with a unique username and password, or go as a guest with a name you choose. Your name stays the same on your device.
+- **Matching:** gender (optional), purpose (Adda / Casual / Bored / Buddy Talking), "match me with" (Anyone / Male / Female) and up to 5 interests. A full-screen search screen shows while it looks.
+- **Text first:** every match starts as a text chat with a typing indicator. Tap your own message to **Unsend** it for both people.
+- **You control access:** "Calls", "Photos & media" and "Links" switches. Others can ask at most **2 times** per type.
+- **Voice and video calls:** a call arrives as a request card with Accept / Decline and a soft chime; the caller hears a quiet ringback. Video calls go full screen, with camera on/off and front/back camera switching.
+- **Photos, videos (up to 10 MB) and voice messages:** received media stays blurred until tapped, **view-once** photos disappear after one look, and nothing can be downloaded.
+- **Links:** shown as a card with the website name, and Ochena asks before opening one.
+- **Games and icebreakers:** Truth or Dare (take turns), Would You Rather (both pick, then compare) and icebreaker questions, all from the **+** menu.
+- **Add a friend:** two people with accounts can add each other during a chat.
+- **Safety:** an 18+ checkbox, rules, Report (3 reports from different people = 60-minute block), a spam guard, and a basic connection log (IP, device, network) described on `/privacy` and deleted after 90 days.
+
+**Voice rooms (like HelloTalk)**
+- Start a room with a name and topic (Adda, Music, Study, Language, Games, Casual) for up to 8 people, or browse and join open rooms.
+- See who is speaking, mute yourself, and use the room's text chat. The host can remove people, and if the host leaves another person takes over.
+- **Invite** shares a link (`/?room=…`) that opens straight into the room.
+
+**Friends and saved chats**
+- Friends list with online status and unread counts.
+- Chats with friends are **saved** (only these). Unsend deletes a message for both, and removing a friend deletes the whole chat for both.
+
+**Design:** porcelain, ink, bottle green and brass with deep muted gradients, Spectral headings and IBM Plex Sans text, dusty rose avatars for women, no emoji, smooth transitions, and a bottom tab bar on phones. English only.
 
 ## Run locally
 ```bash
@@ -81,7 +88,9 @@ db.js               Postgres (DATABASE_URL) or local JSON storage
 auth.js             Password hashing (scrypt) + login tokens
 public/index.html   Home (guest / log in / sign up + options) and chat screen
 public/style.css    Theme
-public/app.js       Front-end logic: chat, requests, WebRTC calls, media, voice notes
+public/app.js       Stranger chat, permissions, voice + video calls, media, links, games
+public/rooms.js     Voice rooms (multi-person audio)
+public/friends.js   Friends list and saved chats
 public/privacy.html Privacy & rules page
 render.yaml         Optional one-click Render setup
 ```

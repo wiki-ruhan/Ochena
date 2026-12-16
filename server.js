@@ -18,13 +18,17 @@ const MAX_REQUESTS = 2;                   // permission requests per stranger, p
 
 const AVATAR_COUNT = 12;
 const GENDERS = ['male', 'female', 'other'];
-const PURPOSES = ['dating', 'casual', 'bored', 'buddy'];
+const PURPOSES = ['adda', 'casual', 'bored', 'buddy'];
 const MATCH_WITH = ['anyone', 'male', 'female'];
 
 const app = express();
 app.set('trust proxy', true);
 app.use(express.json({ limit: '10kb' }));
-app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+// Browsers must re-check the page, styles and script on every visit, so updates show at once
+app.use(express.static(path.join(__dirname, 'public'), {
+  extensions: ['html'],
+  setHeaders: res => res.setHeader('Cache-Control', 'no-cache'),
+}));
 
 // ---------- helpers ----------
 function clientIp(headers, fallback) {
@@ -59,7 +63,7 @@ const validAvatar = a => Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT;
 const randomAvatar = () => Math.floor(Math.random() * AVATAR_COUNT);
 function publicAccount(user) {
   return {
-    username: user.username, avatar: user.avatar,
+    id: user.id, username: user.username, avatar: user.avatar,
     profile: { gender: user.gender, purpose: user.purpose, matchWith: user.matchWith, interests: user.interests },
   };
 }
@@ -146,6 +150,51 @@ let queue = [];            // socketIds waiting for a partner
 const bans = new Map();    // 'ip:x' | 'user:id' -> bannedUntil
 const reports = new Map(); // target ip -> Set(reporter ips)
 const onlineNames = new Set();
+const userSockets = new Map(); // account id -> Set(socket), for friends + saved chats
+
+function emitToUser(uid, ev, data) { for (const s of userSockets.get(uid) || []) s.emit(ev, data); }
+async function notifyFriends(uid, online) {
+  try {
+    const list = await db.listFriends(uid);
+    for (const f of list) emitToUser(f.id, 'friend-status', { id: uid, online });
+  } catch (e) { console.error('[friends]', e.message); }
+}
+
+// ----- voice rooms (up to 8 people, audio goes person-to-person) -----
+const ROOM_MAX = 8;
+const ROOM_TOPICS = ['adda', 'music', 'study', 'language', 'games', 'casual'];
+const rooms = new Map();
+function peerCard(room, sid) {
+  const x = users.get(sid), m = room.members.get(sid);
+  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, muted: m.muted, host: room.hostSid === sid };
+}
+function roomPeers(room, except) { return [...room.members.keys()].filter(s => s !== except && users.has(s)).map(s => peerCard(room, s)); }
+function roomPublic(room) {
+  const host = users.get(room.hostSid);
+  return { id: room.id, title: room.title, topic: room.topic, count: room.members.size, max: ROOM_MAX, host: host ? host.name : '', hostSid: room.hostSid };
+}
+function roomList() { return [...rooms.values()].filter(r => r.members.size > 0).sort((a, b) => b.members.size - a.members.size || b.createdAt - a.createdAt).map(roomPublic); }
+function roomEmit(room, ev, data, except) { for (const sid of room.members.keys()) if (sid !== except) users.get(sid)?.socket.emit(ev, data); }
+let roomsTimer = null;
+function broadcastRooms() {
+  if (roomsTimer) return;
+  roomsTimer = setTimeout(() => { roomsTimer = null; io.emit('rooms-updated', { rooms: roomList() }); }, 400);
+}
+function leaveRoom(u) {
+  const room = rooms.get(u.room);
+  u.room = null;
+  if (!room) return;
+  room.members.delete(u.id);
+  roomEmit(room, 'room-peer-left', { sid: u.id });
+  if (!room.members.size) rooms.delete(room.id);
+  else if (room.hostSid === u.id) {
+    room.hostSid = room.members.keys().next().value;
+    roomEmit(room, 'room-host', { sid: room.hostSid });
+  }
+  broadcastRooms();
+}
+// empty rooms that were created but never joined are cleaned up
+setInterval(() => { const now = Date.now(); for (const r of rooms.values()) if (!r.members.size && now - r.createdAt > 60000) rooms.delete(r.id); }, 30000).unref();
 
 function bannedUntil(key) {
   const until = bans.get(key);
@@ -155,23 +204,42 @@ function bannedUntil(key) {
 }
 const isBanned = u => bannedUntil('ip:' + u.ip) || (u.userId && bannedUntil('user:' + u.userId));
 
+// Guests choose their own display name. 2–20 letters, numbers, spaces, _ . -
+function cleanGuestName(n) {
+  if (typeof n !== 'string') return null;
+  const v = n.replace(/\s+/g, ' ').trim();
+  if (v.length < 2 || v.length > 20 || !/^[A-Za-z0-9 _.\-]+$/.test(v)) return null;
+  if (/^ochena\d*$/i.test(v.replace(/\s/g, ''))) return null;
+  return v;
+}
+async function guestNameProblem(n) {
+  const v = cleanGuestName(n);
+  if (!v) return { error: 'Use 2–20 letters, numbers or spaces' };
+  if (await db.findUserByName(v)) return { error: 'That name belongs to a registered account' };
+  return { name: v };
+}
+
 function guestName() {
   for (let i = 0; i < 50; i++) {
-    const n = 'Ochena' + (10000 + Math.floor(Math.random() * 90000));
+    const n = 'Guest ' + (1000 + Math.floor(Math.random() * 9000));
     if (!onlineNames.has(n)) return n;
   }
-  return 'Ochena' + Date.now().toString().slice(-7);
+  return 'Guest ' + Date.now().toString().slice(-6);
 }
 
 function publicProfile(u) {
-  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms };
+  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId };
 }
+const PERM_TYPES = ['calls', 'media', 'links'];
+const cleanPerms = d => ({ calls: !!(d && d.calls), media: !!(d && d.media), links: !!(d && d.links) });
+const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
 function removeFromQueue(id) { queue = queue.filter(q => q !== id); }
 const partnerOf = u => (u.partner ? users.get(u.partner) : null);
 
 function resetPairState(u) {
-  u.partner = null; u.call = null;
-  u.req = { calls: 0, media: 0 }; u.pendingReq = { calls: false, media: false };
+  u.partner = null; u.call = null; u.callVideo = false;
+  u.req = { calls: 0, media: 0, links: 0, friend: 0 };
+  u.pendingReq = { calls: false, media: false, links: false, friend: false };
 }
 function endPair(u) {
   const p = partnerOf(u);
@@ -208,8 +276,13 @@ function tryMatch(u) {
   u.partner = o.id; o.partner = u.id;
   u.lastPartner = o.id; o.lastPartner = u.id;
   const samePurpose = u.purpose === o.purpose ? u.purpose : null;
-  u.socket.emit('matched', { partner: publicProfile(o), common: { purpose: samePurpose, interests: common } });
-  o.socket.emit('matched', { partner: publicProfile(u), common: { purpose: samePurpose, interests: common } });
+  const send = friend => {
+    if (u.partner !== o.id) return; // they moved on while we checked
+    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common } });
+    o.socket.emit('matched', { partner: { ...publicProfile(u), friend }, common: { purpose: samePurpose, interests: common } });
+  };
+  if (u.userId && o.userId) db.areFriends(u.userId, o.userId).then(send, () => send(false));
+  else send(false);
 }
 
 function cleanDevice(d) {
@@ -232,6 +305,11 @@ io.use(async (socket, next) => {
     if (bannedUntil('ip:' + ip) || (user && bannedUntil('user:' + user.id))) return next(new Error('banned'));
     socket.data.ip = ip;
     socket.data.user = user;
+    socket.data.guestName = null;
+    if (!user && socket.handshake.auth && socket.handshake.auth.name) {
+      const r = await guestNameProblem(socket.handshake.auth.name);
+      if (r.name) socket.data.guestName = r.name;
+    }
     next();
   } catch (e) { console.error(e); next(new Error('server')); }
 });
@@ -241,17 +319,24 @@ io.on('connection', socket => {
   const u = {
     id: socket.id, socket, ip: socket.data.ip,
     userId: acct ? acct.id : null,
-    name: acct ? acct.username : guestName(),
+    name: acct ? acct.username : (socket.data.guestName || guestName()),
     avatar: acct ? acct.avatar : randomAvatar(),
     gender: null, purpose: 'casual', matchWith: 'anyone', interests: [],
-    perms: { calls: false, media: false },
+    perms: { calls: false, media: false, links: false }, room: null,
     lastPartner: null, lastFind: 0, logged: false,
     mediaWindow: { start: Date.now(), bytes: 0, count: 0 },
   };
+  u.dmWindow = { start: Date.now(), count: 0 };
   resetPairState(u);
   users.set(socket.id, u);
+  if (u.userId) {
+    const first = !userSockets.has(u.userId);
+    if (first) userSockets.set(u.userId, new Set());
+    userSockets.get(u.userId).add(socket);
+    if (first) notifyFriends(u.userId, true);
+  }
   onlineNames.add(u.name);
-  socket.emit('hello', { name: u.name, avatar: u.avatar, registered: !!acct });
+  socket.emit('hello', { name: u.name, avatar: u.avatar, registered: !!acct, named: !!(acct || socket.data.guestName) });
   socket.emit('online', users.size);
 
   // Connection log (IP, device, network) for safety and abuse prevention — see /privacy
@@ -276,31 +361,60 @@ io.on('connection', socket => {
     removeFromQueue(u.id);
     Object.assign(u, cleanProfile(data));
     if (u.userId && validAvatar(data.avatar)) u.avatar = data.avatar; // only accounts choose avatars
-    u.perms = { calls: !!(data.perms && data.perms.calls), media: !!(data.perms && data.perms.media) };
+    u.perms = cleanPerms(data.perms);
+    if (u.room) leaveRoom(u);
     tryMatch(u);
   });
 
   socket.on('leave', () => { endPair(u); removeFromQueue(u.id); });
 
+  socket.on('set-name', async (name, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (u.userId) return reply({ ok: true, name: u.name });
+    const r = await guestNameProblem(name);
+    if (r.error) return reply({ ok: false, error: r.error });
+    if (r.name !== u.name) {
+      if (![...users.values()].some(o => o !== u && o.name === u.name)) onlineNames.delete(u.name);
+      u.name = r.name; onlineNames.add(u.name);
+    }
+    reply({ ok: true, name: u.name });
+  });
+
   // ----- text chat -----
-  socket.on('chat', text => {
+  const cleanId = id => (typeof id === 'string' && /^[a-z0-9]{6,32}$/i.test(id) ? id : null);
+  socket.on('chat', (m = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
     const p = partnerOf(u);
-    if (!p || typeof text !== 'string') return;
-    const msg = text.trim().slice(0, 1000);
-    if (msg) p.socket.emit('chat', msg);
+    if (!p || !m || typeof m.text !== 'string') return reply({ ok: false, reason: 'no-partner' });
+    const msg = m.text.trim().slice(0, 1000);
+    const id = cleanId(m.id);
+    if (!msg || !id) return reply({ ok: false, reason: 'bad' });
+    if (URL_RE.test(msg) && !p.perms.links) return reply({ ok: false, reason: 'links-off' });
+    p.socket.emit('chat', { id, text: msg });
+    reply({ ok: true });
+  });
+  socket.on('unsend', (m = {}) => {
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (p && id) p.socket.emit('unsent', { id });
+  });
+  socket.on('media-opened', (m = {}) => {
+    const p = partnerOf(u);
+    const id = cleanId(m && m.id);
+    if (p && id) p.socket.emit('media-opened', { id });
   });
   socket.on('typing', on => { const p = partnerOf(u); if (p) p.socket.emit('typing', !!on); });
 
   // ----- permissions -----
   socket.on('perms', (d = {}) => {
-    u.perms = { calls: !!d.calls, media: !!d.media };
+    u.perms = cleanPerms(d);
     const p = partnerOf(u);
     if (p) p.socket.emit('partner-perms', u.perms);
   });
   socket.on('perm-request', (d = {}) => {
     const type = d.type;
     const p = partnerOf(u);
-    if (!p || (type !== 'calls' && type !== 'media')) return;
+    if (!p || !PERM_TYPES.includes(type)) return;
     if (p.perms[type]) return socket.emit('request-result', { type, ok: false, reason: 'already', left: MAX_REQUESTS - u.req[type] });
     if (u.req[type] >= MAX_REQUESTS) return socket.emit('request-result', { type, ok: false, reason: 'limit', left: 0 });
     u.req[type]++;
@@ -323,13 +437,14 @@ io.on('connection', socket => {
   });
 
   // ----- voice calls (ring -> accept -> WebRTC) -----
-  socket.on('call-invite', () => {
+  socket.on('call-invite', (d = {}) => {
     const p = partnerOf(u);
     if (!p) return;
     if (!p.perms.calls) return socket.emit('call-unavailable', { reason: 'not-allowed' });
     if (u.call || p.call) return socket.emit('call-unavailable', { reason: 'busy' });
-    u.call = 'outgoing'; p.call = 'incoming';
-    p.socket.emit('call-incoming');
+    const video = !!(d && d.video);
+    u.call = 'outgoing'; p.call = 'incoming'; u.callVideo = p.callVideo = video;
+    p.socket.emit('call-incoming', { video });
   });
   socket.on('call-cancel', () => {
     const p = partnerOf(u);
@@ -378,9 +493,157 @@ io.on('connection', socket => {
     if (now - w.start > 60000) { w.start = now; w.bytes = 0; w.count = 0; }
     if (w.count >= 15 || w.bytes + data.length > 40 * 1024 * 1024) return reply({ ok: false, reason: 'slow-down' });
     w.count++; w.bytes += data.length;
-    p.socket.emit('media', { kind: m.kind, mime, data, duration: Number(m.duration) || 0 });
+    const id = cleanId(m.id);
+    if (!id) return reply({ ok: false, reason: 'bad' });
+    p.socket.emit('media', { id, kind: m.kind, mime, data, duration: Number(m.duration) || 0, once: m.kind === 'image' && !!m.once });
     reply({ ok: true });
   });
+
+  // ----- games (Truth or Dare, Would You Rather): relayed between the pair -----
+  socket.on('game', (g = {}) => {
+    const p = partnerOf(u);
+    if (!p || !g || typeof g !== 'object') return;
+    if (!['tod', 'wyr'].includes(g.game)) return;
+    if (!['invite', 'accept', 'decline', 'move', 'pick', 'next', 'end'].includes(g.type)) return;
+    const clean = { game: g.game, type: g.type };
+    for (const k of ['choice', 'prompt', 'a', 'b', 'pick', 'round']) {
+      if (g[k] !== undefined) clean[k] = typeof g[k] === 'string' ? g[k].slice(0, 300) : Number(g[k]) || 0;
+    }
+    p.socket.emit('game', clean);
+  });
+
+  // ----- friends: both people need accounts -----
+  socket.on('friend-request', async () => {
+    const p = partnerOf(u);
+    if (!p) return;
+    if (!u.userId) return socket.emit('friend-result', { ok: false, reason: 'you-guest' });
+    if (!p.userId) return socket.emit('friend-result', { ok: false, reason: 'they-guest' });
+    if (await db.areFriends(u.userId, p.userId)) return socket.emit('friend-result', { ok: false, reason: 'already' });
+    if (u.req.friend >= MAX_REQUESTS) return socket.emit('friend-result', { ok: false, reason: 'limit' });
+    u.req.friend++;
+    p.pendingReq.friend = true;
+    p.socket.emit('friend-request');
+    socket.emit('friend-result', { ok: true, left: MAX_REQUESTS - u.req.friend });
+  });
+  socket.on('friend-answer', async (d = {}) => {
+    const p = partnerOf(u);
+    if (!p || !u.pendingReq.friend || !u.userId || !p.userId) return;
+    u.pendingReq.friend = false;
+    if (!d.allow) return p.socket.emit('friend-declined');
+    await db.addFriend(u.userId, p.userId);
+    const card = x => ({ id: x.userId, username: x.name, avatar: x.avatar, gender: x.gender, online: true });
+    emitToUser(p.userId, 'friend-added', { friend: card(u) });
+    emitToUser(u.userId, 'friend-added', { friend: card(p) });
+  });
+  socket.on('friends-list', async (_d, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (!u.userId) return reply({ ok: false, friends: [] });
+    const list = await db.listFriends(u.userId);
+    reply({ ok: true, friends: list.map(f => ({ ...f, online: userSockets.has(f.id) })) });
+  });
+  socket.on('friend-remove', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const other = Number(d.id);
+    if (!u.userId || !other) return reply({ ok: false });
+    await db.removeFriend(u.userId, other);
+    emitToUser(u.userId, 'friend-removed', { id: other });
+    emitToUser(other, 'friend-removed', { id: u.userId });
+    reply({ ok: true });
+  });
+
+  // ----- saved friend chats -----
+  socket.on('dm-history', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const other = Number(d.with);
+    if (!u.userId || !other || !(await db.areFriends(u.userId, other))) return reply({ ok: false, messages: [] });
+    const msgs = await db.listDm(u.userId, other, d.before || null, 50);
+    reply({ ok: true, messages: msgs });
+  });
+  socket.on('dm-send', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const to = Number(d.to), id = cleanId(d.id);
+    const body = typeof d.text === 'string' ? d.text.trim().slice(0, 2000) : '';
+    if (!u.userId || !to || !id || !body) return reply({ ok: false, reason: 'bad' });
+    const w = u.dmWindow, now = Date.now();
+    if (now - w.start > 60000) { w.start = now; w.count = 0; }
+    if (++w.count > 40) return reply({ ok: false, reason: 'slow-down' });
+    if (!(await db.areFriends(u.userId, to))) return reply({ ok: false, reason: 'not-friends' });
+    const msg = await db.saveDm({ id, from: u.userId, to, body });
+    emitToUser(to, 'dm', { msg });
+    for (const s2 of userSockets.get(u.userId) || []) if (s2 !== socket) s2.emit('dm', { msg });
+    reply({ ok: true, msg });
+  });
+  socket.on('dm-unsend', async (d = {}) => {
+    const id = cleanId(d.id);
+    if (!u.userId || !id) return;
+    const to = await db.deleteDm(id, u.userId);
+    if (to === null) return;
+    emitToUser(to, 'dm-deleted', { id, with: u.userId });
+    emitToUser(u.userId, 'dm-deleted', { id, with: to });
+  });
+  socket.on('dm-typing', (d = {}) => {
+    const to = Number(d.to);
+    if (u.userId && to) emitToUser(to, 'dm-typing', { from: u.userId, on: !!d.on });
+  });
+
+  // ----- voice rooms -----
+  socket.on('rooms-list', (_d, ack) => { if (typeof ack === 'function') ack({ rooms: roomList() }); });
+  socket.on('room-create', (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const title = typeof d.title === 'string' ? d.title.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    if (title.length < 3) return reply({ ok: false, error: 'Give the room a name (3–40 characters)' });
+    const topic = ROOM_TOPICS.includes(d.topic) ? d.topic : 'adda';
+    if ([...rooms.values()].some(r => r.hostSid === u.id)) return reply({ ok: false, error: 'You already host a room' });
+    if (rooms.size >= 200) return reply({ ok: false, error: 'Too many rooms right now. Try again soon.' });
+    let id; do { id = Math.random().toString(36).slice(2, 10); } while (rooms.has(id));
+    rooms.set(id, { id, title, topic, hostSid: u.id, members: new Map(), createdAt: Date.now() });
+    reply({ ok: true, id });
+  });
+  socket.on('room-join', (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const room = rooms.get(String(d.id || ''));
+    if (!room) return reply({ ok: false, error: 'This room has closed' });
+    if (u.room === room.id) return reply({ ok: true, room: roomPublic(room), peers: roomPeers(room, u.id), you: u.id });
+    if (room.members.size >= ROOM_MAX) return reply({ ok: false, error: 'This room is full' });
+    if (room.kicked && room.kicked.has(u.ip)) return reply({ ok: false, error: 'The host removed you from this room' });
+    endPair(u); removeFromQueue(u.id);
+    if (u.room) leaveRoom(u);
+    u.room = room.id;
+    room.members.set(u.id, { muted: false, joinedAt: Date.now() });
+    for (const sid of room.members.keys()) {
+      if (sid !== u.id) users.get(sid)?.socket.emit('room-peer-joined', { peer: peerCard(room, u.id) });
+    }
+    reply({ ok: true, room: roomPublic(room), peers: roomPeers(room, u.id), you: u.id });
+    broadcastRooms();
+  });
+  socket.on('room-signal', (d = {}) => {
+    const room = u.room && rooms.get(u.room);
+    if (!room || !room.members.has(d.to) || !d.data || typeof d.data !== 'object') return;
+    users.get(d.to)?.socket.emit('room-signal', { from: u.id, data: d.data });
+  });
+  socket.on('room-state', (d = {}) => {
+    const room = u.room && rooms.get(u.room);
+    if (!room) return;
+    room.members.get(u.id).muted = !!d.muted;
+    roomEmit(room, 'room-peer-state', { sid: u.id, muted: !!d.muted }, u.id);
+  });
+  socket.on('room-chat', (d = {}) => {
+    const room = u.room && rooms.get(u.room);
+    const text = typeof d.text === 'string' ? d.text.trim().slice(0, 500) : '';
+    if (!room || !text) return;
+    if (URL_RE.test(text)) return socket.emit('room-notice', { text: 'Links are not allowed in voice rooms.' });
+    roomEmit(room, 'room-chat', { sid: u.id, name: u.name, text }, u.id);
+  });
+  socket.on('room-kick', (d = {}) => {
+    const room = u.room && rooms.get(u.room);
+    if (!room || room.hostSid !== u.id || d.sid === u.id) return;
+    const t = users.get(d.sid);
+    if (!t || t.room !== room.id) return;
+    (room.kicked = room.kicked || new Set()).add(t.ip);
+    t.socket.emit('room-kicked');
+    leaveRoom(t);
+  });
+  socket.on('room-leave', () => { if (u.room) leaveRoom(u); });
 
   // ----- reports -----
   socket.on('report', () => {
@@ -405,6 +668,11 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     endPair(u);
     removeFromQueue(u.id);
+    if (u.room) leaveRoom(u);
+    if (u.userId) {
+      const set = userSockets.get(u.userId);
+      if (set) { set.delete(socket); if (!set.size) { userSockets.delete(u.userId); notifyFriends(u.userId, false); } }
+    }
     users.delete(u.id);
     if (![...users.values()].some(o => o.name === u.name)) onlineNames.delete(u.name);
   });

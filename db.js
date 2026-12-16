@@ -48,7 +48,57 @@ function pgStore(url) {
           created_at timestamptz not null default now()
         );
         create index if not exists connection_logs_created_idx on connection_logs (created_at);
+        create table if not exists friends (
+          user_a int not null, user_b int not null,
+          created_at timestamptz not null default now(),
+          primary key (user_a, user_b)
+        );
+        create table if not exists dm_messages (
+          id text primary key,
+          from_id int not null, to_id int not null,
+          body text not null,
+          created_at timestamptz not null default now()
+        );
+        create index if not exists dm_pair_idx on dm_messages (least(from_id, to_id), greatest(from_id, to_id), created_at);
       `);
+    },
+    async addFriend(a, b) {
+      const [x, y] = a < b ? [a, b] : [b, a];
+      await pool.query('insert into friends (user_a, user_b) values ($1,$2) on conflict do nothing', [x, y]);
+    },
+    async removeFriend(a, b) {
+      const [x, y] = a < b ? [a, b] : [b, a];
+      await pool.query('delete from friends where user_a=$1 and user_b=$2', [x, y]);
+      await pool.query('delete from dm_messages where (from_id=$1 and to_id=$2) or (from_id=$2 and to_id=$1)', [a, b]);
+    },
+    async areFriends(a, b) {
+      const [x, y] = a < b ? [a, b] : [b, a];
+      const r = await pool.query('select 1 from friends where user_a=$1 and user_b=$2', [x, y]);
+      return r.rowCount > 0;
+    },
+    async listFriends(uid) {
+      const r = await pool.query(`
+        select u.id, u.username, u.avatar, u.gender,
+          (select max(created_at) from dm_messages m where (m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id)) as last_at,
+          (select body from dm_messages m where (m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id) order by created_at desc limit 1) as last_body
+        from friends f join users u on u.id = case when f.user_a=$1 then f.user_b else f.user_a end
+        where f.user_a=$1 or f.user_b=$1
+        order by last_at desc nulls last, u.username`, [uid]);
+      return r.rows.map(x => ({ id: x.id, username: x.username, avatar: x.avatar, gender: x.gender, lastAt: x.last_at, lastBody: x.last_body }));
+    },
+    async saveDm(m) {
+      const r = await pool.query('insert into dm_messages (id, from_id, to_id, body) values ($1,$2,$3,$4) returning created_at', [m.id, m.from, m.to, m.body]);
+      return { ...m, at: r.rows[0].created_at };
+    },
+    async listDm(a, b, before, limit) {
+      const r = await pool.query(`select id, from_id, to_id, body, created_at from dm_messages
+        where ((from_id=$1 and to_id=$2) or (from_id=$2 and to_id=$1)) and ($3::timestamptz is null or created_at < $3)
+        order by created_at desc limit $4`, [a, b, before || null, limit]);
+      return r.rows.reverse().map(x => ({ id: x.id, from: x.from_id, to: x.to_id, body: x.body, at: x.created_at }));
+    },
+    async deleteDm(id, fromId) {
+      const r = await pool.query('delete from dm_messages where id=$1 and from_id=$2 returning to_id', [id, fromId]);
+      return r.rowCount ? r.rows[0].to_id : null;
     },
     async findUserByName(name) {
       const r = await pool.query('select * from users where username_lower = $1', [name.toLowerCase()]);
@@ -91,18 +141,53 @@ function fileStore(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const usersFile = path.join(dir, 'users.json');
   const logFile = path.join(dir, 'connections.jsonl');
+  const socialFile = path.join(dir, 'social.json');
   let users = [];
   let nextId = 1;
-  function save() {
-    const tmp = usersFile + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(users, null, 1));
-    fs.renameSync(tmp, usersFile);
-  }
+  let social = { friends: [], dms: [] };
+  const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
+  function save() { write(usersFile, users); }
+  function saveSocial() { write(socialFile, social); }
+  const pairKey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+  const inPair = (m, a, b) => (m.from === a && m.to === b) || (m.from === b && m.to === a);
   return {
     kind: 'file',
     async init() {
       if (fs.existsSync(usersFile)) users = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
       nextId = users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
+      if (fs.existsSync(socialFile)) social = JSON.parse(fs.readFileSync(socialFile, 'utf8'));
+    },
+    async addFriend(a, b) { const k = pairKey(a, b); if (!social.friends.includes(k)) { social.friends.push(k); saveSocial(); } },
+    async removeFriend(a, b) {
+      const k = pairKey(a, b);
+      social.friends = social.friends.filter(x => x !== k);
+      social.dms = social.dms.filter(m => !inPair(m, a, b));
+      saveSocial();
+    },
+    async areFriends(a, b) { return social.friends.includes(pairKey(a, b)); },
+    async listFriends(uid) {
+      const out = [];
+      for (const k of social.friends) {
+        const [x, y] = k.split(':').map(Number);
+        if (x !== uid && y !== uid) continue;
+        const other = users.find(u => u.id === (x === uid ? y : x));
+        if (!other) continue;
+        const msgs = social.dms.filter(m => inPair(m, uid, other.id));
+        const last = msgs[msgs.length - 1];
+        out.push({ id: other.id, username: other.username, avatar: other.avatar, gender: other.gender || null, lastAt: last ? last.at : null, lastBody: last ? last.body : null });
+      }
+      return out.sort((p, q) => String(q.lastAt || '').localeCompare(String(p.lastAt || '')) || p.username.localeCompare(q.username));
+    },
+    async saveDm(m) { const row = { ...m, at: new Date().toISOString() }; social.dms.push(row); saveSocial(); return row; },
+    async listDm(a, b, before, limit) {
+      const msgs = social.dms.filter(m => inPair(m, a, b) && (!before || m.at < new Date(before).toISOString()));
+      return msgs.slice(-limit);
+    },
+    async deleteDm(id, fromId) {
+      const m = social.dms.find(x => x.id === id && x.from === fromId);
+      if (!m) return null;
+      social.dms = social.dms.filter(x => x !== m); saveSocial();
+      return m.to;
     },
     async findUserByName(name) {
       return rowToUser(users.find(u => u.username.toLowerCase() === name.toLowerCase()));
