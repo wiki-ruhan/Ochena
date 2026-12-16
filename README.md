@@ -17,7 +17,7 @@ Ochena is a random stranger chat. You start with text. Voice calls, photos, vide
 - **Safety:** an 18+ checkbox, rules, 3 reports from different people = 60-minute block (by IP and account), and a spam guard on Next and media.
 - **Logging:** each visit records the IP, device and network type, listed openly on the Privacy page (`/privacy`). Records are auto-deleted after 90 days.
 - **Never stored:** chats, calls, photos, videos and voice messages are relayed live and never saved.
-- **Design:** night-sky theme, illustrated home screen, a live voice equalizer during calls, and a mobile-first layout. English only.
+- **Design:** formal and flat, with solid colours only (porcelain, ink, bottle green and brass) and no gradients. Spectral headings with IBM Plex Sans text, line icons, a live voice equalizer during calls and a mobile-first layout. English only.
 
 ## Run locally
 ```bash
