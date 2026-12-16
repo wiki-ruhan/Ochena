@@ -8,8 +8,27 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
   };
 
-  const AVATARS = ['🦊', '🐼', '🐯', '🐸', '🐨', '🦉', '🐙', '🐧', '🦄', '🐻', '🐵', '🐱'];
-  const PURPOSE_LABEL = { dating: '💘 Dating', casual: '😎 Casual', bored: '🥱 Bored', buddy: '🤝 Buddy Talking' };
+  // 12 geometric avatar marks (no emoji)
+  const AVATARS = [
+      "<circle cx=\"12\" cy=\"12\" r=\"7\"/>",
+      "<rect x=\"5.5\" y=\"5.5\" width=\"13\" height=\"13\" rx=\"1.5\"/>",
+      "<path d=\"M12 4.5 20 19H4z\"/>",
+      "<path d=\"M12 3.5 20.5 12 12 20.5 3.5 12z\"/>",
+      "<path fill-rule=\"evenodd\" d=\"M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z\"/>",
+      "<path d=\"M4 15a8 8 0 0 1 16 0z\"/>",
+      "<rect x=\"5\" y=\"7\" width=\"3\" height=\"10\" rx=\"1.5\"/><rect x=\"10.5\" y=\"4\" width=\"3\" height=\"16\" rx=\"1.5\"/><rect x=\"16\" y=\"9\" width=\"3\" height=\"6\" rx=\"1.5\"/>",
+      "<path d=\"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"/>",
+      "<path d=\"M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9z\"/>",
+      "<circle cx=\"8\" cy=\"12\" r=\"4\"/><circle cx=\"16\" cy=\"12\" r=\"4\"/>",
+      "<path d=\"M5 20v-8a7 7 0 0 1 14 0v8h-4v-8a3 3 0 0 0-6 0v8z\"/>",
+      "<path d=\"M12 3c.9 4.6 4.4 8.1 9 9-4.6.9-8.1 4.4-9 9-.9-4.6-4.4-8.1-9-9 4.6-.9 8.1-4.4 9-9z\"/>"
+  ];
+  const AVATAR_NAMES = ['Circle', 'Square', 'Triangle', 'Diamond', 'Ring', 'Half moon', 'Bars', 'Cross', 'Hexagon', 'Pair', 'Arch', 'Star'];
+  function setFace(el, idx) {
+    if (Number.isInteger(idx) && AVATARS[idx]) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${AVATARS[idx]}</svg>`;
+    else el.textContent = '?';
+  }
+  const PURPOSE_LABEL = { dating: 'Dating', casual: 'Casual', bored: 'Bored', buddy: 'Buddy Talking' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
   const TYPE_LABEL = { calls: 'calls', media: 'photos & media' };
   const MAX_MEDIA = 10 * 1024 * 1024;
@@ -108,17 +127,16 @@
   function reconnectSocket() { socket.disconnect(); socket.connect(); }
 
   function renderIdentity() {
-    const face = AVATARS[me.avatar] || '🙂';
-    $('meFace').textContent = face; $('meName').textContent = me.name || '…';
-    $('guestFace').textContent = face; $('guestName').textContent = me.name || '…';
-    $('youFace').textContent = face;
+    setFace($('meFace'), me.avatar); $('meName').textContent = me.name || '…';
+    setFace($('guestFace'), me.avatar); $('guestName').textContent = me.name || '…';
+    setFace($('youFace'), me.avatar);
     const loggedIn = !!account;
     $('tabs').hidden = loggedIn;
     document.querySelectorAll('[data-panel]').forEach(p => {
       p.hidden = loggedIn ? p.dataset.panel !== 'me' : p.dataset.panel !== currentTab;
     });
     if (loggedIn) {
-      $('accFace').textContent = AVATARS[account.avatar] || face;
+      setFace($('accFace'), account.avatar);
       $('accName').textContent = account.username;
     }
     $('avatarSection').hidden = !loggedIn;
@@ -162,7 +180,7 @@
       try {
         const r = await api('/api/username-available?u=' + encodeURIComponent(v));
         if ($('signupUser').value.trim() !== v) return;
-        hint.textContent = r.available ? `✓ ${v} is available` : r.reason;
+        hint.textContent = r.available ? `${v} is available` : r.reason;
         hint.className = 'field-hint ' + (r.available ? 'ok' : 'bad');
       } catch { hint.textContent = ''; }
     }, 400);
@@ -220,9 +238,9 @@
     if (!account) return;
     AVATARS.forEach((a, i) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'avatar-opt'; b.textContent = a;
+      b.type = 'button'; b.className = 'avatar-opt'; setFace(b, i);
       b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === account.avatar));
-      b.setAttribute('aria-label', 'Avatar ' + (i + 1));
+      b.setAttribute('aria-label', AVATAR_NAMES[i]);
       b.onclick = () => {
         account.avatar = i; me.avatar = i;
         renderIdentity(); profileChanged();
@@ -294,11 +312,14 @@
       if (Ctx && !uiCtx) uiCtx = new Ctx();
       if (uiCtx) uiCtx.resume().catch(() => {});
     } catch { /* no ringtone */ }
-    homeEl.classList.remove('active');
-    chatEl.classList.add('active');
-    window.scrollTo(0, 0);
+    showScreen(chatEl);
     find();
   });
+
+  function showScreen(el) {
+    [homeEl, chatEl].forEach(x => x.classList.toggle('active', x === el));
+    window.scrollTo({ top: 0 });
+  }
 
   function setChatState(s) { chatState = s; $('partnerBar').dataset.state = s; }
 
@@ -328,11 +349,11 @@
     partner = p;
     setChatState('chatting');
     clearMessages();
-    addSys(`You're chatting with ${p.name}. Say hi! 👋`);
+    addSys(`You're now talking to ${p.name}.`);
     const bits = [];
-    if (common && common.purpose) bits.push(`both here for ${PURPOSE_LABEL[common.purpose]}`);
-    if (common && common.interests && common.interests.length) bits.push(`you both like ${common.interests.join(', ')}`);
-    if (bits.length) addSys('✨ ' + bits.join(' · '), 'common');
+    if (common && common.purpose) bits.push(`You're both here for ${PURPOSE_LABEL[common.purpose]}.`);
+    if (common && common.interests && common.interests.length) bits.push(`Shared interests: ${common.interests.join(', ')}.`);
+    if (bits.length) addSys(bits.join(' '), 'common');
     renderPartner();
     msgInput.focus({ preventScroll: true });
   });
@@ -351,7 +372,7 @@
 
   function renderPartner() {
     const on = !!partner;
-    $('pFace').textContent = on ? (AVATARS[partner.avatar] || '🙂') : '?';
+    if (on) setFace($('pFace'), partner.avatar); else $('pFace').textContent = '?';
     $('pName').textContent = on ? partner.name : 'Looking for someone…';
     const tags = $('pTags');
     tags.innerHTML = '';
@@ -382,7 +403,7 @@
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
     $('typingText').textContent = on ? `${partner.name} is typing…` : 'Typing…';
-    $('callFace').textContent = on ? (AVATARS[partner.avatar] || '🙂') : '?';
+    if (on) setFace($('callFace'), partner.avatar); else $('callFace').textContent = '?';
     $('callName').textContent = on ? partner.name : 'Stranger';
   }
 
@@ -393,7 +414,7 @@
     if (!confirm(`Report ${partner.name} and skip to someone new?`)) return;
     socket.emit('report');
     find();
-    addSys('Reported. Thanks for keeping Ochena safe.');
+    addSys('Report sent. You are now looking for someone new.');
   };
   document.addEventListener('keydown', e => {
     if (!chatEl.classList.contains('active') || e.key !== 'Escape') return;
@@ -408,8 +429,7 @@
     setChatState('idle');
     partner = null;
     clearMessages();
-    chatEl.classList.remove('active');
-    homeEl.classList.add('active');
+    showScreen(homeEl);
     $('homeError').textContent = errorText || '';
   }
 
@@ -449,16 +469,17 @@
     const row = document.createElement('div'); row.className = 'row';
     const yes = document.createElement('button'); yes.className = 'yes'; yes.type = 'button'; yes.textContent = yesLabel;
     const no = document.createElement('button'); no.className = 'no'; no.type = 'button'; no.textContent = noLabel;
-    const done = label => { if (card.classList.contains('done')) return; row.remove(); card.classList.add('done'); const s = document.createElement('div'); s.textContent = label; card.appendChild(s); };
-    card._close = () => done('Answered');
+    const done = label => { if (card.classList.contains('done')) return; row.remove(); card.classList.add('done'); const s = document.createElement('div'); s.className = 'result'; s.textContent = label; card.appendChild(s); };
+    card._close = () => done('Answered.');
     const closeGroup = () => { if (group) messagesEl.querySelectorAll(`.sys-card[data-group="${group}"]:not(.done)`).forEach(c => c !== card && c._close()); };
-    yes.onclick = () => { done('✓ ' + yesLabel); closeGroup(); onYes(); };
-    no.onclick = () => { done(noLabel); closeGroup(); onNo(); };
+    yes.onclick = () => { done('You allowed this.'); closeGroup(); onYes(); };
+    no.onclick = () => { done('You declined.'); closeGroup(); onNo(); };
     row.append(yes, no); card.appendChild(row);
     messagesEl.appendChild(card); scrollDown();
     return card;
   }
   function clearMessages() {
+    if (typeof players !== 'undefined') { players.forEach(p => { p.pause(); p.src = ''; }); players.length = 0; }
     messagesEl.innerHTML = '';
     while (objectUrls.length) URL.revokeObjectURL(objectUrls.pop());
   }
@@ -502,7 +523,7 @@
       (type === 'calls' ? allowCallsEl : allowMediaEl).checked = true;
     }, () => socket.emit('perm-answer', { type, allow: false }), 'req-' + type);
   });
-  socket.on('perm-granted', ({ type }) => { if (partner) addSys(`✓ ${partner.name} allowed ${TYPE_LABEL[type]}.`); });
+  socket.on('perm-granted', ({ type }) => { if (partner) addSys(`${partner.name} allowed ${TYPE_LABEL[type]}.`); });
   socket.on('perm-declined', ({ type }) => { if (partner) addSys(`${partner.name} didn't allow ${TYPE_LABEL[type]}.`, 'warn'); });
   socket.on('partner-perms', p => { if (partner) { partner.perms = p; renderPartner(); } });
 
@@ -598,7 +619,7 @@
   function callEndedText() {
     if (!startedAt) return 'Call ended.';
     const s = Math.floor((Date.now() - startedAt) / 1000);
-    return `Call ended · ${fmt(s)}`;
+    return `Call ended (${fmt(s)})`;
   }
   function armFailTimer() {
     clearTimeout(failTimer);
@@ -732,7 +753,7 @@
   function sendMedia(kind, mime, buf, duration) {
     const url = URL.createObjectURL(new Blob([buf], { type: mime }));
     objectUrls.push(url);
-    const bubble = mediaBubble(kind, url, 'me', false);
+    const bubble = mediaBubble(kind, url, 'me', false, duration);
     const meta = document.createElement('span');
     meta.className = 'meta'; meta.textContent = 'Sending…';
     bubble.appendChild(meta);
@@ -748,34 +769,107 @@
     if (!partner) return;
     const url = URL.createObjectURL(new Blob([m.data], { type: m.mime }));
     objectUrls.push(url);
-    mediaBubble(m.kind, url, 'them', m.kind !== 'voice');
+    mediaBubble(m.kind, url, 'them', m.kind !== 'voice', m.duration);
   });
 
-  function mediaBubble(kind, url, who, blurred) {
+  // Media is shown without any built-in "save" option: photos are painted onto a canvas
+  // (no image file to save), voice notes use a custom player, videos hide download controls,
+  // and right-click / long-press / drag are blocked on media.
+  const EYE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7Zm0 2c-3.6 0-6.6 3-7.8 5 1.2 2 4.2 5 7.8 5s6.6-3 7.8-5c-1.2-2-4.2-5-7.8-5Zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/></svg>';
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+  const players = [];
+  const blockSave = e => { if (e.target.closest && e.target.closest('.media')) e.preventDefault(); };
+  messagesEl.addEventListener('contextmenu', blockSave);
+  messagesEl.addEventListener('dragstart', blockSave);
+
+  function paintImage(url, wrap) {
+    const cv = document.createElement('canvas');
+    cv.className = 'media-canvas';
+    cv.setAttribute('role', 'img');
+    cv.width = 600; cv.height = 400;
+    wrap.prepend(cv);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+      cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url); // the photo now exists only as pixels on screen
+      img.src = '';
+      scrollDown();
+    };
+    img.src = url;
+    return cv;
+  }
+
+  function voicePlayer(url, seconds) {
+    const wrap = document.createElement('div');
+    wrap.className = 'vp';
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'vp-btn'; btn.setAttribute('aria-label', 'Play voice message');
+    btn.innerHTML = PLAY_SVG;
+    const track = document.createElement('div'); track.className = 'vp-track';
+    const fill = document.createElement('div'); fill.className = 'vp-fill'; track.appendChild(fill);
+    const time = document.createElement('span'); time.className = 'vp-time';
+    const audio = new Audio();
+    audio.preload = 'auto'; audio.src = url;
+    players.push(audio);
+    const dur = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : seconds || 0);
+    const clock = v => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+    time.textContent = clock(seconds || 0);
+    btn.onclick = () => {
+      if (audio.paused) { players.forEach(p => p !== audio && p.pause()); audio.play().catch(() => {}); }
+      else audio.pause();
+    };
+    audio.onplay = () => { btn.innerHTML = PAUSE_SVG; btn.setAttribute('aria-label', 'Pause voice message'); wrap.classList.add('playing'); };
+    audio.onpause = () => { btn.innerHTML = PLAY_SVG; btn.setAttribute('aria-label', 'Play voice message'); wrap.classList.remove('playing'); };
+    audio.onended = () => { fill.style.width = '0%'; time.textContent = clock(dur()); };
+    audio.ontimeupdate = () => {
+      const d = dur();
+      fill.style.width = d ? Math.min(100, (audio.currentTime / d) * 100) + '%' : '0%';
+      time.textContent = clock(audio.currentTime);
+    };
+    track.onclick = e => {
+      const d = dur();
+      if (!d) return;
+      const r = track.getBoundingClientRect();
+      audio.currentTime = Math.max(0, Math.min(d, ((e.clientX - r.left) / r.width) * d));
+    };
+    wrap.append(btn, track, time);
+    return wrap;
+  }
+
+  function mediaBubble(kind, url, who, blurred, seconds) {
     const d = document.createElement('div');
     d.className = `msg ${who} media` + (kind === 'voice' ? ' voice' : '');
     if (kind === 'voice') {
-      const a = document.createElement('audio');
-      a.controls = true; a.preload = 'metadata'; a.src = url;
-      d.appendChild(a);
+      d.appendChild(voicePlayer(url, seconds));
     } else {
       const wrap = document.createElement('div');
       wrap.className = 'blurwrap' + (blurred ? ' hidden-media' : '');
-      const el = document.createElement(kind === 'image' ? 'img' : 'video');
-      el.src = url;
-      if (kind === 'image') el.alt = who === 'me' ? 'Photo you sent' : 'Photo from stranger';
-      else { el.controls = !blurred; el.playsInline = true; el.preload = 'metadata'; }
-      wrap.appendChild(el);
+      let el;
+      if (kind === 'image') {
+        el = paintImage(url, wrap);
+        el.setAttribute('aria-label', who === 'me' ? 'Photo you sent' : 'Photo from stranger');
+      } else {
+        el = document.createElement('video');
+        el.src = url; el.playsInline = true; el.preload = 'metadata';
+        el.controls = !blurred;
+        el.setAttribute('controlsList', 'nodownload noremoteplayback noplaybackrate');
+        el.disablePictureInPicture = true; el.disableRemotePlayback = true;
+        el.addEventListener('loadedmetadata', scrollDown);
+        wrap.appendChild(el);
+      }
       if (blurred) { // received media stays blurred until the person chooses to look
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'reveal';
-        b.innerHTML = '<span style="font-size:1.6rem">👁️</span>';
-        b.appendChild(document.createTextNode(kind === 'image' ? 'Tap to view photo' : 'Tap to view video'));
+        b.innerHTML = EYE_SVG;
+        b.appendChild(document.createTextNode(kind === 'image' ? 'Photo hidden. Tap to view.' : 'Video hidden. Tap to view.'));
         b.onclick = () => { wrap.classList.remove('hidden-media'); if (kind === 'video') el.controls = true; };
         wrap.appendChild(b);
       }
       d.appendChild(wrap);
-      el.addEventListener('load', scrollDown); el.addEventListener('loadedmetadata', scrollDown);
     }
     messagesEl.appendChild(d); scrollDown();
     return d;
@@ -861,8 +955,8 @@
     }
   }
   const rings = {
-    you: { cv: $('youRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), c1: [62, 224, 208], c2: [109, 124, 255] },
-    stranger: { cv: $('strangerRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), c1: [255, 77, 141], c2: [255, 154, 60] },
+    you: { cv: $('youRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), c: [31, 78, 70] },
+    stranger: { cv: $('strangerRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), c: [164, 116, 37] },
   };
   let phase = 0;
   function drawRing(r, an, mode) {
@@ -873,30 +967,18 @@
     if (mode === 'live') bands(an, r.raw); else r.raw.fill(0);
     const r0 = W * 0.31, maxLen = W * 0.17;
     ctx.lineCap = 'round';
-    ctx.lineWidth = W * 0.022;
-    let energy = 0;
+    ctx.lineWidth = W * 0.018;
     for (let i = 0; i < BARS; i++) {
       r.lv[i] += (r.raw[i] - r.lv[i]) * (r.raw[i] > r.lv[i] ? 0.5 : 0.12);
-      energy += r.lv[i];
       const idle = 0.06 + 0.04 * Math.sin(phase * 1.5 + i * 0.5);
       const len = Math.max(idle, r.lv[i]) * maxLen + 3;
       const a = (i / BARS) * Math.PI * 2 - Math.PI / 2;
       const cos = Math.cos(a), sin = Math.sin(a);
-      const t2 = Math.abs(i / BARS - 0.5) * 2;
-      const col = r.c1.map((v, k) => Math.round(v + (r.c2[k] - v) * t2));
-      ctx.strokeStyle = `rgba(${col.join(',')},${0.45 + Math.min(0.55, r.lv[i])})`;
+      ctx.strokeStyle = `rgba(${r.c.join(',')},${0.35 + Math.min(0.65, r.lv[i])})`;
       ctx.beginPath();
       ctx.moveTo(c + cos * r0, c + sin * r0);
       ctx.lineTo(c + cos * (r0 + len), c + sin * (r0 + len));
       ctx.stroke();
-    }
-    const glow = Math.min(1, energy / BARS * 3);
-    if (glow > 0.02) {
-      const g = ctx.createRadialGradient(c, c, r0 * 0.8, c, c, c);
-      g.addColorStop(0, `rgba(${r.c1.join(',')},${glow * 0.35})`);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(c, c, c, 0, Math.PI * 2); ctx.fill();
     }
   }
   function loop() {
