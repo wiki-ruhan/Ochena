@@ -8,6 +8,8 @@
 
   let rooms = [];
   let filter = 'all';
+  let kind = 'voice';          // 'voice' or 'video'
+  let camOff = false, facing = 'user';
   let current = null;          // { id, title, topic, hostSid }
   let myId = null;
   let stream = null, muted = false;
@@ -16,8 +18,15 @@
   let ctx = null, myAnalyser = null, levelTimer = null;
 
   // ---------- list ----------
-  function openRooms() {
+  function openRooms(k) {
     if (current) { OC.showScreen($('room')); return; }
+    if (k) kind = k;
+    const v = kind === 'video';
+    $('roomsTitle').textContent = v ? 'Video rooms' : 'Voice rooms';
+    $('roomsSub').textContent = v ? 'Face-to-face rooms of up to 4 people. Join one, or start your own and share the link.'
+      : 'Open voice rooms of up to 8 people. Join one, or start your own and share the link.';
+    $('newRoomLabel').textContent = v ? 'Start a video room' : 'Start a voice room';
+    $('roomSheetTitle').textContent = v ? 'Start a video room' : 'Start a voice room';
     OC.showScreen($('rooms'));
     socket.emit('rooms-list', null, r => { rooms = (r && r.rooms) || []; renderList(); });
   }
@@ -26,12 +35,12 @@
   function renderList() {
     const box = $('roomList');
     box.innerHTML = '';
-    const list = rooms.filter(r => filter === 'all' || r.topic === filter);
+    const list = rooms.filter(r => (r.kind || 'voice') === kind && (filter === 'all' || r.topic === filter));
     if (!list.length) {
       const e = document.createElement('div');
       e.className = 'empty';
       e.innerHTML = '<b></b><span></span>';
-      e.querySelector('b').textContent = filter === 'all' ? 'No rooms open right now' : `No ${TOPIC[filter]} rooms right now`;
+      e.querySelector('b').textContent = filter === 'all' ? `No ${kind} rooms open right now` : `No ${TOPIC[filter]} ${kind} rooms right now`;
       e.querySelector('span').textContent = 'Start one and share the invite link with friends.';
       box.appendChild(e);
       return;
@@ -63,6 +72,7 @@
   $('newRoomBtn').onclick = () => {
     $('roomError').textContent = '';
     $('roomName').value = '';
+    $('roomPrivate').checked = false;
     $('roomSheet').classList.add('open');
     setTimeout(() => $('roomName').focus(), 200);
   };
@@ -77,20 +87,22 @@
   $('roomSheet').addEventListener('click', e => { if (e.target === $('roomSheet')) closeCreate(); });
   $('roomForm').addEventListener('submit', e => {
     e.preventDefault();
-    socket.emit('room-create', { title: $('roomName').value, topic: newTopic }, r => {
+    const priv = $('roomPrivate').checked;
+    socket.emit('room-create', { title: $('roomName').value, topic: newTopic, kind, private: priv }, r => {
       if (!r || !r.ok) { $('roomError').textContent = (r && r.error) || 'Could not start the room'; return; }
       closeCreate();
-      join(r.id);
+      join(r.id, priv);
     });
   });
 
   // ---------- join / leave ----------
-  async function getStream() {
+  async function getStream(video) {
     if (stream) return true;
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      stream = await navigator.mediaDevices.getUserMedia({ audio, video: video ? { facingMode: facing, width: { ideal: 480 }, height: { ideal: 480 } } : false });
     } catch {
-      OC.toast('Microphone access is needed to join a voice room');
+      OC.toast(video ? 'Camera and microphone access are needed for a video room' : 'Microphone access is needed to join a voice room');
       return false;
     }
     try {
@@ -102,22 +114,25 @@
     return true;
   }
 
-  async function join(id) {
+  async function join(id, justCreatedPrivate) {
     if (!OC.ensureReady()) { OC.pendingRoom = id; return; }
     if (OC.inCall()) { OC.toast('End your call first'); return; }
     OC.leaveStranger();
     if (current && current.id === id) { OC.showScreen($('room')); return; }
     if (current) leave(true);
-    if (!(await getStream())) return;
     await OC.getIce();
     socket.emit('room-join', { id }, async r => {
       if (!r || !r.ok) {
         OC.toast((r && r.error) || 'Could not join the room');
-        releaseStream();
         openRooms();
         return;
       }
-      current = r.room; myId = r.you; muted = false; applyMute();
+      kind = r.room.kind || 'voice';
+      if (!(await getStream(kind === 'video'))) { socket.emit('room-leave'); openRooms(); return; }
+      current = r.room; myId = r.you; muted = false; camOff = false; applyMute();
+      $('roomCam').hidden = $('roomFlip').hidden = kind !== 'video';
+      $('roomCam').setAttribute('aria-pressed', 'false');
+      if (justCreatedPrivate) setTimeout(() => OC.toast('Private room ready. Tap Invite to share the link.'), 600);
       $('roomMessages').innerHTML = '';
       OC.showScreen($('room'));
       renderHead();
@@ -159,6 +174,8 @@
     pc.onicecandidate = e => { if (e.candidate) socket.emit('room-signal', { to: info.sid, data: { candidate: e.candidate } }); };
     pc.ontrack = e => {
       const s = e.streams[0] || new MediaStream([e.track]);
+      p.stream = s;
+      if (kind === 'video') { const v = p.el && p.el.querySelector('video'); if (v && v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); } }
       if (!p.audio) {
         p.audio = document.createElement('audio');
         p.audio.autoplay = true; p.audio.setAttribute('playsinline', '');
@@ -240,7 +257,7 @@
     if (!current) return;
     $('roomTitle').textContent = current.title;
     const n = peers.size + 1;
-    $('roomMeta').textContent = `${TOPIC[current.topic] || 'Room'} room. ${n} of 8 inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
+    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
   }
   function personTile(info, isMe) {
     const t = document.createElement('div');
@@ -249,6 +266,15 @@
     OC.setFace(f, info.avatar, info.gender);
     const ring = document.createElement('div'); ring.className = 'speak-ring';
     const wrap = document.createElement('div'); wrap.className = 'person-face'; wrap.append(ring, f);
+    if (kind === 'video') {
+      t.classList.add('has-video');
+      const v = document.createElement('video');
+      v.autoplay = true; v.muted = true; v.setAttribute('playsinline', '');
+      const src = isMe ? stream : (peers.get(info.sid) || {}).stream;
+      if (src) { v.srcObject = src; v.play().catch(() => {}); }
+      if (isMe) v.classList.toggle('mirror', facing === 'user');
+      wrap.appendChild(v);
+    }
     const name = document.createElement('div'); name.className = 'person-name'; name.textContent = isMe ? `${info.name} (you)` : info.name;
     const meta = document.createElement('div'); meta.className = 'person-meta';
     if (info.host) { const h = document.createElement('span'); h.className = 'host-badge'; h.textContent = 'Host'; meta.appendChild(h); }
@@ -305,11 +331,28 @@
     socket.emit('room-state', { muted });
     renderPeople();
   };
+  $('roomCam').onclick = () => {
+    if (!stream) return;
+    camOff = !camOff;
+    stream.getVideoTracks().forEach(t => { t.enabled = !camOff; });
+    $('roomCam').setAttribute('aria-pressed', String(camOff));
+  };
+  $('roomFlip').onclick = async () => {
+    if (!stream || !stream.getVideoTracks().length) return;
+    facing = facing === 'user' ? 'environment' : 'user';
+    try {
+      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 480 } } });
+      const nt = s2.getVideoTracks()[0], old = stream.getVideoTracks()[0];
+      for (const p of peers.values()) { const snd = p.pc.getSenders().find(x => x.track && x.track.kind === 'video'); if (snd) await snd.replaceTrack(nt); }
+      stream.removeTrack(old); old.stop(); stream.addTrack(nt); nt.enabled = !camOff;
+      renderPeople();
+    } catch { facing = facing === 'user' ? 'environment' : 'user'; OC.toast('Could not switch camera'); }
+  };
   $('roomShare').onclick = async () => {
     if (!current) return;
     const url = `${location.origin}/?room=${current.id}`;
-    const text = `Join my voice room "${current.title}" on Ochena`;
-    if (navigator.share) { try { await navigator.share({ title: 'Ochena voice room', text, url }); return; } catch { /* fall back to copy */ } }
+    const text = `Join my ${kind} room "${current.title}" on Ochena`;
+    if (navigator.share) { try { await navigator.share({ title: `Ochena ${kind} room`, text, url }); return; } catch { /* fall back to copy */ } }
     try { await navigator.clipboard.writeText(url); OC.toast('Invite link copied'); }
     catch { prompt('Copy this invite link:', url); }
   };
@@ -342,4 +385,5 @@
   socket.on('room-notice', m => OC.toast(m.text));
 
   Object.assign(OC, { openRooms, joinRoom: join, leaveRoom: () => leave(true), inRoom: () => !!current });
+  Object.defineProperty(OC, 'roomKind', { get: () => kind, configurable: true });
 })();

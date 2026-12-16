@@ -9,21 +9,8 @@
   };
 
   // 12 geometric avatar marks (no emoji)
-  const AVATARS = [
-      "<circle cx=\"12\" cy=\"12\" r=\"7\"/>",
-      "<rect x=\"5.5\" y=\"5.5\" width=\"13\" height=\"13\" rx=\"1.5\"/>",
-      "<path d=\"M12 4.5 20 19H4z\"/>",
-      "<path d=\"M12 3.5 20.5 12 12 20.5 3.5 12z\"/>",
-      "<path fill-rule=\"evenodd\" d=\"M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z\"/>",
-      "<path d=\"M4 15a8 8 0 0 1 16 0z\"/>",
-      "<rect x=\"5\" y=\"7\" width=\"3\" height=\"10\" rx=\"1.5\"/><rect x=\"10.5\" y=\"4\" width=\"3\" height=\"16\" rx=\"1.5\"/><rect x=\"16\" y=\"9\" width=\"3\" height=\"6\" rx=\"1.5\"/>",
-      "<path d=\"M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z\"/>",
-      "<path d=\"M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9z\"/>",
-      "<circle cx=\"8\" cy=\"12\" r=\"4\"/><circle cx=\"16\" cy=\"12\" r=\"4\"/>",
-      "<path d=\"M5 20v-8a7 7 0 0 1 14 0v8h-4v-8a3 3 0 0 0-6 0v8z\"/>",
-      "<path d=\"M12 3c.9 4.6 4.4 8.1 9 9-4.6.9-8.1 4.4-9 9-.9-4.6-4.4-8.1-9-9 4.6-.9 8.1-4.4 9-9z\"/>"
-  ];
-  const AVATAR_NAMES = ['Circle', 'Square', 'Triangle', 'Diamond', 'Ring', 'Half moon', 'Bars', 'Cross', 'Hexagon', 'Pair', 'Arch', 'Star'];
+  const AVATARS = ["<path d=\"M5 4l4 4h6l4-4v9a7 7 0 0 1-14 0z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.2\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.2\"/><path class=\"e\" d=\"M11 15h2l-1 1.2z\"/>", "<ellipse cx=\"12\" cy=\"13\" rx=\"6.5\" ry=\"6.5\"/><path d=\"M4 6c2-2 4-1 4 1v5H5C3.5 12 3 8 4 6zM20 6c-2-2-4-1-4 1v5h3c1.5 0 2-4 1-6z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.2\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.2\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.5\" rx=\"1.6\" ry=\"1.1\"/>", "<path d=\"M3 4l6 5h6l6-5-2 9-7 7-7-7z\"/><circle class=\"e\" cx=\"9\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"15\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"12\" cy=\"17\" r=\"1\"/>", "<circle cx=\"6.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"17.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><circle class=\"e\" cx=\"9.3\" cy=\"11.5\" r=\"1.1\"/><circle class=\"e\" cx=\"14.7\" cy=\"11.5\" r=\"1.1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.2\" rx=\"1.7\" ry=\"1.2\"/>", "<ellipse cx=\"9\" cy=\"6\" rx=\"1.8\" ry=\"5\"/><ellipse cx=\"15\" cy=\"6\" rx=\"1.8\" ry=\"5\"/><circle cx=\"12\" cy=\"15\" r=\"6.5\"/><circle class=\"e\" cx=\"9.6\" cy=\"14\" r=\"1.1\"/><circle class=\"e\" cx=\"14.4\" cy=\"14\" r=\"1.1\"/><path class=\"e\" d=\"M11 17h2l-1 1.1z\"/>", "<path d=\"M5 5l3 2h8l3-2v10a7 7 0 0 1-14 0z\"/><circle class=\"e\" cx=\"9\" cy=\"11\" r=\"2.3\"/><circle class=\"e\" cx=\"15\" cy=\"11\" r=\"2.3\"/><path class=\"e\" d=\"M11 14h2l-1 2z\"/>", "<circle cx=\"6.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"17.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><ellipse class=\"e\" cx=\"9\" cy=\"12\" rx=\"2\" ry=\"2.5\"/><ellipse class=\"e\" cx=\"15\" cy=\"12\" rx=\"2\" ry=\"2.5\"/><ellipse class=\"e\" cx=\"12\" cy=\"16\" rx=\"1.5\" ry=\"1\"/>", "<circle cx=\"6\" cy=\"8\" r=\"4\"/><circle cx=\"18\" cy=\"8\" r=\"4\"/><circle cx=\"12\" cy=\"14\" r=\"6.5\"/><circle class=\"e\" cx=\"9.8\" cy=\"13\" r=\"1\"/><circle class=\"e\" cx=\"14.2\" cy=\"13\" r=\"1\"/><circle class=\"e\" cx=\"12\" cy=\"16.5\" r=\"1\"/>", "<circle cx=\"8\" cy=\"7.5\" r=\"3\"/><circle cx=\"16\" cy=\"7.5\" r=\"3\"/><ellipse cx=\"12\" cy=\"14\" rx=\"8\" ry=\"6\"/><circle class=\"e\" cx=\"8\" cy=\"7.5\" r=\"1.2\"/><circle class=\"e\" cx=\"16\" cy=\"7.5\" r=\"1.2\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.5\" rx=\"3.5\" ry=\".8\"/>", "<circle cx=\"12\" cy=\"13\" r=\"7.5\"/><path d=\"M5 4.5l4.5 3-3.5 2.5zM19 4.5l-4.5 3 3.5 2.5z\"/><circle class=\"e\" cx=\"9.3\" cy=\"11\" r=\"1\"/><circle class=\"e\" cx=\"14.7\" cy=\"11\" r=\"1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15\" rx=\"2.6\" ry=\"1.8\"/>", "<circle cx=\"12\" cy=\"13\" r=\"7\"/><path d=\"M11 3c1 0 2 1 1 3-1-1-2-1-1-3z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.1\"/><path class=\"e\" d=\"M10.5 14.5h3L12 16.5z\"/>", "<circle cx=\"5.5\" cy=\"9\" r=\"3.5\"/><circle cx=\"18.5\" cy=\"9\" r=\"3.5\"/><circle cx=\"12\" cy=\"13\" r=\"7\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15\" rx=\"1.6\" ry=\"2.2\"/>"];
+  const AVATAR_NAMES = ['Cat', 'Dog', 'Fox', 'Bear', 'Rabbit', 'Owl', 'Panda', 'Mouse', 'Frog', 'Pig', 'Bird', 'Koala'];
   function setFace(el, idx, gender) {
     if (Number.isInteger(idx) && AVATARS[idx]) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${AVATARS[idx]}</svg>`;
     else el.textContent = '?';
@@ -31,7 +18,7 @@
   }
   const PURPOSE_LABEL = { adda: 'Adda', casual: 'Casual', bored: 'Bored', buddy: 'Buddy Talking' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
-  const TYPE_LABEL = { calls: 'calls', media: 'photos & media', links: 'links' };
+  const TYPE_LABEL = { calls: 'voice calls', video: 'video calls', media: 'photos & media', links: 'links' };
   const MAX_MEDIA = 10 * 1024 * 1024;
   const MAX_VOICE_SEC = 60;
   const MAX_REQUESTS = 2;
@@ -56,7 +43,7 @@
   const msgInput = $('msgInput'), sendBtn = $('sendBtn');
   const callBtn = $('callBtn'), attachBtn = $('attachBtn'), voiceBtn = $('voiceBtn');
   const nextBtn = $('nextBtn'), stopBtn = $('stopBtn'), reportBtn = $('reportBtn');
-  const allowCallsEl = $('allowCalls'), allowMediaEl = $('allowMedia'), allowLinksEl = $('allowLinks');
+  const allowCallsEl = $('allowCalls'), allowMediaEl = $('allowMedia'), allowLinksEl = $('allowLinks'), allowVideoEl = $('allowVideo');
   const videoBtn = $('videoBtn'), friendBtn = $('friendBtn'), plusBtn = $('plusBtn');
   const callPanel = $('callPanel'), callStatus = $('callStatus'), timerEl = $('timer');
   const remoteAudio = $('remoteAudio');
@@ -64,9 +51,10 @@
   // ---------- chat state ----------
   let chatState = 'idle';  // idle | searching | chatting
   let partner = null;      // { name, avatar, gender, purpose, perms }
-  let myPerms = { calls: false, media: false, links: false };
+  let myPerms = { calls: false, video: false, media: false, links: false };
+  let speakerOn = true;
   let callVideo = false, facing = 'user', camOff = false;
-  let reqLeft = { calls: MAX_REQUESTS, media: MAX_REQUESTS };
+  let reqLeft = { calls: MAX_REQUESTS, video: MAX_REQUESTS, media: MAX_REQUESTS, links: MAX_REQUESTS };
   let retryTimer = null, typingTimer = null, typingSent = false;
   const objectUrls = [];
 
@@ -79,7 +67,13 @@
   // =====================================================================
   // Identity + accounts
   // =====================================================================
-  const socket = io({ auth: cb => cb({ token, name: savedName }), transports: ['websocket', 'polling'] });
+  // A random id kept on this device, only used to count how many people have visited (the server stores a one-way hash)
+  let deviceId = store.get('ochena.device');
+  if (!deviceId || !/^[a-z0-9]{16,40}$/i.test(deviceId)) {
+    deviceId = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+    store.set('ochena.device', deviceId);
+  }
+  const socket = io({ auth: cb => cb({ token, name: savedName, device: deviceId }), transports: ['websocket', 'polling'] });
 
   async function api(path, body) {
     const opts = { method: body ? 'POST' : 'GET', headers: {} };
@@ -109,6 +103,7 @@
 
   socket.on('connect', () => {
     socket.emit('device', deviceInfo());
+    sendPresence();
     if (chatState !== 'idle') find();
   });
   socket.on('hello', h => {
@@ -120,7 +115,7 @@
     }
     renderIdentity();
   });
-  socket.on('online', n => { $('onlineText').textContent = `${n} online`; });
+  socket.on('online', n => { $('onlineText').textContent = `${n} online`; $('searchOnline').textContent = `${n} ${n === 1 ? 'person' : 'people'} online now`; });
   socket.on('connect_error', err => {
     if (err && err.message === 'banned') goHome("You've been temporarily blocked after multiple reports.");
   });
@@ -137,6 +132,7 @@
   function reconnectSocket() { socket.disconnect(); socket.connect(); }
 
   function renderIdentity() {
+    sendPresence();
     const myName = account ? account.username : (savedName || me.name || '');
     setFace($('meFace'), me.avatar, prefs.gender); $('meName').textContent = myName || 'You';
     setFace($('guestFace'), me.avatar, prefs.gender);
@@ -296,7 +292,7 @@
       b.onclick = () => {
         let v = b.dataset.v;
         if (allowEmpty && prefs[key] === v) v = null;
-        prefs[key] = v; savePrefs(); renderSegs(); profileChanged();
+        prefs[key] = v; savePrefs(); renderSegs(); profileChanged(); sendPresence();
         if (key === 'gender') renderIdentity();
       };
     });
@@ -314,7 +310,8 @@
       c.appendChild(b); chipsEl.appendChild(c);
     });
     interestInput.disabled = prefs.interests.length >= 5;
-    interestInput.placeholder = prefs.interests.length >= 5 ? 'Max 5 interests' : 'e.g. cricket, music, coding';
+    interestInput.placeholder = prefs.interests.length >= 5 ? 'Max 5 interests' : 'e.g. movie, music, coding, engineering';
+    $('interestPick').disabled = prefs.interests.length >= 5;
   }
   function addInterest(raw) {
     raw.split(',').map(s => s.trim().toLowerCase().slice(0, 24)).filter(Boolean).forEach(v => {
@@ -329,6 +326,11 @@
     } else if (e.key === 'Backspace' && !interestInput.value && prefs.interests.length) {
       prefs.interests.pop(); savePrefs(); renderChips(); profileChanged();
     }
+  });
+  $('interestPick').addEventListener('change', () => {
+    const v = $('interestPick').value;
+    if (v) addInterest(v);
+    $('interestPick').value = '';
   });
   interestInput.addEventListener('blur', () => { if (interestInput.value.trim()) { addInterest(interestInput.value); interestInput.value = ''; } });
   $('chipsBox').addEventListener('click', () => interestInput.focus());
@@ -352,7 +354,7 @@
       savedName = r.name; store.set('ochena.name', savedName); me.name = r.name;
     }
     if (interestInput.value.trim()) { addInterest(interestInput.value); interestInput.value = ''; }
-    if (!$('agree').checked) {
+    if (false) {
       $('homeError').textContent = 'Please confirm you are 18+ and agree to the rules.';
       const a = document.querySelector('.agree');
       a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake');
@@ -379,29 +381,33 @@
   });
 
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends' };
+  const navOf = el => (el.id === 'rooms' || el.id === 'room') && OC.roomKind === 'video' ? 'vrooms' : NAV_OF[el.id];
   function showScreen(el) {
     document.querySelectorAll('main.screen').forEach(x => x.classList.toggle('active', x === el));
-    document.querySelectorAll('[data-nav]').forEach(b => b.setAttribute('aria-current', NAV_OF[el.id] === b.dataset.nav ? 'page' : 'false'));
+    document.querySelectorAll('[data-nav]').forEach(b => b.setAttribute('aria-current', navOf(el) === b.dataset.nav ? 'page' : 'false'));
     document.body.dataset.screen = el.id;
+    if (el === homeEl && typeof refreshWho === 'function') setTimeout(refreshWho, 50);
     window.scrollTo({ top: 0 });
   }
   function ensureReady() {
     const named = !!account || !!savedName;
-    const agreed = store.get('ochena.agreed') === '1';
+    const agreed = true;
     if (named && agreed) return true;
     showScreen(homeEl);
-    $('homeError').textContent = !named ? 'Add your name first so people know what to call you.' : 'Tick the 18+ box and press Start once first.';
+    $('homeError').textContent = 'Add your name first so people know what to call you.';
     return false;
   }
   function go(where) {
     const inRoom = OC.inRoom && OC.inRoom();
     if (where === 'home') {
+      if (chatState === 'searching') { goHome(); return; }
       if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; goHome(); return; }
       showScreen(homeEl); return;
     }
     if (!ensureReady()) return;
-    if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; leaveStranger(); }
-    if (where === 'rooms') OC.openRooms(); else OC.openFriends();
+    if (chatState === 'searching') leaveStranger();
+    else if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; leaveStranger(); }
+    if (where === 'rooms') OC.openRooms('voice'); else if (where === 'vrooms') OC.openRooms('video'); else OC.openFriends();
     if (inRoom && where === 'friends') toast('You are still in the voice room. Open Rooms to go back.');
   }
   document.querySelectorAll('[data-nav]').forEach(b => { b.onclick = () => go(b.dataset.nav); });
@@ -415,7 +421,9 @@
   function setChatState(s) {
     chatState = s;
     $('partnerBar').dataset.state = s;
-    $('searchScreen').classList.toggle('open', s === 'searching' && chatEl.classList.contains('active'));
+    const searching = s === 'searching' && chatEl.classList.contains('active');
+    $('searchScreen').classList.toggle('open', searching);
+    document.body.classList.toggle('searching', searching);
     if (s !== 'searching') setSearchText();
   }
   function setSearchText(title, sub) {
@@ -425,28 +433,35 @@
   $('searchScreen').hidden = false;
   $('searchStop').onclick = () => goHome();
 
-  function find() {
+  function prepareChat() {
     clearTimeout(retryTimer);
     endCallLocal(null);
     cancelRecording();
     clearMessages();
     partner = null;
-    reqLeft = { calls: MAX_REQUESTS, media: MAX_REQUESTS };
-    myPerms = { calls: !!prefs.allowCalls, media: !!prefs.allowMedia, links: !!prefs.allowLinks };
-    allowCallsEl.checked = myPerms.calls; allowMediaEl.checked = myPerms.media; allowLinksEl.checked = myPerms.links;
+    friendBtn.setAttribute('aria-pressed', 'false');
+    reqLeft = { calls: MAX_REQUESTS, video: MAX_REQUESTS, media: MAX_REQUESTS, links: MAX_REQUESTS };
+    myPerms = { calls: !!prefs.allowCalls, video: !!prefs.allowVideo, media: !!prefs.allowMedia, links: !!prefs.allowLinks };
+    allowCallsEl.checked = myPerms.calls; allowVideoEl.checked = myPerms.video; allowMediaEl.checked = myPerms.media; allowLinksEl.checked = myPerms.links;
     game = null;
     setChatState('searching');
     renderPartner();
+  }
+  const findPayload = () => ({
+    gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
+    avatar: account ? account.avatar : undefined, perms: myPerms,
+  });
+  function find() {
+    prepareChat();
     if (!socket.connected) return; // 'connect' will call find()
-    socket.emit('find', {
-      gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
-      avatar: account ? account.avatar : undefined, perms: myPerms,
-    });
+    socket.emit('find', findPayload());
   }
 
   socket.on('waiting', () => { if (chatState === 'searching') renderPartner(); });
 
-  socket.on('matched', ({ partner: p, common }) => {
+  socket.on('matched', ({ partner: p, common, direct }) => {
+    if (chatState === 'idle' && direct && (outgoing || answering)) { showScreen(chatEl); prepareChat(); }
+    outgoing = null; answering = false; $('outgoing').hidden = true;
     if (chatState === 'idle') { socket.emit('leave'); return; }
     clearTimeout(retryTimer);
     partner = p;
@@ -497,9 +512,12 @@
     $('callBadge').hidden = !on || callsOk;
     callBtn.setAttribute('aria-label', callsOk ? 'Voice call' : 'Ask to allow calls');
     videoBtn.disabled = !on || callState !== 'none';
-    videoBtn.classList.toggle('locked', on && !callsOk);
-    videoBtn.setAttribute('aria-label', callsOk ? 'Video call' : 'Ask to allow calls');
-    friendBtn.hidden = !(on && partner.registered && account && !partner.friend);
+    const videoOk = on && !!partner.perms.video;
+    videoBtn.classList.toggle('locked', on && !videoOk);
+    videoBtn.setAttribute('aria-label', videoOk ? 'Video call' : 'Ask to allow video calls');
+    friendBtn.hidden = !on || !!partner.friend;
+    $('quickBar').hidden = !on;
+    $('tpVideo').classList.toggle('on', videoOk);
     plusBtn.disabled = !on;
     attachBtn.disabled = voiceBtn.disabled = !on;
     attachBtn.title = mediaOk ? 'Send photo or video (max 10 MB)' : 'Ask to allow photos & media';
@@ -538,6 +556,7 @@
     cancelRecording();
     setChatState('idle');
     $('searchScreen').classList.remove('open');
+    document.body.classList.remove('searching');
     partner = null; game = null;
     clearMessages();
   }
@@ -546,6 +565,110 @@
     showScreen(homeEl);
     $('homeError').textContent = errorText || '';
   }
+
+  // =====================================================================
+  // Counters, "Online now" board, tap to connect
+  // =====================================================================
+  const fmtNum = n => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
+  function showStats(st) {
+    if (!st) return;
+    $('stOnline').textContent = fmtNum(st.online);
+    $('stVisitors').textContent = fmtNum(st.visitors);
+    $('stMatches').textContent = fmtNum(st.matches);
+  }
+  socket.on('stats', showStats);
+
+  if (prefs.listed === undefined) prefs.listed = true;
+  const listedEl = $('listedToggle');
+  listedEl.checked = !!prefs.listed;
+  listedEl.onchange = () => { prefs.listed = listedEl.checked; savePrefs(); sendPresence(); };
+  function sendPresence() {
+    const named = !!account || !!savedName;
+    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose });
+  }
+  window.addEventListener('ochena:profile', sendPresence);
+
+  const STATUS_LABEL = { free: 'Free', searching: 'Searching', chatting: 'Chatting', room: 'In a room' };
+  let whoTimer = null, outgoing = null, answering = false, invite = null;
+  function refreshWho() {
+    clearTimeout(whoTimer);
+    whoTimer = setTimeout(refreshWho, 5000);
+    if (!homeEl.classList.contains('active') || document.hidden || !socket.connected) return;
+    socket.emit('who', null, renderBoard);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWho(); });
+  function renderBoard(r) {
+    if (!r) return;
+    showStats(r);
+    const c = r.counts, total = c.free + c.searching + c.chatting + c.room || 1;
+    $('boardBar').querySelectorAll('i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
+    $('cFree').textContent = c.free; $('cSearching').textContent = c.searching; $('cChatting').textContent = c.chatting; $('cRoom').textContent = c.room;
+    $('boardChart').setAttribute('aria-label', `${total} online: ${c.free} free, ${c.searching} searching, ${c.chatting} chatting, ${c.room} in rooms`);
+    const box = $('people');
+    box.innerHTML = '';
+    $('boardEmpty').hidden = r.people.length > 0;
+    r.people.forEach(x => {
+      const open = x.status === 'free' || x.status === 'searching';
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'person-tile'; b.dataset.status = x.status; b.disabled = !open;
+      const f = document.createElement('span'); f.className = 'face';
+      setFace(f, x.avatar, x.gender);
+      const dot = document.createElement('i'); dot.className = 'st-dot';
+      const fw = document.createElement('span'); fw.className = 'tile-face'; fw.append(f, dot);
+      const n = document.createElement('b'); n.textContent = x.name;
+      const m = document.createElement('small'); m.textContent = open ? (PURPOSE_LABEL[x.purpose] || 'Casual') : STATUS_LABEL[x.status];
+      b.append(fw, n, m);
+      b.setAttribute('aria-label', `${x.name}, ${STATUS_LABEL[x.status]}${open ? '. Tap to ask to chat' : ''}`);
+      if (outgoing && outgoing.pub === x.pub) b.classList.add('asked');
+      b.onclick = () => askToChat(x);
+      box.appendChild(b);
+    });
+  }
+  function askToChat(x) {
+    if (!ensureReady()) return;
+    myPerms = { calls: !!prefs.allowCalls, video: !!prefs.allowVideo, media: !!prefs.allowMedia, links: !!prefs.allowLinks };
+    socket.emit('direct-request', { to: x.pub, prefs: findPayload() }, r => {
+      if (!r || !r.ok) { toast((r && r.error) || 'Could not send the request'); refreshWho(); return; }
+      outgoing = { pub: x.pub, name: r.name };
+      setFace($('outFace'), x.avatar, x.gender);
+      $('outName').textContent = r.name;
+      $('outgoing').hidden = false;
+      document.querySelectorAll('.person-tile').forEach(t => t.classList.remove('asked'));
+    });
+  }
+  $('outCancel').onclick = () => { socket.emit('direct-cancel'); outgoing = null; $('outgoing').hidden = true; };
+  const endOutgoing = msg => { outgoing = null; $('outgoing').hidden = true; if (msg) toast(msg); refreshWho(); };
+  socket.on('direct-declined', d => endOutgoing(d.busy ? `${d.name} is busy right now.` : `${d.name} can't chat right now.`));
+  socket.on('direct-expired', d => endOutgoing(`${d.name} didn't answer.`));
+
+  let inviteTimer = null;
+  socket.on('direct-invite', d => {
+    if (partner || (OC.inRoom && OC.inRoom())) { socket.emit('direct-answer', { from: d.from, yes: false }); return; }
+    invite = d;
+    setFace($('inviteFace'), d.avatar, d.gender);
+    $('inviteTitle').textContent = `${d.name} wants to chat`;
+    $('inviteSub').textContent = `They found you in Online now. Here for ${PURPOSE_LABEL[d.purpose] || 'Casual'}.`;
+    const arc = $('inviteArc');
+    arc.style.transition = 'none'; arc.style.strokeDashoffset = '0';
+    requestAnimationFrame(() => requestAnimationFrame(() => { arc.style.transition = `stroke-dashoffset ${d.expiresIn}ms linear`; arc.style.strokeDashoffset = '296'; }));
+    $('inviteSheet').classList.add('open');
+    if (navigator.vibrate) try { navigator.vibrate([120, 80, 120]); } catch { /* not supported */ }
+    clearTimeout(inviteTimer); inviteTimer = setTimeout(closeInvite, d.expiresIn);
+  });
+  function closeInvite() { invite = null; clearTimeout(inviteTimer); $('inviteSheet').classList.remove('open'); }
+  socket.on('direct-cancelled', d => { if (invite && invite.from === d.from) closeInvite(); });
+  socket.on('direct-gone', () => { answering = false; toast('That request is no longer available.'); if (chatState === 'searching' && !partner && homeEl.classList.contains('active')) setChatState('idle'); });
+  $('inviteNo').onclick = () => { if (invite) socket.emit('direct-answer', { from: invite.from, yes: false }); closeInvite(); };
+  $('inviteYes').onclick = () => {
+    if (!invite) return;
+    const from = invite.from;
+    closeInvite();
+    if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
+    answering = true;
+    if (chatState === 'idle') { showScreen(chatEl); prepareChat(); }
+    socket.emit('direct-answer', { from, yes: true, prefs: findPayload() });
+  };
+  refreshWho();
 
   // ---------- text messages ----------
   const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
@@ -693,6 +816,7 @@
     myPerms[type] = el.checked;
     if (el.checked) messagesEl.querySelectorAll(`.sys-card[data-group="req-${type}"]:not(.done)`).forEach(c => c._close());
     if (type === 'calls') prefs.allowCalls = el.checked;
+    else if (type === 'video') prefs.allowVideo = el.checked;
     else if (type === 'media') prefs.allowMedia = el.checked;
     else prefs.allowLinks = el.checked;
     savePrefs();
@@ -701,6 +825,7 @@
   allowCallsEl.onchange = () => onToggle('calls', allowCallsEl);
   allowMediaEl.onchange = () => onToggle('media', allowMediaEl);
   allowLinksEl.onchange = () => onToggle('links', allowLinksEl);
+  allowVideoEl.onchange = () => onToggle('video', allowVideoEl);
 
   function requestPerm(type) {
     if (!partner) return;
@@ -720,13 +845,14 @@
   socket.on('perm-request', ({ type }) => {
     if (!partner) return;
     const text = type === 'calls'
-      ? `${partner.name} wants to call you (voice or video). Allow calls?`
+      ? `${partner.name} wants to voice call you. Allow voice calls?`
+      : type === 'video' ? `${partner.name} wants to video call you. Allow video calls?`
       : type === 'links' ? `${partner.name} wants to share links with you. Allow links?`
       : `${partner.name} wants to send you photos, videos and voice messages. Allow?`;
     addCard(text, 'Allow', 'Not now', () => {
       socket.emit('perm-answer', { type, allow: true });
       myPerms[type] = true; // for this chat only; your saved default stays the same
-      ({ calls: allowCallsEl, media: allowMediaEl, links: allowLinksEl })[type].checked = true;
+      ({ calls: allowCallsEl, video: allowVideoEl, media: allowMediaEl, links: allowLinksEl })[type].checked = true;
     }, () => socket.emit('perm-answer', { type, allow: false }), 'req-' + type);
   });
   socket.on('perm-granted', ({ type }) => { if (partner) addSys(`${partner.name} allowed ${TYPE_LABEL[type]}.`); });
@@ -780,7 +906,7 @@
 
   async function startCall(video) {
     if (!partner || callState !== 'none') return;
-    if (!partner.perms.calls) { requestPerm('calls'); return; }
+    if (!(video ? partner.perms.video : partner.perms.calls)) { requestPerm(video ? 'video' : 'calls'); return; }
     callVideo = video;
     if (!(await getMic(video)) || !partner) { callVideo = false; return; }
     setCall('outgoing', `${video ? 'Video calling' : 'Calling'} ${partner.name}…`);
@@ -800,6 +926,16 @@
     callPanel.classList.toggle('cam-off', camOff);
   }
   $('camBtn').onclick = () => { camOff = !camOff; applyCam(); };
+  // Speaker: loud speaker vs quieter handset level (and the phone's own output switch where the browser allows it)
+  function applySpeaker() {
+    [remoteAudio, $('remoteVideo')].forEach(el => {
+      el.volume = speakerOn ? 1 : 0.35;
+      if (el.setSinkId) el.setSinkId(speakerOn ? 'default' : 'communications').catch(() => {});
+    });
+    $('speakerBtn').setAttribute('aria-pressed', String(speakerOn));
+    $('spkL').textContent = speakerOn ? 'Speaker' : 'Phone';
+  }
+  $('speakerBtn').onclick = () => { speakerOn = !speakerOn; applySpeaker(); };
   $('flipBtn').onclick = async () => {
     if (!localStream || !localStream.getVideoTracks().length) return;
     facing = facing === 'user' ? 'environment' : 'user';
@@ -815,8 +951,8 @@
       $('localVideo').classList.toggle('mirror', facing === 'user');
     } catch { toast('Could not switch camera'); facing = facing === 'user' ? 'environment' : 'user'; }
   };
-  socket.on('call-unavailable', ({ reason }) => {
-    endCallLocal(reason === 'not-allowed' ? `${partner ? partner.name : 'They'} hasn't allowed calls.` : 'Call is not available right now.');
+  socket.on('call-unavailable', ({ reason, video }) => {
+    endCallLocal(reason === 'not-allowed' ? `${partner ? partner.name : 'They'} hasn't allowed ${video ? 'video' : 'voice'} calls.` : 'Call is not available right now.');
   });
   socket.on('call-incoming', (d = {}) => {
     if (!partner) return;
@@ -909,6 +1045,7 @@
       const s = my.connectionState || my.iceConnectionState;
       if ((s === 'connected' || s === 'completed') && callState === 'connecting') {
         clearTimeout(failTimer);
+        speakerOn = true; applySpeaker();
         setCall('active', `On call with ${partner ? partner.name : 'stranger'}`);
         startTimer();
       } else if (s === 'failed') {
@@ -1104,12 +1241,21 @@
   const pickOne = list => list[Math.floor(Math.random() * list.length)];
   let game = null, invitedGame = null;
 
-  $('iceItem').onclick = () => {
-    closeSheetEl('plusSheet');
-    msgInput.value = pickOne(ICEBREAKERS);
-    msgInput.focus();
-  };
+  $('iceItem').onclick = () => { closeSheetEl('plusSheet'); sendIcebreaker(); };
   $('todItem').onclick = () => { closeSheetEl('plusSheet'); inviteGame('tod'); };
+  $('qTod').onclick = () => inviteGame('tod');
+  $('qWyr').onclick = () => inviteGame('wyr');
+  $('qIce').onclick = () => sendIcebreaker();
+  // Icebreaker: one shared question appears for both of you
+  function sendIcebreaker() {
+    if (!partner) return;
+    const q = pickOne(ICEBREAKERS);
+    socket.emit('game', { game: 'ice', type: 'move', prompt: q });
+    iceCard('Icebreaker for both of you', q);
+  }
+  function iceCard(title, q) {
+    gameCard(title, q, [{ label: 'Another question', kind: 'primary', keep: true, onClick: sendIcebreaker }], 'ice');
+  }
   $('wyrItem').onclick = () => { closeSheetEl('plusSheet'); inviteGame('wyr'); };
 
   function inviteGame(kind) {
@@ -1194,6 +1340,7 @@
   }
   socket.on('game', g => {
     if (!partner) return;
+    if (g.game === 'ice') { if (g.type === 'move' && g.prompt) iceCard(`Icebreaker from ${partner.name}`, g.prompt); return; }
     if (g.type === 'invite') {
       if (game) return socket.emit('game', { game: g.game, type: 'decline' });
       addCard(`${partner.name} wants to play ${GAME_NAME[g.game]}.`, 'Play', 'Not now',
@@ -1230,7 +1377,23 @@
   });
 
   // ---------- add a stranger as a friend (both need accounts) ----------
-  friendBtn.onclick = () => { if (partner) socket.emit('friend-request'); };
+  friendBtn.onclick = () => {
+    if (!partner || friendBtn.getAttribute('aria-pressed') === 'true') return;
+    socket.emit('heart');
+    friendBtn.setAttribute('aria-pressed', 'true');
+    addSys(`You sent ${partner.name} a heart.`);
+  };
+  socket.on('heart-received', () => {
+    if (!partner) return;
+    addSys(friendBtn.getAttribute('aria-pressed') === 'true'
+      ? `${partner.name} sent you a heart too.`
+      : `${partner.name} sent you a heart. Send one back to become friends.`, 'common');
+  });
+  socket.on('heart-result', r => {
+    if (!partner) return;
+    if (r.waiting) addSys(`If ${partner.name} sends a heart back, you'll become friends.`);
+    else if (r.reason === 'guest') addSys('You both sent hearts! To save each other as friends, you both need an account.', 'warn');
+  });
   socket.on('friend-result', r => {
     if (!partner) return;
     const msg = r.ok ? `Friend request sent to ${partner.name}.`
@@ -1250,6 +1413,7 @@
     if (partner && partner.registered && friend && friend.username === partner.name) {
       partner.friend = true; renderPartner();
       addSys(`You and ${partner.name} are now friends. You'll find them under Friends.`, 'common');
+      friendBtn.setAttribute('aria-pressed', 'true');
     }
   });
 
@@ -1580,7 +1744,7 @@
   if (roomParam && /^[a-z0-9]{6,12}$/i.test(roomParam)) {
     OC.pendingRoom = roomParam;
     $('startBtn').textContent = 'Join the voice room';
-    $('homeError').textContent = "You've been invited to a voice room. Add your name, tick the box and press Join.";
+    $('homeError').textContent = "You've been invited to a voice room. Add your name and press Join.";
   }
   if (store.get('ochena.agreed') === '1') $('agree').checked = true;
 
