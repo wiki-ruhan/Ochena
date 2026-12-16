@@ -9,6 +9,17 @@
   let openWith = null;        // friend object of the open chat
   const unread = new Map();   // friend id -> count
   let oldest = null, typingTimer = null, typingSent = false, theirTypingTimer = null;
+  // Categories you give your friends (only you see them)
+  const LABELS = { bestfriend: 'Best friend', bestie: 'Bestie', liked: 'Liked', friend: 'Friend' };
+  const ORDER = { bestfriend: 0, bestie: 1, liked: 2, friend: 3 };
+  let filter = 'all';
+  document.querySelectorAll('#friendFilters [data-f]').forEach(b => {
+    b.onclick = () => {
+      filter = b.dataset.f;
+      document.querySelectorAll('#friendFilters [data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      renderList();
+    };
+  });
 
   function badge() {
     const total = [...unread.values()].reduce((a, b) => a + b, 0);
@@ -39,14 +50,29 @@
   function renderList() {
     const box = $('friendList');
     box.innerHTML = '';
-    if (!friends.length) {
+    $('friendFilters').hidden = !friends.length;
+    document.querySelectorAll('#friendFilters [data-f]').forEach(b => {
+      const n = b.dataset.f === 'all' ? friends.length : friends.filter(f => (f.label || 'friend') === b.dataset.f).length;
+      b.dataset.n = n;
+      b.textContent = `${b.dataset.f === 'all' ? 'All' : LABELS[b.dataset.f]} ${n}`;
+    });
+    const shown = friends.filter(f => filter === 'all' || (f.label || 'friend') === filter)
+      .sort((a, b) => (b.online - a.online) || (ORDER[a.label || 'friend'] - ORDER[b.label || 'friend']));
+    if (friends.length && !shown.length) {
       const e = document.createElement('div');
       e.className = 'empty';
-      e.innerHTML = '<b>No friends yet</b><span>When you meet someone you like in a chat, tap the add-friend button next to their name. Both of you need an account.</span>';
+      e.innerHTML = `<b>No one in ${LABELS[filter]} yet</b><span>Open a chat with a friend and choose a category at the top.</span>`;
       box.appendChild(e);
       return;
     }
-    friends.forEach(f => {
+    if (!friends.length) {
+      const e = document.createElement('div');
+      e.className = 'empty';
+      e.innerHTML = '<b>No friends yet</b><span>When you meet someone you like, tap the heart next to their name. If they send one back, you become friends. Both of you need an account.</span>';
+      box.appendChild(e);
+      return;
+    }
+    shown.forEach(f => {
       const row = document.createElement('button');
       row.type = 'button'; row.className = 'friend-row';
       const face = document.createElement('span'); face.className = 'face sm';
@@ -55,6 +81,8 @@
       const fw = document.createElement('span'); fw.className = 'friend-face'; fw.append(face, dot);
       const info = document.createElement('span'); info.className = 'friend-info';
       const name = document.createElement('b'); name.textContent = f.username;
+      const lab = f.label || 'friend';
+      if (lab !== 'friend') { const c = document.createElement('span'); c.className = 'flabel ' + lab; c.textContent = LABELS[lab]; name.appendChild(c); }
       const last = document.createElement('small'); last.textContent = f.lastBody ? f.lastBody : (f.online ? 'Online now' : 'Say hello');
       info.append(name, last);
       row.append(fw, info);
@@ -90,7 +118,16 @@
     $('dmStatus').textContent = openWith.online ? 'Online' : 'Offline';
     $('dmStatus').className = 'tag' + (openWith.online ? ' hot' : '');
     $('dmTypingText').textContent = `${openWith.username} is typing…`;
+    $('dmLabel').value = openWith.label || 'friend';
   }
+  $('dmLabel').onchange = () => {
+    if (!openWith) return;
+    const label = $('dmLabel').value, f = openWith;
+    socket.emit('friend-label', { id: f.id, label }, r => {
+      if (r && r.ok) { f.label = label; const g = friends.find(x => x.id === f.id); if (g) g.label = label; OC.toast(`${f.username} is now in ${LABELS[label]}`); }
+      else { OC.toast('Could not change the category'); $('dmLabel').value = f.label || 'friend'; }
+    });
+  };
   function openChat(f) {
     openWith = f;
     unread.delete(f.id); badge();

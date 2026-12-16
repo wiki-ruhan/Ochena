@@ -32,9 +32,10 @@
       <button type="button" data-nav="friends">Friends<span class="nav-badge" data-badge hidden></span></button>
     </nav>
     <div class="top-right">
-      <a class="help-btn" href="#howto" id="helpBtn" aria-label="How to use Ochena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-4h2v2h-2zm1-10a4 4 0 0 0-4 4h2a2 2 0 1 1 3 1.7c-1.2.7-2 1.6-2 3.3h2c0-1 .4-1.4 1.3-2A4 4 0 0 0 12 6Z"/></svg><span>How to use</span></a>
+      <button type="button" class="help-btn" id="helpBtn" data-nav="help" aria-label="How to use Ochena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-4h2v2h-2zm1-10a4 4 0 0 0-4 4h2a2 2 0 1 1 3 1.7c-1.2.7-2 1.6-2 3.3h2c0-1 .4-1.4 1.3-2A4 4 0 0 0 12 6Z"/></svg><span>How to use</span></button>
       <span class="online"><i class="dot"></i><span id="onlineText">—</span></span>
-      <span class="me-chip" id="meChip"><span id="meFace"></span><span id="meName">…</span></span>
+      <button type="button" class="round sm ghost settings-btn" id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.9h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5ZM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg></button>
+      <span class="me-chip" id="meChip" role="button" tabindex="0" aria-label="Edit my profile"><span id="meFace"></span><span id="meName">…</span></span>
     </div>
   </header>
 
@@ -88,7 +89,7 @@
                 <input class="field" id="guestNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname">
               </div>
             </div>
-            <p class="field-hint" id="guestHint">Your name stays the same on this device. Create an account to pick your avatar and keep friends.</p>
+            <p class="field-hint" id="guestHint">Your name stays the same on this device. You can change it anytime, even during a chat.</p>
           </div>
 
           <form class="panel" data-panel="login" id="loginForm" hidden autocomplete="on">
@@ -113,14 +114,16 @@
               <button type="button" class="link-btn" id="logoutBtn">Log out</button>
             </div>
           </div>
+          <div class="about-row">
+            <label class="mini-field"><span>Age <span class="opt">(optional)</span></span>
+              <input class="field" id="ageInput" type="number" inputmode="numeric" min="18" max="99" placeholder="18+"></label>
+            <label class="mini-field"><span>City <span class="opt">(optional)</span></span>
+              <select class="field" id="cityInput"><option value="">Choose city</option><option value="Dhaka">Dhaka</option><option value="Chattogram">Chattogram</option><option value="Sylhet">Sylhet</option><option value="Rajshahi">Rajshahi</option><option value="Khulna">Khulna</option><option value="Barishal">Barishal</option><option value="Rangpur">Rangpur</option><option value="Mymensingh">Mymensingh</option><option value="Cumilla">Cumilla</option><option value="Gazipur">Gazipur</option><option value="Narayanganj">Narayanganj</option><option value="Bogura">Bogura</option><option value="Dinajpur">Dinajpur</option><option value="Cox&#39;s Bazar">Cox&#39;s Bazar</option><option value="Jashore">Jashore</option><option value="Outside Bangladesh">Outside Bangladesh</option></select></label>
+          </div>
+          <p class="field-hint about-hint">Shown to the people you meet. You can change it during a chat too.</p>
         </div>
 
         <form id="startForm" class="panel-card" autocomplete="off">
-          <div class="section" id="avatarSection" hidden>
-            <div class="field-label">Avatar</div>
-            <div class="avatar-pick" id="avatarPick" role="radiogroup" aria-label="Avatar"></div>
-          </div>
-
           <div class="section">
             <div class="field-label">I am <span class="opt">(optional)</span></div>
             <div class="seg" id="genderSeg" data-allow-empty>
@@ -137,44 +140,35 @@
               <button type="button" data-v="bored">Bored</button>
               <button type="button" data-v="buddy">Buddy Talking</button>
             </div>
+            <p class="seg-hint">People with the same choice come first, but you can meet anyone.</p>
           </div>
 
           <div class="section">
-            <div class="field-label">Match me with <span class="opt">(optional)</span></div>
+            <div class="field-label">Prefer</div>
             <div class="seg" id="matchSeg">
-              <button type="button" data-v="anyone">Anyone</button>
               <button type="button" data-v="male">Male</button>
               <button type="button" data-v="female">Female</button>
+              <button type="button" data-v="anyone">Anyone</button>
             </div>
+            <p class="seg-hint">If no one like that is online, you'll be matched with anyone after a few seconds.</p>
+          </div>
+
+          <div class="section two-col">
+            <label class="mini-field"><span>Chat language</span>
+              <select class="field" id="langInput"><option value="">Any</option><option value="english">English</option><option value="bangla">Bangla</option><option value="banglish">Banglish</option></select></label>
+            <label class="mini-field"><span>Mood</span>
+              <select class="field" id="moodInput"><option value="">No mood</option><option value="chatty">Feeling chatty</option><option value="bored">Bored, entertain me</option><option value="curious">Curious about people</option><option value="chill">Just chilling</option><option value="need-advice">Need some advice</option><option value="night-owl">Night owl</option><option value="just-listening">Happy to listen</option></select></label>
           </div>
 
           <div class="section">
-            <ul class="rules">
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.6 8 11 4.6-1.4 8-6 8-11V5l-8-3Z"/></svg><span>You must be 18 or older to use Ochena.</span></li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 0 1 6.3 12.9L7.1 5.7A8 8 0 0 1 12 4Zm-6.3 3.1 11.2 11.2A8 8 0 0 1 5.7 7.1Z"/></svg><span>Be respectful. No harassment, hate or sexual talk.</span></li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 18 0 9 9 0 0 1-18 0Zm9-7a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm-1 3h2v5h-2V8Zm0 6h2v2h-2v-2Z"/></svg><span>Don't share your phone number, address or passwords.</span></li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9l.4 2H20v9h-6l-.4-2H7v8H5Zm2-10h8.2l.4 2H18V8h-5.2L12.4 6H7v5Z"/></svg><span>Use Report if someone breaks the rules.</span></li>
-            </ul>
             <input type="checkbox" id="agree" hidden checked>
             <button class="btn primary big" id="startBtn" type="submit">Start chatting</button>
             <p class="error" id="homeError" role="alert"></p>
             <div class="interests-block">
-              <label class="field-label" for="interestInput">Interests <span class="opt">(up to 5, optional)</span></label>
-              <div class="chips-input" id="chipsBox">
-                <div id="chips" class="chips"></div>
-                <input id="interestInput" type="text" maxlength="24" placeholder="e.g. movie, music, coding, engineering">
-              </div>
-              <select class="field interest-pick" id="interestPick" aria-label="Pick a popular interest">
-                <option value="">Or pick from popular interests…</option>
-                <option>movie</option><option>music</option><option>coding</option><option>engineering</option>
-                <option>cricket</option><option>football</option><option>gaming</option><option>anime</option>
-                <option>books</option><option>travel</option><option>food</option><option>photography</option>
-                <option>art</option><option>fitness</option><option>study</option><option>business</option>
-                <option>technology</option><option>fashion</option><option>languages</option><option>poetry</option>
-              </select>
+              <div class="field-label">Interests <span class="opt">(pick up to 5)</span> <span class="icount" id="iCount">0 of 5</span></div>
+              <div class="ichips" id="ichips"><button type="button" class="ichip" data-i="movies" aria-pressed="false">movies</button><button type="button" class="ichip" data-i="music" aria-pressed="false">music</button><button type="button" class="ichip" data-i="coding" aria-pressed="false">coding</button><button type="button" class="ichip" data-i="engineering" aria-pressed="false">engineering</button><button type="button" class="ichip" data-i="cricket" aria-pressed="false">cricket</button><button type="button" class="ichip" data-i="football" aria-pressed="false">football</button><button type="button" class="ichip" data-i="gaming" aria-pressed="false">gaming</button><button type="button" class="ichip" data-i="anime" aria-pressed="false">anime</button><button type="button" class="ichip" data-i="books" aria-pressed="false">books</button><button type="button" class="ichip" data-i="travel" aria-pressed="false">travel</button><button type="button" class="ichip" data-i="food" aria-pressed="false">food</button><button type="button" class="ichip" data-i="photography" aria-pressed="false">photography</button><button type="button" class="ichip" data-i="art" aria-pressed="false">art</button><button type="button" class="ichip" data-i="fitness" aria-pressed="false">fitness</button><button type="button" class="ichip" data-i="study" aria-pressed="false">study</button><button type="button" class="ichip" data-i="business" aria-pressed="false">business</button><button type="button" class="ichip" data-i="technology" aria-pressed="false">technology</button><button type="button" class="ichip" data-i="fashion" aria-pressed="false">fashion</button><button type="button" class="ichip" data-i="languages" aria-pressed="false">languages</button><button type="button" class="ichip" data-i="poetry" aria-pressed="false">poetry</button><button type="button" class="ichip" data-i="science" aria-pressed="false">science</button><button type="button" class="ichip" data-i="cars" aria-pressed="false">cars</button><button type="button" class="ichip" data-i="nature" aria-pressed="false">nature</button><button type="button" class="ichip" data-i="pets" aria-pressed="false">pets</button><button type="button" class="ichip" data-i="memes" aria-pressed="false">memes</button><button type="button" class="ichip" data-i="cooking" aria-pressed="false">cooking</button><button type="button" class="ichip" data-i="dance" aria-pressed="false">dance</button><button type="button" class="ichip" data-i="history" aria-pressed="false">history</button><button type="button" class="ichip" data-i="startups" aria-pressed="false">startups</button><button type="button" class="ichip" data-i="singing" aria-pressed="false">singing</button></div>
             </div>
             <label class="switch listed-switch"><input type="checkbox" id="listedToggle" checked><span class="slider"></span><span>Show me in Online now</span></label>
-            <p class="privacy-note" hidden>For safety we keep basic connection details (IP address, device and network type). Stranger chats, calls and media are never stored. Chats with friends are saved until you remove them. <a href="/privacy">Privacy and rules</a></p>
           </div>
         </form>
       </section>
@@ -201,16 +195,21 @@
       </div>
     </section>
 
-    <section class="howto" id="howto" aria-labelledby="howtoTitle">
+  </main>
+
+  <!-- ================= HOW TO USE ================= -->
+  <main id="help" class="screen">
+    <div class="page help-page">
+    <section class="howto" aria-labelledby="howtoTitle">
       <h2 id="howtoTitle">How to use Ochena</h2>
       <p class="howto-lede">Everything you can do here, in plain steps. Tap a topic to open it.</p>
 
       <details open>
         <summary>Get started in 4 steps</summary>
         <ol>
-          <li>Type the name you want people to see. You can come as a guest, or make an account to keep friends and pick your avatar.</li>
-          <li>Choose <b>I am</b> (optional), <b>I'm here for</b> (Adda, Casual, Bored or Buddy Talking) and <b>Match me with</b>.</li>
-          <li>Add up to 5 interests, like music or cricket. People who share them are matched with you first.</li>
+          <li>Type the name you want people to see, and if you like, your age and city. Come as a guest, or make an account to keep friends and pick your avatar.</li>
+          <li>Choose <b>I am</b>, <b>I'm here for</b> (Adda, Casual, Bored or Buddy Talking) and who you <b>Prefer</b> (Male, Female or Anyone). These are preferences: if no one like that is online, you'll meet anyone after a few seconds, and people here for other reasons can be matched with you too.</li>
+          <li>Pick a chat language, a mood and up to 5 interests from the list. People who share them are matched with you first.</li>
           <li>Tap <b>Start chatting</b>. Ochena finds someone and opens a text chat.</li>
         </ol>
       </details>
@@ -220,7 +219,14 @@
         <ul>
           <li>Type in the box at the bottom and tap send, or press Enter. Press Shift and Enter for a new line.</li>
           <li>Long chats scroll inside the chat window, and the typing box stays in place. If new messages arrive while you're reading older ones, tap <b>New messages</b> to jump down.</li>
-          <li>Tap one of your own messages and choose <b>Unsend</b> to delete it for both of you.</li>
+          <li><b>Swipe a message to the right</b> to reply to it. You can also tap a message for <b>Reply</b>, <b>Copy</b>, <b>Edit</b> (your own, for 10 minutes) or <b>Unsend</b>.</li>
+          <li>Under each of your messages, <b>one dot</b> means sent and <b>two dots</b> mean they've seen it. Every message shows the time it was sent.</li>
+          <li>Tap the smiley next to the typing box for <b>emoji</b> and <b>stickers</b>. Your recently used emoji appear first.</li>
+          <li>Style your text: <code>*bold*</code>, <code>_italic_</code>, <code>~strike~</code> and <code>`code`</code>.</li>
+          <li>Tap their message to react (love, haha, wow, like) or reply to it. Double-tap to send a quick love.</li>
+          <li>Not sure what to say? Tap one of the suggested openers above the typing box.</li>
+          <li>Tap their name to see their profile: age, city, mood, language and the interests you share. The timer next to it shows how long you've been talking.</li>
+          <li>Change your name, age, city, mood or chat language anytime, even mid-chat: tap your name in the top bar, or <b>+</b> then <b>Edit my profile</b>. The other person sees the change.</li>
           <li><b>Next</b> ends this chat and finds someone new. <b>Stop</b> ends the chat and takes you back home.</li>
         </ul>
       </details>
@@ -229,7 +235,7 @@
         <summary>Calls, video, photos and links</summary>
         <ul>
           <li>Nothing but text works until the other person allows it. Use the switches <b>Allow voice calls</b>, <b>Allow video calls</b>, <b>Allow photos &amp; media</b> and <b>Allow links</b>.</li>
-          <li>If something is locked, tapping it sends a request. Each person can ask at most 2 times per chat.</li>
+          <li>If something is locked, tapping it sends a request. You can ask up to 5 times per chat for each one.</li>
           <li>During a call, use <b>Mute</b>, <b>Speaker</b> (loud speaker or quieter phone mode) and <b>Camera</b>. In a video call, <b>Flip</b> switches between your front and back camera.</li>
           <li>Photos arrive blurred. Tap to view. A view-once photo disappears after one look, and photos, videos and voice messages can't be downloaded.</li>
           <li>Tap the microphone next to the typing box to record a voice message, then tap send. It needs <b>Allow photos &amp; media</b> from the other person.</li>
@@ -237,9 +243,21 @@
       </details>
 
       <details>
+        <summary>More chat tools</summary>
+        <ul>
+          <li><b>Poll:</b> tap <b>+</b>, then <b>Poll</b>. Ask a question with 2 to 4 answers. You both vote and can change your vote.</li>
+          <li><b>Vanish mode:</b> tap <b>+</b>, then <b>Vanish mode</b>. New messages disappear for both of you 30 seconds after they're sent. Either of you can turn it off.</li>
+          <li><b>Nudge:</b> gently shakes the other person's screen (and vibrates their phone) to get their attention. Once every few seconds at most.</li>
+          <li><b>Voice typing:</b> speak and Ochena types it into the box for you. It works in Chrome and Edge, and listens in Bangla if you chose Bangla as your chat language.</li>
+          <li>Press <b>Esc</b> on a computer to cancel a reply or an edit.</li>
+        </ul>
+      </details>
+
+      <details>
         <summary>Games and icebreakers</summary>
         <ul>
-          <li>Use the buttons above the typing box: <b>Truth or Dare</b>, <b>Icebreaker</b> and <b>Would you rather</b>.</li>
+          <li>Use the buttons above the typing box: <b>Truth or Dare</b>, <b>Icebreaker</b>, <b>Would you rather</b> and <b>Two truths and a lie</b>.</li>
+          <li>In Two truths and a lie, one of you writes three things about yourself, one of them made up, and the other guesses which. Tap <b>Swap turns</b> to switch.</li>
           <li>Truth or Dare and Would you rather start when the other person agrees. You can always skip a dare.</li>
           <li>Icebreaker shows the same question to both of you. Tap <b>Another question</b> for a new one.</li>
         </ul>
@@ -249,7 +267,8 @@
         <summary>Online now: ask someone directly</summary>
         <ul>
           <li>The home page and the search screen show how many people are free, searching, chatting or in rooms, and who they are.</li>
-          <li>Tap a person to ask them to chat. They see a pop-up and can choose <b>Chat now</b> or <b>Not now</b>.</li>
+          <li>Tap a person to ask them to chat. They see a pop-up and can choose <b>Chat now</b> or <b>Not now</b>. You can ask the same person up to 5 times.</li>
+          <li>People who are already chatting look a little faded. You can still ask them.</li>
           <li>If they're already chatting, they can choose <b>Switch now</b> to move to you straight away, or <b>Talk next</b> to be connected to you as soon as their current chat ends.</li>
           <li>Don't want to appear in the list? Switch off <b>Show me in Online now</b> on the home page.</li>
         </ul>
@@ -261,6 +280,7 @@
           <li>Liked talking to someone? Tap the heart at the top of the chat.</li>
           <li>If they send you a heart too, you become friends. You both need an account for this.</li>
           <li>Open <b>Friends</b> to see who's online and continue your saved chat anytime. Removing a friend deletes the chat for both of you.</li>
+          <li>Sort your friends into <b>Best friend</b>, <b>Bestie</b>, <b>Liked</b> or <b>Friend</b>: open a chat with them and choose a category at the top. Use the tabs on the Friends page to see one group at a time. Only you see your categories.</li>
         </ul>
       </details>
 
@@ -285,6 +305,14 @@
       </details>
 
       <details>
+        <summary>Settings</summary>
+        <ul>
+          <li>Tap the gear in the top bar to choose a light or dark theme, a bigger or smaller text size, message sounds, alerts while Ochena is in the background, and suggested openers.</li>
+          <li>You can also hide yourself from Online now there, and share an invite link to Ochena with friends.</li>
+        </ul>
+      </details>
+
+      <details>
         <summary>Put Ochena on your phone's home screen</summary>
         <ul>
           <li><b>Android (Chrome):</b> open the menu and tap <b>Add to Home screen</b> or <b>Install app</b>.</li>
@@ -292,6 +320,7 @@
         </ul>
       </details>
     </section>
+    </div>
   </main>
 
   <!-- ================= STRANGER CHAT ================= -->
@@ -303,6 +332,7 @@
           <div class="p-name" id="pName">Looking for someone…</div>
           <div class="p-tags" id="pTags"></div>
         </div>
+        <span class="chat-timer" id="chatTimer" hidden></span>
         <button class="round sm ghost heart-btn" id="friendBtn" type="button" aria-label="Send a heart" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg>
         </button>
@@ -407,10 +437,24 @@
           <button type="button" class="jump" id="jumpBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v12l5-5 1.4 1.4L12 19.8l-7.4-7.4L6 11l5 5z"/></svg>New messages</button>
         </div>
         <div class="typing" id="typing"><span class="dots"><i></i><i></i><i></i></span><span id="typingText">Typing…</span></div>
+        <div class="vanish-bar" id="vanishBar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm1-13h-2v6l5 3 1-1.7-4-2.3Z"/></svg><span>Vanish mode: new messages disappear 30 seconds after they're sent</span><button type="button" class="link-btn" id="vanishOff">Turn off</button></div>
+        <div class="listening" id="listening" hidden><i></i><span>Listening… speak now</span><button type="button" class="link-btn" id="dictateStop">Stop</button></div>
+        <div class="emoji-panel" id="emojiPanel" hidden>
+          <div class="ep-tabs" role="tablist">
+            <button type="button" data-ep="emoji" aria-selected="true">Emoji</button>
+            <button type="button" data-ep="stickers" aria-selected="false">Stickers</button>
+          </div>
+          <div class="ep-cats" id="epCats"></div>
+          <div class="ep-grid" id="epGrid"></div>
+          <div class="ep-grid stickers" id="stGrid" hidden></div>
+        </div>
+        <div class="starters" id="starters" hidden></div>
+        <div class="reply-bar" id="replyBar" hidden><div class="reply-q"><b id="replyWho">Replying</b><span id="replyText"></span></div><button type="button" class="round sm ghost" id="replyCancel" aria-label="Cancel reply"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6 6.4 5Z"/></svg></button></div>
         <div class="quick" id="quickBar">
           <button type="button" id="qTod">Truth or Dare</button>
           <button type="button" id="qIce">Icebreaker</button>
           <button type="button" id="qWyr">Would you rather</button>
+          <button type="button" id="qTtl">Two truths and a lie</button>
         </div>
         <div class="recorder" id="recorder" hidden>
           <span class="rec-dot"></span><span id="recTime">0:00</span><span class="rec-label">Recording a voice message</span>
@@ -421,7 +465,10 @@
           <button type="button" class="round sm ghost" id="plusBtn" aria-label="More: photos, links, games" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
           </button>
-          <textarea id="msgInput" rows="1" maxlength="1000" placeholder="Type a message…" enterkeyhint="send" disabled></textarea>
+          <button type="button" class="round sm ghost" id="emojiBtn" aria-label="Emoji and stickers" aria-expanded="false" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM12 17.5a5.5 5.5 0 0 0 5.1-3.5H6.9a5.5 5.5 0 0 0 5.1 3.5Z"/></svg>
+          </button>
+          <textarea id="msgInput" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" disabled></textarea>
           <button type="button" class="round sm ghost" id="voiceBtn" aria-label="Record voice message" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
           </button>
@@ -504,6 +551,13 @@
           <p class="page-sub">People you met and added. Your chats with them are saved until you remove them.</p>
         </div>
       </div>
+      <div class="friend-filters" id="friendFilters" role="tablist" aria-label="Filter friends">
+        <button type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="bestfriend" aria-pressed="false">Best friend</button>
+        <button type="button" data-f="bestie" aria-pressed="false">Bestie</button>
+        <button type="button" data-f="liked" aria-pressed="false">Liked</button>
+        <button type="button" data-f="friend" aria-pressed="false">Friend</button>
+      </div>
       <div class="friend-list" id="friendList"></div>
     </div>
   </main>
@@ -518,6 +572,7 @@
           <div class="p-name" id="dmName">Friend</div>
           <div class="p-tags"><span class="tag" id="dmStatus">Offline</span></div>
         </div>
+        <select class="label-pick" id="dmLabel" aria-label="Category"><option value="bestfriend">Best friend</option><option value="bestie">Bestie</option><option value="liked">Liked</option><option value="friend">Friend</option></select>
         <button type="button" class="link-btn danger-link" id="dmRemove">Remove</button>
       </section>
       <section class="chatbox">
@@ -570,6 +625,12 @@
         <button type="button" class="menu-item" id="linkItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 13.4a1 1 0 0 0 1.4 0l4-4a3 3 0 1 0-4.2-4.2l-1.5 1.5 1.4 1.4 1.5-1.5a1 1 0 0 1 1.4 1.4l-4 4a1 1 0 0 0 0 1.4Zm2.8-2.8a1 1 0 0 0-1.4 0l-4 4a3 3 0 1 0 4.2 4.2l1.5-1.5-1.4-1.4-1.5 1.5a1 1 0 0 1-1.4-1.4l4-4a1 1 0 0 0 0-1.4Z"/></svg><b>Share a link</b><small>Only if they allow links</small></button>
         <button type="button" class="menu-item" id="todItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm3 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-4 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-4 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg><b>Truth or Dare</b><small>Take turns, keep it friendly</small></button>
         <button type="button" class="menu-item" id="wyrItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H7.4l4.6 4.6V20h-2v-8.6L6 7.4V10H4V4Zm10 0h6v6h-2V7.4l-3.3 3.3-1.4-1.4L16.6 6H14V4Z"/></svg><b>Would you rather</b><small>Both pick, then compare</small></button>
+        <button type="button" class="menu-item" id="ttlItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11v2H4zm0 6h11v2H4zm0 6h7v2H4zm13.6-1.4L20 18l-1.4 1.4L16.2 17l-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4 1.4-1.4 2.4 2.4 2.4-2.4L20 13.6z"/></svg><b>Two truths and a lie</b><small>Spot the made-up one</small></button>
+        <button type="button" class="menu-item" id="pollItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10H4Zm6.5 0V4h3v16h-3ZM17 20v-7h3v7h-3Z"/></svg><b>Poll</b><small>Ask a question, both vote</small></button>
+        <button type="button" class="menu-item" id="vanishItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm1-13h-2v6l5 3 1-1.7-4-2.3Z"/></svg><b id="vanishLabel">Vanish mode</b><small>Messages disappear after 30 s</small></button>
+        <button type="button" class="menu-item" id="nudgeItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 5.6 4.4 7.2 6 8.6 4.6 7 3Zm10 0-1.6 1.6L16.8 6l1.6-1.6L17 3ZM12 5a7 7 0 0 0-7 7v6l-2 2v1h18v-1l-2-2v-6a7 7 0 0 0-7-7Zm-2 17a2 2 0 0 0 4 0h-4Z"/></svg><b>Nudge</b><small>Gently shake their screen</small></button>
+        <button type="button" class="menu-item" id="dictateItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2ZM19 3h2v4h-2zM19 9h2v2h-2z"/></svg><b>Voice typing</b><small>Speak, and it types for you</small></button>
+        <button type="button" class="menu-item" id="profileItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"/></svg><b>Edit my profile</b><small>Name, age, city, mood</small></button>
         <button type="button" class="menu-item" id="iceItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.9 4.6 4.4 8.1 9 9-4.6.9-8.1 4.4-9 9-.9-4.6-4.4-8.1-9-9 4.6-.9 8.1-4.4 9-9z"/></svg><b>Icebreaker</b><small>A question for both of you</small></button>
       </div>
       <button type="button" class="btn soft wide" id="plusClose">Close</button>
@@ -638,6 +699,70 @@
     <button type="button" class="btn primary" id="viewerClose">Close</button>
   </div>
 
+  <!-- create a poll -->
+  <div class="sheet-backdrop" id="pollSheet">
+    <form class="sheet poll-sheet" id="pollForm" role="dialog" aria-modal="true" aria-labelledby="pollTitle" autocomplete="off">
+      <h3 id="pollTitle">Create a poll</h3>
+      <p class="sheet-sub">You both vote, and you can change your vote anytime.</p>
+      <label class="mini-field"><span>Question</span><input class="field" id="pollQ" maxlength="140" placeholder="e.g. Which is better?" required></label>
+      <label class="mini-field"><span>Option 1</span><input class="field poll-opt" maxlength="60" placeholder="e.g. Biryani" required></label>
+      <label class="mini-field"><span>Option 2</span><input class="field poll-opt" maxlength="60" placeholder="e.g. Kacchi" required></label>
+      <label class="mini-field"><span>Option 3 <span class="opt">(optional)</span></span><input class="field poll-opt" maxlength="60"></label>
+      <label class="mini-field"><span>Option 4 <span class="opt">(optional)</span></span><input class="field poll-opt" maxlength="60"></label>
+      <div class="sheet-actions">
+        <button type="button" class="btn soft" id="pollCancel">Cancel</button>
+        <button type="submit" class="btn primary">Send poll</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- edit my profile (also during a chat) -->
+  <div class="sheet-backdrop" id="profileSheet">
+    <form class="sheet profile-sheet" id="profileForm" role="dialog" aria-modal="true" aria-labelledby="profileTitle" autocomplete="off">
+      <h3 id="profileTitle">My profile</h3>
+      <p class="sheet-sub" id="profileSub">Changes show up for the person you're talking to straight away.</p>
+      <label class="mini-field"><span>Name</span><input class="field" id="pfName" maxlength="20" placeholder="Your name"></label>
+      <div class="avatar-block" id="pfAvatarBlock" hidden><span class="mini-label">Avatar</span><div class="avatar-pick" id="avatarPick" role="radiogroup" aria-label="Avatar"></div></div>
+      <div class="two-col">
+        <label class="mini-field"><span>Age</span><input class="field" id="pfAge" type="number" inputmode="numeric" min="18" max="99" placeholder="18+"></label>
+        <label class="mini-field"><span>City</span><select class="field" id="pfCity"><option value="">Not shown</option><option value="Dhaka">Dhaka</option><option value="Chattogram">Chattogram</option><option value="Sylhet">Sylhet</option><option value="Rajshahi">Rajshahi</option><option value="Khulna">Khulna</option><option value="Barishal">Barishal</option><option value="Rangpur">Rangpur</option><option value="Mymensingh">Mymensingh</option><option value="Cumilla">Cumilla</option><option value="Gazipur">Gazipur</option><option value="Narayanganj">Narayanganj</option><option value="Bogura">Bogura</option><option value="Dinajpur">Dinajpur</option><option value="Cox&#39;s Bazar">Cox&#39;s Bazar</option><option value="Jashore">Jashore</option><option value="Outside Bangladesh">Outside Bangladesh</option></select></label>
+      </div>
+      <div class="two-col">
+        <label class="mini-field"><span>Mood</span><select class="field" id="pfMood"><option value="">No mood</option><option value="chatty">Feeling chatty</option><option value="bored">Bored, entertain me</option><option value="curious">Curious about people</option><option value="chill">Just chilling</option><option value="need-advice">Need some advice</option><option value="night-owl">Night owl</option><option value="just-listening">Happy to listen</option></select></label>
+        <label class="mini-field"><span>Chat language</span><select class="field" id="pfLang"><option value="">Any</option><option value="english">English</option><option value="bangla">Bangla</option><option value="banglish">Banglish</option></select></label>
+      </div>
+      <p class="error" id="pfError" role="alert"></p>
+      <div class="sheet-actions">
+        <button type="button" class="btn soft" id="pfCancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- settings -->
+  <div class="sheet-backdrop" id="settingsSheet">
+    <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <h3 id="settingsTitle">Settings</h3>
+      <div class="set-row"><span>Theme</span><div class="seg small" id="themeSeg"><button type="button" data-v="system">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div></div>
+      <div class="set-row"><span>Text size</span><div class="seg small" id="sizeSeg"><button type="button" data-v="s">Small</button><button type="button" data-v="m">Normal</button><button type="button" data-v="l">Large</button></div></div>
+      <label class="set-row switch"><span>Message sounds</span><input type="checkbox" id="setSound" checked><span class="slider"></span></label>
+      <label class="set-row switch"><span>Alerts when Ochena is in the background</span><input type="checkbox" id="setNotify"><span class="slider"></span></label>
+      <label class="set-row switch"><span>Conversation starters</span><input type="checkbox" id="setStarters" checked><span class="slider"></span></label>
+      <label class="set-row switch"><span>Show me in Online now</span><input type="checkbox" id="setListed" checked><span class="slider"></span></label>
+      <button type="button" class="btn soft wide share-app" id="shareApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>Invite friends to Ochena</button>
+      <button type="button" class="btn primary wide" id="settingsClose">Done</button>
+    </div>
+  </div>
+
+  <!-- the other person's profile -->
+  <div class="sheet-backdrop" id="partnerSheet">
+    <div class="sheet partner-sheet" role="dialog" aria-modal="true" aria-labelledby="pcName">
+      <div class="pc-head"><span class="face md" id="pcFace"></span><div><h3 id="pcName">Stranger</h3><p class="sheet-sub" id="pcSince"></p></div></div>
+      <dl class="pc-list" id="pcList"></dl>
+      <button type="button" class="btn primary wide" id="pcClose">Close</button>
+    </div>
+  </div>
+
   <!-- chat request from the Online now list -->
   <div class="sheet-backdrop invite-backdrop" id="inviteSheet">
     <div class="sheet invite-sheet" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
@@ -663,7 +788,8 @@
   <div id="roomAudio" hidden></div>
 
   <footer class="foot">
-    Stranger chats, calls, photos and videos are never stored. <a href="/privacy">Privacy and rules</a>
+    <p>For adults 18+. Stranger chats, calls, photos and videos are never stored. <a href="/privacy">Privacy and rules</a></p>
+    <p class="copy">&copy; <span id="yr">2026</span> TriChokro Automotives. All rights reserved.</p>
   </footer>
 
   <script src="/socket.io/socket.io.js"></script>

@@ -17,11 +17,13 @@
     el.classList.toggle('female', gender === 'female'); // pink profile picture for women
   }
   const PURPOSE_LABEL = { adda: 'Adda', casual: 'Casual', bored: 'Bored', buddy: 'Buddy Talking' };
+  const MOOD_LABEL = { chatty: 'Feeling chatty', bored: 'Bored', curious: 'Curious', chill: 'Chilling', 'need-advice': 'Needs advice', 'night-owl': 'Night owl', 'just-listening': 'Listening' };
+  const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
   const TYPE_LABEL = { calls: 'voice calls', video: 'video calls', media: 'photos & media', links: 'links' };
   const MAX_MEDIA = 10 * 1024 * 1024;
   const MAX_VOICE_SEC = 60;
-  const MAX_REQUESTS = 2;
+  const MAX_REQUESTS = 5;
 
   // ---------- saved preferences ----------
   const DEFAULT_PREFS = { gender: null, purpose: 'casual', matchWith: 'anyone', interests: [], allowCalls: false, allowMedia: false };
@@ -149,7 +151,7 @@
       setFace($('accFace'), account.avatar, prefs.gender);
       $('accName').textContent = account.username;
     }
-    $('avatarSection').hidden = !loggedIn;
+    $('pfAvatarBlock').hidden = !loggedIn;
     renderAvatarPick();
   }
 
@@ -171,7 +173,7 @@
       prefs.gender = p.gender || null;
       prefs.purpose = p.purpose || prefs.purpose;
       prefs.matchWith = p.matchWith || prefs.matchWith;
-      if (Array.isArray(p.interests) && p.interests.length) prefs.interests = p.interests.slice(0, 5);
+      if (Array.isArray(p.interests) && p.interests.length) prefs.interests = p.interests.filter(x => ALLOWED_INTERESTS.includes(x)).slice(0, 5);
       savePrefs();
     }
     renderSegs(); renderChips(); renderIdentity();
@@ -298,42 +300,27 @@
     });
   });
 
-  const chipsEl = $('chips'), interestInput = $('interestInput');
+  // Interests: tap to pick from the list (up to 5); no free typing
+  const ICHIPS = [...document.querySelectorAll('#ichips .ichip')];
+  const ALLOWED_INTERESTS = ICHIPS.map(c => c.dataset.i);
+  prefs.interests = (prefs.interests || []).filter(x => ALLOWED_INTERESTS.includes(x)).slice(0, 5);
   function renderChips() {
-    chipsEl.innerHTML = '';
-    prefs.interests.forEach((x, i) => {
-      const c = document.createElement('span');
-      c.className = 'chip'; c.textContent = x;
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = '×'; b.setAttribute('aria-label', 'Remove ' + x);
-      b.onclick = () => { prefs.interests.splice(i, 1); savePrefs(); renderChips(); profileChanged(); };
-      c.appendChild(b); chipsEl.appendChild(c);
+    const full = prefs.interests.length >= 5;
+    ICHIPS.forEach(c => {
+      const on = prefs.interests.includes(c.dataset.i);
+      c.setAttribute('aria-pressed', String(on));
+      c.disabled = full && !on;
     });
-    interestInput.disabled = prefs.interests.length >= 5;
-    interestInput.placeholder = prefs.interests.length >= 5 ? 'Max 5 interests' : 'e.g. movie, music, coding, engineering';
-    $('interestPick').disabled = prefs.interests.length >= 5;
+    $('iCount').textContent = `${prefs.interests.length} of 5`;
   }
-  function addInterest(raw) {
-    raw.split(',').map(s => s.trim().toLowerCase().slice(0, 24)).filter(Boolean).forEach(v => {
-      if (!prefs.interests.includes(v) && prefs.interests.length < 5) prefs.interests.push(v);
-    });
-    savePrefs(); renderChips(); profileChanged();
-  }
-  interestInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      if (interestInput.value.trim()) { addInterest(interestInput.value); interestInput.value = ''; }
-    } else if (e.key === 'Backspace' && !interestInput.value && prefs.interests.length) {
-      prefs.interests.pop(); savePrefs(); renderChips(); profileChanged();
-    }
+  ICHIPS.forEach(c => {
+    c.onclick = () => {
+      const i = c.dataset.i, at = prefs.interests.indexOf(i);
+      if (at >= 0) prefs.interests.splice(at, 1);
+      else if (prefs.interests.length < 5) prefs.interests.push(i);
+      savePrefs(); renderChips(); profileChanged();
+    };
   });
-  $('interestPick').addEventListener('change', () => {
-    const v = $('interestPick').value;
-    if (v) addInterest(v);
-    $('interestPick').value = '';
-  });
-  interestInput.addEventListener('blur', () => { if (interestInput.value.trim()) { addInterest(interestInput.value); interestInput.value = ''; } });
-  $('chipsBox').addEventListener('click', () => interestInput.focus());
 
   // =====================================================================
   // Matching + chat
@@ -353,7 +340,6 @@
       if (!r.ok) { $('homeError').textContent = r.error; $('guestNameInput').focus(); return; }
       savedName = r.name; store.set('ochena.name', savedName); me.name = r.name;
     }
-    if (interestInput.value.trim()) { addInterest(interestInput.value); interestInput.value = ''; }
     if (false) {
       $('homeError').textContent = 'Please confirm you are 18+ and agree to the rules.';
       const a = document.querySelector('.agree');
@@ -380,7 +366,7 @@
     setChatState('searching');
   });
 
-  const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends' };
+  const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help' };
   const navOf = el => (el.id === 'rooms' || el.id === 'room') && OC.roomKind === 'video' ? 'vrooms' : NAV_OF[el.id];
   function showScreen(el) {
     document.querySelectorAll('main.screen').forEach(x => x.classList.toggle('active', x === el));
@@ -399,7 +385,9 @@
   }
   function go(where) {
     const inRoom = OC.inRoom && OC.inRoom();
+    if (where === 'help') { showScreen($('help')); return; }
     if (where === 'home') {
+      if (chatState !== 'idle' && !chatEl.classList.contains('active')) { showScreen(chatEl); setChatState(chatState); return; }
       if (chatState === 'searching') { goHome(); return; }
       if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; goHome(); return; }
       showScreen(homeEl); return;
@@ -437,6 +425,7 @@
 
   function prepareChat() {
     clearTimeout(retryTimer);
+    stopChatTimer(); hideStarters(); clearReply(); resetChatExtras();
     endCallLocal(null);
     cancelRecording();
     clearMessages();
@@ -452,6 +441,7 @@
   const findPayload = () => ({
     gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
     avatar: account ? account.avatar : undefined, perms: myPerms,
+    age: prefs.age || null, city: prefs.city || null, lang: prefs.lang || null, mood: prefs.mood || null,
   });
   function find() {
     prepareChat();
@@ -477,10 +467,12 @@
     if (common && common.interests && common.interests.length) bits.push(`Shared interests: ${common.interests.join(', ')}.`);
     if (bits.length) addSys(bits.join(' '), 'common');
     renderPartner();
+    startChatTimer(); showStarters(); clearReply();
     msgInput.focus({ preventScroll: true });
   });
 
   socket.on('partner-left', () => {
+    stopChatTimer(); hideStarters(); clearReply(); resetChatExtras();
     if (chatState === 'idle') return;
     const name = partner ? partner.name : 'Stranger';
     endCallLocal(null);
@@ -501,7 +493,11 @@
     if (on) {
       if (partner.friend) addTag('Friend', true);
       if (partner.gender) addTag(GENDER_LABEL[partner.gender]);
+      if (partner.age) addTag(String(partner.age));
+      if (partner.city) addTag(partner.city, partner.city === prefs.city);
       if (partner.purpose) addTag(PURPOSE_LABEL[partner.purpose], partner.purpose === prefs.purpose);
+      if (partner.mood) addTag(MOOD_LABEL[partner.mood] || partner.mood);
+      if (partner.lang) addTag(LANG_LABEL[partner.lang], partner.lang === prefs.lang);
     } else {
       addTag(chatState === 'searching' ? 'Searching…' : 'Not connected');
     }
@@ -528,6 +524,8 @@
     voiceBtn.title = mediaOk ? 'Record voice message' : 'Ask to allow photos & media';
     attachBtn.style.opacity = voiceBtn.style.opacity = on && !mediaOk ? '.5' : '';
     msgInput.disabled = sendBtn.disabled = !on;
+    $('emojiBtn').disabled = !on;
+    if (!on) closeEmoji();
     if (!on) { msgInput.value = ''; showTyping(false); }
     reportBtn.disabled = !on;
     $('dislikeBtn').disabled = !on;
@@ -564,6 +562,7 @@
 
   function leaveStranger() {
     clearTimeout(retryTimer);
+    stopChatTimer(); hideStarters(); clearReply(); resetChatExtras();
     if (chatState !== 'idle' && socket.connected) socket.emit('leave');
     endCallLocal(null);
     cancelRecording();
@@ -592,6 +591,638 @@
   window.addEventListener('resize', fitViewport);
   if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
   msgInput.addEventListener('focus', () => setTimeout(() => { fitViewport(); scrollDown(true); }, 250));
+
+  // =====================================================================
+  // Profile details: age, city, mood, chat language (editable during a chat)
+  // =====================================================================
+  const okAge = v => { const n = Number(v); return Number.isInteger(n) && n >= 18 && n <= 99 ? n : null; };
+  function syncAbout() {
+    $('ageInput').value = prefs.age || ''; $('cityInput').value = prefs.city || '';
+    $('langInput').value = prefs.lang || ''; $('moodInput').value = prefs.mood || '';
+  }
+  function aboutChanged(fields) {
+    savePrefs(); sendPresence();
+    if (partner) socket.emit('profile-update', fields, () => {});
+  }
+  $('ageInput').addEventListener('change', () => {
+    const v = $('ageInput').value.trim();
+    const a = v ? okAge(v) : null;
+    if (v && !a) { $('ageInput').value = prefs.age || ''; toast('Age must be between 18 and 99'); return; }
+    prefs.age = a; aboutChanged({ age: a });
+  });
+  $('cityInput').onchange = () => { prefs.city = $('cityInput').value || null; aboutChanged({ city: prefs.city }); };
+  $('langInput').onchange = () => { prefs.lang = $('langInput').value || null; aboutChanged({ lang: prefs.lang }); };
+  $('moodInput').onchange = () => { prefs.mood = $('moodInput').value || null; aboutChanged({ mood: prefs.mood }); };
+  syncAbout();
+
+  // the other person changed something mid-chat
+  socket.on('partner-updated', ({ profile, changes }) => {
+    if (!partner) return;
+    const old = partner.name;
+    partner = { ...partner, ...profile, perms: partner.perms, friend: partner.friend };
+    changes.forEach(c => addSys(`${old} ${c}.`));
+    renderPartner();
+  });
+
+  // ----- my profile sheet (top bar, or + menu during a chat) -----
+  function openProfile() {
+    $('pfName').value = account ? account.username : (savedName || me.name || '');
+    $('pfName').disabled = !!account;
+    $('pfName').title = account ? 'Account names can\'t be changed' : '';
+    $('pfAge').value = prefs.age || ''; $('pfCity').value = prefs.city || '';
+    $('pfMood').value = prefs.mood || ''; $('pfLang').value = prefs.lang || '';
+    $('pfError').textContent = '';
+    $('profileSub').textContent = partner ? `Changes show up for ${partner.name} straight away.` : 'Shown to the people you meet.';
+    renderAvatarPick();
+    $('profileSheet').classList.add('open');
+  }
+  $('meChip').onclick = openProfile;
+  $('meChip').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openProfile(); } };
+  $('pfCancel').onclick = () => $('profileSheet').classList.remove('open');
+  $('profileSheet').addEventListener('click', e => { if (e.target.id === 'profileSheet') $('profileSheet').classList.remove('open'); });
+  $('profileForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const ageRaw = $('pfAge').value.trim();
+    const age = ageRaw ? okAge(ageRaw) : null;
+    if (ageRaw && !age) { $('pfError').textContent = 'Age must be between 18 and 99.'; return; }
+    const name = $('pfName').value.trim();
+    if (!account && name.length < 2) { $('pfError').textContent = 'Your name needs at least 2 characters.'; return; }
+    const fields = { age, city: $('pfCity').value || null, mood: $('pfMood').value || null, lang: $('pfLang').value || null };
+    if (!account) fields.name = name;
+    socket.timeout(8000).emit('profile-update', fields, (err, r) => {
+      if (err || !r) { $('pfError').textContent = 'Could not save. Try again.'; return; }
+      if (!r.ok) { $('pfError').textContent = r.error; return; }
+      Object.assign(prefs, { age: fields.age, city: fields.city, mood: fields.mood, lang: fields.lang });
+      savePrefs(); syncAbout(); sendPresence();
+      if (!account && r.name) { savedName = r.name; store.set('ochena.name', savedName); me.name = r.name; }
+      renderIdentity();
+      $('profileSheet').classList.remove('open');
+      toast(partner ? 'Saved. They can see your changes.' : 'Profile saved');
+    });
+  });
+
+  // ----- the other person's profile card -----
+  function openPartnerCard() {
+    if (!partner) return;
+    setFace($('pcFace'), partner.avatar, partner.gender);
+    $('pcName').textContent = partner.name;
+    $('pcSince').textContent = (partner.registered ? 'Has an account' : 'Guest') + (chatStart ? `. Talking for ${sinceText()}` : '');
+    const rows = [
+      ['Gender', partner.gender ? GENDER_LABEL[partner.gender] : null], ['Age', partner.age], ['City', partner.city],
+      ['Here for', PURPOSE_LABEL[partner.purpose]], ['Mood', MOOD_LABEL[partner.mood]], ['Chat language', LANG_LABEL[partner.lang]],
+      ['Interests', (partner.interests || []).join(', ') || null],
+      ['In common', (partner.interests || []).filter(x => prefs.interests.includes(x)).join(', ') || null],
+    ];
+    const dl = $('pcList'); dl.innerHTML = '';
+    rows.forEach(([k, v]) => { if (!v) return; const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); });
+    if (!dl.children.length) dl.innerHTML = '<dd class="pc-empty">They haven\'t shared any details.</dd>';
+    $('partnerSheet').classList.add('open');
+  }
+  $('pName').addEventListener('click', openPartnerCard);
+  $('pFace').addEventListener('click', openPartnerCard);
+  $('pcClose').onclick = () => $('partnerSheet').classList.remove('open');
+  $('partnerSheet').addEventListener('click', e => { if (e.target.id === 'partnerSheet') $('partnerSheet').classList.remove('open'); });
+
+  // ----- chat timer -----
+  let chatStart = 0, chatTimerInt = null;
+  const sinceText = () => { const m = Math.floor((Date.now() - chatStart) / 60000); return m < 1 ? 'less than a minute' : m === 1 ? '1 minute' : `${m} minutes`; };
+  function tickChatTimer() { const m = Math.floor((Date.now() - chatStart) / 60000); $('chatTimer').textContent = m < 1 ? 'Just now' : `${m} min`; }
+  function startChatTimer() { chatStart = Date.now(); $('chatTimer').hidden = false; tickChatTimer(); clearInterval(chatTimerInt); chatTimerInt = setInterval(tickChatTimer, 15000); }
+  function stopChatTimer() { chatStart = 0; clearInterval(chatTimerInt); $('chatTimer').hidden = true; }
+
+  // ----- conversation starters -----
+  const STARTERS = ['Hi! How is your day going?', 'Hey, what brings you to Ochena?', 'Hello! Where are you chatting from?',
+    'Hi there. What have you been up to today?', 'Hey! Seen any good movies lately?', 'Hello! What kind of music are you into?',
+    'Hi! Morning person or night owl?', 'Hey, what is something that made you smile this week?', 'Hi! Tea or coffee?'];
+  function showStarters() {
+    const box = $('starters');
+    if (!prefs.starters || !partner) { box.hidden = true; return; }
+    box.innerHTML = '';
+    const common = (partner.interests || []).filter(x => prefs.interests.includes(x));
+    const picks = STARTERS.slice().sort(() => Math.random() - .5).slice(0, common.length ? 2 : 3);
+    if (common.length) picks.unshift(`Hi! I see you like ${common[0]} too. What got you into it?`);
+    picks.forEach(t => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+      b.onclick = () => { if (sendText(t)) scrollDown(true); };
+      box.appendChild(b);
+    });
+    box.hidden = false;
+  }
+  function hideStarters() { $('starters').hidden = true; }
+
+  // ----- replies -----
+  let replyTo = null;
+  function startReply(d, id, mine) {
+    const text = (d.dataset.text || d.textContent || '').slice(0, 140);
+    replyTo = { id, text, mine };
+    $('replyWho').textContent = mine ? 'Replying to yourself' : `Replying to ${partner ? partner.name : 'them'}`;
+    $('replyText').textContent = text.replace(/[*_~`]([^*_~`\n]+)[*_~`]/g, '$1');
+    $('replyBar').hidden = false;
+    messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
+    msgInput.focus();
+  }
+  function clearReply() {
+    replyTo = null; $('replyBar').hidden = true;
+    if (editing) { editing = null; msgInput.value = ''; fitInput(); $('replyBar').classList.remove('editing'); }
+  }
+  $('replyCancel').onclick = clearReply;
+  function replyButton(d, id, mine) {
+    const r = document.createElement('button');
+    r.type = 'button'; r.className = 'act-reply'; r.textContent = 'Reply';
+    r.onclick = ev => { ev.stopPropagation(); startReply(d, id, mine); };
+    return r;
+  }
+  function addQuote(d, text, who, id) {
+    const q = document.createElement('button');
+    q.type = 'button'; q.className = 'quote';
+    const b = document.createElement('b'); b.textContent = who;
+    const t = document.createElement('span'); t.textContent = text.replace(/[*_~`]([^*_~`\n]+)[*_~`]/g, '$1');
+    q.append(b, t);
+    q.onclick = ev => {
+      ev.stopPropagation();
+      const o = messagesEl.querySelector(`.msg[data-id="${CSS.escape(id)}"]`);
+      if (o) { o.scrollIntoView({ block: 'center', behavior: 'smooth' }); o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash'); }
+    };
+    d.prepend(q);
+  }
+
+  // ----- reactions on their messages -----
+  const REACT_ICON = {
+    heart: '<path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/>',
+    laugh: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM8.5 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 18a5.5 5.5 0 0 1-5.2-4h10.4a5.5 5.5 0 0 1-5.2 4Z"/>',
+    wow: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM8.5 7.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 13a2.5 3 0 1 1 0 6 2.5 3 0 0 1 0-6Z"/>',
+    like: '<path d="M2 21h4V9H2v12Zm20-11a2 2 0 0 0-2-2h-6.3l1-4.6v-.3c0-.4-.2-.8-.4-1.1L13.2 1 6.6 7.6C6.2 8 6 8.5 6 9v10a2 2 0 0 0 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7.1c.1-.2.2-.5.2-.7v-2Z"/>',
+  };
+  const REACT_NAME = { heart: 'Love', laugh: 'Haha', wow: 'Wow', like: 'Like' };
+  function showReaction(d, r) {
+    let badge = d.querySelector('.react');
+    if (!r) { if (badge) badge.remove(); return; }
+    if (!badge) { badge = document.createElement('span'); badge.className = 'react'; d.appendChild(badge); }
+    badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${REACT_ICON[r]}</svg>`;
+    badge.setAttribute('aria-label', REACT_NAME[r]);
+    badge.dataset.r = r;
+    badge.classList.remove('pop'); void badge.offsetWidth; badge.classList.add('pop');
+  }
+  function addTheirActions(d, id) {
+    d.tabIndex = 0;
+    d.setAttribute('aria-label', 'Their message. Tap to react or reply.');
+    const bar = document.createElement('div');
+    bar.className = 'msg-actions theirs';
+    Object.keys(REACT_ICON).forEach(r => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'act-react'; b.dataset.r = r;
+      b.setAttribute('aria-label', REACT_NAME[r]);
+      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${REACT_ICON[r]}</svg>`;
+      b.onclick = ev => {
+        ev.stopPropagation();
+        const cur = d.querySelector('.react');
+        const next = cur && cur.dataset.r === r ? null : r;
+        showReaction(d, next);
+        socket.emit('react', { id, r: next });
+        bar.classList.remove('open');
+      };
+      bar.appendChild(b);
+    });
+    bar.appendChild(replyButton(d, id, false));
+    if (d.querySelector('.mtext')) bar.appendChild(actionButton('Copy', () => copyText(d)));
+    d.after(bar);
+    d._bar = bar;
+    d.addEventListener('click', ev => {
+      if (ev.target.closest('button, a, .vp, video')) return;
+      if (d._swiped && Date.now() - d._swiped < 400) return;
+      const open = !bar.classList.contains('open');
+      messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
+      bar.classList.toggle('open', open);
+      if (open) setTimeout(() => bar.scrollIntoView({ block: 'nearest' }), 260);
+    });
+    d.addEventListener('dblclick', ev => { ev.preventDefault(); bar.querySelector('[data-r="heart"]').click(); });
+  }
+  socket.on('react', ({ id, r }) => {
+    const d = messagesEl.querySelector(`.msg.me[data-id="${CSS.escape(id)}"]`);
+    if (!d) return;
+    showReaction(d, r);
+    if (r && partner) { toast(`${partner.name} reacted ${REACT_NAME[r].toLowerCase()} to your message`); }
+  });
+
+  // ----- seen -----
+  let unseen = null;
+  function markSeen(id) { if (document.hidden) { unseen = id; return; } socket.emit('seen', { id }); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && unseen && partner) { socket.emit('seen', { id: unseen }); unseen = null; } });
+  socket.on('seen', ({ id }) => {
+    const mine = [...messagesEl.querySelectorAll('.msg.me[data-id]')];
+    const at = mine.findIndex(x => x.dataset.id === id);
+    (at >= 0 ? mine.slice(0, at + 1) : mine).forEach(x => setTick(x, 'seen'));
+  });
+
+  // ----- alerts: title count, soft sound, background notifications -----
+  let unreadTitle = 0;
+  const baseTitle = document.title;
+  function blip() {
+    if (!prefs.sound) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!uiCtx && Ctx) uiCtx = new Ctx();
+      if (!uiCtx) return;
+      const o = uiCtx.createOscillator(), g = uiCtx.createGain(), t = uiCtx.currentTime;
+      o.type = 'sine'; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(660, t + .12);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + .02); g.gain.exponentialRampToValueAtTime(0.0001, t + .25);
+      o.connect(g).connect(uiCtx.destination); o.start(t); o.stop(t + .3);
+    } catch { /* no sound */ }
+  }
+  function alertNew(text) {
+    blip();
+    if (!document.hidden) return;
+    unreadTitle++;
+    document.title = `(${unreadTitle}) New message · Ochena`;
+    if (prefs.notify && 'Notification' in window && Notification.permission === 'granted') {
+      try { const n = new Notification('Ochena', { body: text.slice(0, 120), icon: '/logo-192.png', tag: 'ochena-msg' }); n.onclick = () => { window.focus(); n.close(); }; } catch { /* not supported */ }
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { unreadTitle = 0; document.title = baseTitle; } });
+
+  // =====================================================================
+  // Chat extras: time + sent/seen dots, formatting, swipe to reply, emoji,
+  // stickers, edit, copy, vanish mode, polls, nudge, voice typing
+  // =====================================================================
+  const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  function addMeta(d, mine) {
+    const m = document.createElement('span'); m.className = 'mmeta';
+    const t = document.createElement('time'); t.textContent = clock(new Date()); m.appendChild(t);
+    if (mine) { const k = document.createElement('span'); k.className = 'ticks'; k.dataset.state = 'pending'; k.innerHTML = '<i></i><i></i>'; k.setAttribute('aria-label', 'Sending'); m.appendChild(k); }
+    d.appendChild(m);
+  }
+  function setTick(d, state) {
+    const k = d && d.querySelector('.ticks');
+    if (!k || (k.dataset.state === 'seen' && state !== 'seen')) return;
+    k.dataset.state = state;
+    k.setAttribute('aria-label', state === 'seen' ? 'Seen' : state === 'sent' ? 'Sent' : 'Sending');
+  }
+  // *bold* _italic_ ~strike~ `code`
+  function appendFormatted(el, text) {
+    const re = /(\*[^*\n]+\*|_[^_\n]+_|~[^~\n]+~|`[^`\n]+`)/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const tok = m[0], inner = tok.slice(1, -1);
+      const tag = { '*': 'strong', '_': 'em', '~': 's', '`': 'code' }[tok[0]];
+      const n = document.createElement(tag); n.textContent = inner; el.appendChild(n);
+      last = m.index + tok.length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function actionButton(label, fn) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'act-btn'; b.textContent = label;
+    b.onclick = ev => { ev.stopPropagation(); messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open')); fn(); };
+    return b;
+  }
+  async function copyText(d) {
+    try { await navigator.clipboard.writeText(d.dataset.text || ''); toast('Copied'); } catch { toast('Could not copy'); }
+  }
+
+  // ----- swipe a message to the right to reply -----
+  let sw = null;
+  messagesEl.addEventListener('pointerdown', e => {
+    const d = e.target.closest('.msg.me[data-id], .msg.them[data-id]');
+    if (!d || e.button > 0 || e.target.closest('button, a, canvas, video, .vp, input')) return;
+    sw = { d, x: e.clientX, y: e.clientY, dx: 0, active: false, pid: e.pointerId };
+  });
+  messagesEl.addEventListener('pointermove', e => {
+    if (!sw || e.pointerId !== sw.pid) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.active) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+      if (dx > 12 && dx > Math.abs(dy) * 1.2) {
+        sw.active = true;
+        try { sw.d.setPointerCapture(e.pointerId); } catch { /* fine */ }
+        sw.d.classList.add('swiping');
+      } else return;
+    }
+    sw.dx = Math.max(0, Math.min(dx, 90));
+    sw.d.style.transform = `translateX(${sw.dx}px)`;
+    sw.d.style.setProperty('--sw', Math.min(1, sw.dx / 55).toFixed(2));
+    sw.d.classList.toggle('sw-ready', sw.dx >= 55);
+  });
+  function endSwipe() {
+    if (!sw) return;
+    const { d, dx, active } = sw; sw = null;
+    if (!active) return;
+    d.classList.remove('swiping', 'sw-ready'); d.style.transform = ''; d.style.removeProperty('--sw');
+    d._swiped = Date.now();
+    if (dx >= 55 && d.dataset.id) {
+      startReply(d, d.dataset.id, d.classList.contains('me'));
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch { /* fine */ }
+    }
+  }
+  messagesEl.addEventListener('pointerup', endSwipe);
+  messagesEl.addEventListener('pointercancel', endSwipe);
+
+  // ----- edit your own message -----
+  let editing = null;
+  function startEdit(d, id) {
+    if (!partner) return;
+    const sentAt = Number(d.dataset.at || Date.now());
+    if (Date.now() - sentAt > 10 * 60 * 1000) { toast('Messages can be edited for 10 minutes'); return; }
+    replyTo = null;
+    editing = { d, id };
+    $('replyBar').classList.add('editing');
+    $('replyWho').textContent = 'Editing your message';
+    $('replyText').textContent = d.dataset.text || '';
+    $('replyBar').hidden = false;
+    msgInput.value = d.dataset.text || ''; fitInput(); msgInput.focus();
+  }
+  function saveEdit(v) {
+    const { d, id } = editing;
+    if (v === d.dataset.text) { clearReply(); return; }
+    socket.timeout(8000).emit('edit', { id, text: v }, (err, r) => {
+      if (err || !r || !r.ok) { toast(r && r.reason === 'links-off' ? 'They have not allowed links' : 'Could not edit'); return; }
+      applyEdit(d, v, true);
+      clearReply();
+    });
+  }
+  function applyEdit(d, text) {
+    const t = d.querySelector('.mtext'); if (!t) return;
+    t.textContent = ''; renderRichText(t, text); d.dataset.text = text;
+    const meta = d.querySelector('.mmeta');
+    if (meta && !meta.querySelector('.edited')) { const e = document.createElement('span'); e.className = 'edited'; e.textContent = 'edited'; meta.prepend(e); }
+    d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
+  }
+  socket.on('edited', ({ id, text }) => {
+    const d = messagesEl.querySelector(`.msg.them[data-id="${CSS.escape(id)}"]`);
+    if (d) applyEdit(d, text);
+  });
+
+  // ----- emoji and stickers -----
+  const EMOJI = {
+    Smileys: '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😌 😍 🥰 😘 😋 😛 😜 🤪 😎 🤩 🥳 😏 😒 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤯 😳 🥵 🥶 😱 😨 🤗 🤔 🤭 🤫 😶 😐 😑 😬 🙄 😯 😴 🤤 😪 😵 🤐 🥴 🤒 😷'.split(' '),
+    Gestures: '👍 👎 👌 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 👏 🙌 🤲 🙏 🤝 💪 ✍️ 👀 🫶'.split(' '),
+    Hearts: '❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ✨ 🔥 💯 ⭐ 🌟'.split(' '),
+    Nature: '🐶 🐱 🐭 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐸 🐵 🐔 🐧 🐦 🦉 🦋 🌸 🌻 🌹 🌴 🌙 ☀️ 🌧️ 🌈 ❄️ 🌊'.split(' '),
+    Food: '🍎 🍊 🍋 🍉 🍇 🍓 🥭 🍍 🥥 🍕 🍔 🍟 🌭 🍿 🍗 🍛 🍜 🍣 🍩 🍪 🎂 🍫 🍦 ☕ 🍵 🧃 🥤'.split(' '),
+    Fun: '⚽ 🏏 🏀 🎮 🎲 🎯 🎵 🎶 🎤 🎧 🎸 🎬 📚 ✈️ 🚗 🏍️ 🏠 🎉 🎁 💡 📸 💻 📱 ⏰'.split(' '),
+  };
+  let recent = []; try { recent = JSON.parse(store.get('ochena.recentEmoji') || '[]'); } catch { recent = []; }
+  let epCat = recent.length ? 'Recent' : 'Smileys';
+  function renderEmojiCats() {
+    const box = $('epCats'); box.innerHTML = '';
+    const cats = (recent.length ? ['Recent'] : []).concat(Object.keys(EMOJI));
+    cats.forEach(c => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = c;
+      b.setAttribute('aria-pressed', String(c === epCat));
+      b.onclick = () => { epCat = c; renderEmojiCats(); renderEmojiGrid(); };
+      box.appendChild(b);
+    });
+  }
+  function renderEmojiGrid() {
+    const grid = $('epGrid'); grid.innerHTML = '';
+    (epCat === 'Recent' ? recent : EMOJI[epCat]).forEach(e => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'emo'; b.textContent = e; b.setAttribute('aria-label', e);
+      b.onclick = () => insertEmoji(e);
+      grid.appendChild(b);
+    });
+  }
+  function insertEmoji(e) {
+    const a = msgInput.selectionStart ?? msgInput.value.length, b = msgInput.selectionEnd ?? a;
+    msgInput.value = msgInput.value.slice(0, a) + e + msgInput.value.slice(b);
+    const pos = a + e.length; msgInput.setSelectionRange(pos, pos);
+    fitInput(); sendTyping(true);
+    recent = [e, ...recent.filter(x => x !== e)].slice(0, 24); store.set('ochena.recentEmoji', JSON.stringify(recent));
+  }
+  const STK = {
+    hi: ['Hi!', 4, '#9E5873'], hello: ['Hello', 0, '#1F4E46'], lol: ['LOL', 2, '#A47425'], thanks: ['Thanks', 6, '#2E6B5E'],
+    wow: ['Wow', 5, '#3B3552'], love: ['Love it', 9, '#9E5873'], sorry: ['Sorry', 3, '#5B6B7A'], ok: ['OK', 1, '#2E6B5E'],
+    night: ['Good night', 5, '#2D3846'], bye: ['Bye', 10, '#A47425'], yes: ['Yes!', 8, '#1F4E46'], hmm: ['Hmm…', 11, '#5B6B7A'],
+  };
+  function stickerSvg(k) {
+    const [label, a, col] = STK[k];
+    const w = Math.max(54, label.length * 11 + 26);
+    return `<svg class="stk" viewBox="0 0 120 130" role="img" aria-label="${label} sticker">
+      <circle cx="60" cy="54" r="46" fill="${col}"/><circle cx="60" cy="54" r="46" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>
+      <g transform="translate(24 18) scale(3)" fill="#fff">${AVATARS[a]}</g>
+      <rect x="${60 - w / 2}" y="96" width="${w}" height="30" rx="15" fill="#fff" stroke="${col}" stroke-width="2.5"/>
+      <text x="60" y="116.5" text-anchor="middle" font-family="Spectral, Georgia, serif" font-weight="600" font-size="16" fill="${col}">${label}</text></svg>`;
+  }
+  function renderStickerGrid() {
+    const grid = $('stGrid'); grid.innerHTML = '';
+    Object.keys(STK).forEach(k => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'stk-btn'; b.innerHTML = stickerSvg(k);
+      b.setAttribute('aria-label', `Send ${STK[k][0]} sticker`);
+      b.onclick = () => sendSticker(k);
+      grid.appendChild(b);
+    });
+  }
+  function addSticker(k, who, id) {
+    const d = document.createElement('div');
+    d.className = `msg ${who} sticker`;
+    d.innerHTML = stickerSvg(k);
+    d.dataset.text = `${STK[k][0]} (sticker)`; d.dataset.id = id;
+    addMeta(d, who === 'me');
+    const stick = nearBottom() || who === 'me';
+    messagesEl.appendChild(d); scrollDown(stick);
+    if (vanish) scheduleVanish(d);
+    return d;
+  }
+  function sendSticker(k) {
+    if (!partner) return;
+    const id = genId();
+    const d = addSticker(k, 'me', id);
+    d.dataset.at = Date.now();
+    allowUnsend(d, id);
+    hideStarters(); closeEmoji();
+    socket.timeout(15000).emit('sticker', { id, s: k }, (err, r) => { if (!err && r && r.ok) setTick(d, 'sent'); else d.classList.add('failed'); });
+  }
+  socket.on('sticker', ({ id, s: k }) => {
+    if (!STK[k]) return;
+    const d = addSticker(k, 'them', id);
+    addTheirActions(d, id);
+    markSeen(id);
+    alertNew(partner ? `${partner.name} sent a sticker` : 'Sticker');
+  });
+  function openEmoji() {
+    if (!$('epGrid').childElementCount) { renderEmojiCats(); renderEmojiGrid(); renderStickerGrid(); }
+    $('emojiPanel').hidden = false; $('emojiBtn').setAttribute('aria-expanded', 'true');
+    chatEl.classList.add('ep-open');
+    setTimeout(() => scrollDown(true), 50);
+  }
+  function closeEmoji() { $('emojiPanel').hidden = true; $('emojiBtn').setAttribute('aria-expanded', 'false'); chatEl.classList.remove('ep-open'); }
+  $('emojiBtn').onclick = () => ($('emojiPanel').hidden ? openEmoji() : closeEmoji());
+  document.querySelectorAll('.ep-tabs [data-ep]').forEach(t => {
+    t.onclick = () => {
+      document.querySelectorAll('.ep-tabs [data-ep]').forEach(x => x.setAttribute('aria-selected', String(x === t)));
+      const st = t.dataset.ep === 'stickers';
+      $('stGrid').hidden = !st; $('epGrid').hidden = st; $('epCats').hidden = st;
+    };
+  });
+
+  // ----- vanish mode -----
+  let vanish = false;
+  const vanishTimers = new Set();
+  function scheduleVanish(d) {
+    d.classList.add('vanishing');
+    const t = setTimeout(() => {
+      vanishTimers.delete(t);
+      d.classList.add('gone');
+      setTimeout(() => { if (d._bar) d._bar.remove(); d.remove(); }, 450);
+    }, 30000);
+    vanishTimers.add(t);
+  }
+  function setVanish(on, who) {
+    vanish = on;
+    $('vanishBar').hidden = !on;
+    $('vanishLabel').textContent = on ? 'Turn off vanish mode' : 'Vanish mode';
+    if (who) addSys(on ? `${who} turned on vanish mode. New messages disappear 30 seconds after they're sent.` : `${who} turned off vanish mode.`, on ? 'common' : '');
+  }
+  function toggleVanish() {
+    if (!partner) return;
+    const on = !vanish;
+    socket.emit('vanish', { on });
+    setVanish(on, 'You');
+  }
+  $('vanishItem').onclick = () => { closeSheetEl('plusSheet'); toggleVanish(); };
+  $('vanishOff').onclick = toggleVanish;
+  socket.on('vanish', ({ on }) => { if (partner) setVanish(on, partner.name); });
+
+  // ----- polls -----
+  const polls = new Map();
+  $('pollItem').onclick = () => { closeSheetEl('plusSheet'); $('pollForm').reset(); $('pollSheet').classList.add('open'); setTimeout(() => $('pollQ').focus(), 300); };
+  $('pollCancel').onclick = () => $('pollSheet').classList.remove('open');
+  $('pollSheet').addEventListener('click', e => { if (e.target.id === 'pollSheet') $('pollSheet').classList.remove('open'); });
+  $('pollForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!partner) return;
+    const q = $('pollQ').value.trim();
+    const options = [...document.querySelectorAll('.poll-opt')].map(x => x.value.trim()).filter(Boolean).slice(0, 4);
+    if (!q || options.length < 2) { toast('Add a question and at least 2 options'); return; }
+    const id = genId();
+    socket.emit('poll', { id, q, options });
+    renderPoll(id, q, options, true);
+    $('pollSheet').classList.remove('open');
+  });
+  socket.on('poll', ({ id, q, options }) => { renderPoll(id, q, options, false); alertNew(`${partner ? partner.name : 'They'} started a poll`); });
+  function renderPoll(id, q, options, byMe) {
+    const card = document.createElement('div');
+    card.className = 'poll-card';
+    const head = document.createElement('div'); head.className = 'poll-head';
+    head.textContent = byMe ? 'Your poll' : `Poll from ${partner ? partner.name : 'them'}`;
+    const qq = document.createElement('div'); qq.className = 'poll-q'; qq.textContent = q;
+    const list = document.createElement('div'); list.className = 'poll-opts';
+    card.append(head, qq, list);
+    const st = { options, mine: -1, theirs: -1, list };
+    polls.set(id, st);
+    options.forEach((o, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'poll-opt-btn';
+      b.innerHTML = '<span class="pfill"></span><span class="plabel"></span><span class="pwho"></span>';
+      b.querySelector('.plabel').textContent = o;
+      b.onclick = () => { st.mine = st.mine === i ? -1 : i; socket.emit('vote', { id, i: st.mine }); paintPoll(st); };
+      list.appendChild(b);
+    });
+    paintPoll(st);
+    const stick = nearBottom() || byMe;
+    messagesEl.appendChild(card); scrollDown(stick);
+  }
+  function paintPoll(st) {
+    const total = (st.mine >= 0) + (st.theirs >= 0);
+    [...st.list.children].forEach((b, i) => {
+      const n = (st.mine === i) + (st.theirs === i);
+      b.querySelector('.pfill').style.width = total ? `${(n / total) * 100}%` : '0%';
+      const who = [st.mine === i ? 'You' : null, st.theirs === i ? (partner ? partner.name : 'Them') : null].filter(Boolean);
+      b.querySelector('.pwho').textContent = who.join(', ');
+      b.setAttribute('aria-pressed', String(st.mine === i));
+    });
+  }
+  socket.on('vote', ({ id, i }) => { const st = polls.get(id); if (st) { st.theirs = i; paintPoll(st); } });
+
+  // ----- nudge -----
+  let lastNudge = 0;
+  $('nudgeItem').onclick = () => {
+    closeSheetEl('plusSheet');
+    if (!partner) return;
+    if (Date.now() - lastNudge < 8000) { toast('Wait a few seconds before nudging again'); return; }
+    lastNudge = Date.now();
+    socket.emit('nudge');
+    addSys(`You nudged ${partner.name}.`);
+  };
+  socket.on('nudge', () => {
+    if (!partner) return;
+    addSys(`${partner.name} nudged you.`, 'common');
+    const sh = document.querySelector('#chat .chat-shell');
+    sh.classList.remove('nudged'); void sh.offsetWidth; sh.classList.add('nudged');
+    if (navigator.vibrate) try { navigator.vibrate([90, 60, 90, 60, 90]); } catch { /* fine */ }
+    blip();
+  });
+
+  // ----- voice typing (speech to text, where the browser supports it) -----
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let dictRec = null;
+  $('dictateItem').onclick = () => {
+    closeSheetEl('plusSheet');
+    if (!partner) return;
+    if (!SpeechRec) { toast('Voice typing works in Chrome and Edge. Your browser does not support it.'); return; }
+    if (dictRec) { dictRec.stop(); return; }
+    dictRec = new SpeechRec();
+    dictRec.lang = prefs.lang === 'bangla' ? 'bn-BD' : 'en-US';
+    dictRec.interimResults = true; dictRec.continuous = false;
+    const base = msgInput.value ? msgInput.value.replace(/\s*$/, ' ') : '';
+    dictRec.onresult = ev => {
+      let txt = '';
+      for (const r of ev.results) txt += r[0].transcript;
+      msgInput.value = (base + txt).slice(0, 1000); fitInput();
+    };
+    dictRec.onend = () => { dictRec = null; $('listening').hidden = true; msgInput.focus(); };
+    dictRec.onerror = ev => { if (ev.error === 'not-allowed') toast('Allow the microphone to use voice typing'); };
+    $('listening').hidden = false;
+    try { dictRec.start(); } catch { dictRec = null; $('listening').hidden = true; }
+  };
+  $('dictateStop').onclick = () => { if (dictRec) dictRec.stop(); };
+
+  function resetChatExtras() {
+    vanishTimers.forEach(t => clearTimeout(t)); vanishTimers.clear();
+    vanish = false; $('vanishBar').hidden = true; $('vanishLabel').textContent = 'Vanish mode';
+    polls.clear(); closeEmoji();
+    if (dictRec) { try { dictRec.stop(); } catch { /* fine */ } }
+  }
+  msgInput.addEventListener('keydown', e => { if (e.key === 'Escape') { if (editing || replyTo) clearReply(); closeEmoji(); } });
+
+  // =====================================================================
+  // Settings: theme, text size, sounds, alerts, starters, sharing
+  // =====================================================================
+  const SET_DEFAULTS = { theme: 'system', size: 'm', sound: true, notify: false, starters: true };
+  for (const [k, v] of Object.entries(SET_DEFAULTS)) if (prefs[k] === undefined) prefs[k] = v;
+  function applySettings() {
+    const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.size = prefs.size;
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = dark ? '#111A18' : '#F3F4F1';
+    $('themeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === prefs.theme)));
+    $('sizeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === prefs.size)));
+    $('setSound').checked = !!prefs.sound; $('setNotify').checked = !!prefs.notify; $('setStarters').checked = !!prefs.starters;
+    $('setListed').checked = prefs.listed !== false;
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
+  $('themeSeg').querySelectorAll('button').forEach(b => { b.onclick = () => { prefs.theme = b.dataset.v; savePrefs(); applySettings(); }; });
+  $('sizeSeg').querySelectorAll('button').forEach(b => { b.onclick = () => { prefs.size = b.dataset.v; savePrefs(); applySettings(); fitViewport(); }; });
+  $('setSound').onchange = () => { prefs.sound = $('setSound').checked; savePrefs(); if (prefs.sound) blip(); };
+  $('setStarters').onchange = () => { prefs.starters = $('setStarters').checked; savePrefs(); if (!prefs.starters) hideStarters(); };
+  $('setListed').onchange = () => { prefs.listed = $('setListed').checked; $('listedToggle').checked = prefs.listed; savePrefs(); sendPresence(); };
+  $('setNotify').onchange = async () => {
+    if ($('setNotify').checked) {
+      if (!('Notification' in window)) { toast('This browser does not support alerts'); $('setNotify').checked = false; return; }
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (perm !== 'granted') { toast('Alerts are blocked in your browser settings'); $('setNotify').checked = false; return; }
+    }
+    prefs.notify = $('setNotify').checked; savePrefs();
+  };
+  $('settingsBtn').onclick = () => { applySettings(); $('settingsSheet').classList.add('open'); };
+  $('settingsClose').onclick = () => $('settingsSheet').classList.remove('open');
+  $('settingsSheet').addEventListener('click', e => { if (e.target.id === 'settingsSheet') $('settingsSheet').classList.remove('open'); });
+  $('shareApp').onclick = async () => {
+    const url = location.origin + '/';
+    const text = 'Talk to someone new on Ochena';
+    if (navigator.share) { try { await navigator.share({ title: 'Ochena', text, url }); return; } catch { /* fall back */ } }
+    try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to invite friends.'); } catch { toast(url); }
+  };
+  applySettings();
+  const yr = $('yr'); if (yr) yr.textContent = new Date().getFullYear();
 
   // =====================================================================
   // Counters, "Online now" board, tap to connect
@@ -623,10 +1254,10 @@
   if (prefs.listed === undefined) prefs.listed = true;
   const listedEl = $('listedToggle');
   listedEl.checked = !!prefs.listed;
-  listedEl.onchange = () => { prefs.listed = listedEl.checked; savePrefs(); sendPresence(); };
+  listedEl.onchange = () => { prefs.listed = listedEl.checked; $('setListed').checked = prefs.listed; savePrefs(); sendPresence(); };
   function sendPresence() {
     const named = !!account || !!savedName;
-    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose });
+    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose, mood: prefs.mood || null, city: prefs.city || null, age: prefs.age || null });
   }
   window.addEventListener('ochena:profile', sendPresence);
 
@@ -754,9 +1385,13 @@
     }
     const id = genId();
     const d = addMsg(v, 'me');
+    d.dataset.at = Date.now();
     allowUnsend(d, id);
-    socket.timeout(15000).emit('chat', { id, text: v }, (err, r) => {
-      if (!err && r && r.ok) return;
+    const rp = replyTo; clearReply();
+    if (rp) addQuote(d, rp.text, rp.mine ? 'You' : partner.name, rp.id);
+    hideStarters();
+    socket.timeout(15000).emit('chat', { id, text: v, reply: rp }, (err, r) => {
+      if (!err && r && r.ok) { setTick(d, 'sent'); return; }
       d.classList.add('failed');
       const m = document.createElement('span'); m.className = 'meta fail';
       m.textContent = r && r.reason === 'links-off' ? 'Not sent: they turned off links' : 'Not sent';
@@ -768,15 +1403,19 @@
     e.preventDefault();
     const v = msgInput.value.trim();
     if (!v || !partner) return;
-    if (sendText(v)) { msgInput.value = ''; fitInput(); }
+    if (editing) { saveEdit(v); return; }
+    if (sendText(v)) { msgInput.value = ''; fitInput(); closeEmoji(); }
     sendTyping(false);
     scrollDown(true);
   });
   // The typing box grows with long messages (up to about 5 lines), then scrolls inside itself
   function fitInput() {
+    if (!msgInput.value) { msgInput.style.height = ''; msgInput.style.overflowY = 'hidden'; return; }
     msgInput.style.height = 'auto';
-    msgInput.style.height = Math.min(msgInput.scrollHeight, 132) + 'px';
-    msgInput.style.overflowY = msgInput.scrollHeight > 132 ? 'auto' : 'hidden';
+    const border = msgInput.offsetHeight - msgInput.clientHeight;
+    const h = Math.max(msgInput.scrollHeight + border, 44);
+    msgInput.style.height = Math.min(h, 134) + 'px';
+    msgInput.style.overflowY = h > 134 ? 'auto' : 'hidden';
   }
   msgInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); }
@@ -788,7 +1427,16 @@
     typingTimer = setTimeout(() => sendTyping(false), 2500);
   });
   function sendTyping(on) { if (on !== typingSent && partner) { typingSent = on; socket.emit('typing', on); } }
-  socket.on('chat', m => { const d = addMsg(m.text, 'them'); d.dataset.id = m.id; showTyping(false); });
+  socket.on('chat', m => {
+    if (messagesEl.querySelectorAll('.msg.me, .msg.them').length >= 2) hideStarters();
+    const d = addMsg(m.text, 'them');
+    d.dataset.id = m.id;
+    if (m.reply) addQuote(d, m.reply.text, m.reply.mine ? (partner ? partner.name : 'Them') : 'You', m.reply.id);
+    addTheirActions(d, m.id);
+    showTyping(false);
+    markSeen(m.id);
+    alertNew(partner ? `${partner.name}: ${m.text}` : m.text);
+  });
 
   // ---------- unsend ----------
   function allowUnsend(d, id) {
@@ -806,10 +1454,18 @@
       replaceWithNote(d, 'You unsent a message.');
     };
     bar.appendChild(b);
+    if (!d.classList.contains('media')) {
+      if (d.querySelector('.mtext')) {
+        bar.prepend(actionButton('Edit', () => startEdit(d, id)));
+        bar.prepend(actionButton('Copy', () => copyText(d)));
+      }
+      bar.prepend(replyButton(d, id, true));
+    }
     d.after(bar);
     d._bar = bar;
     d.addEventListener('click', ev => {
       if (ev.target.closest('button, .vp, video')) return;
+      if (d._swiped && Date.now() - d._swiped < 400) return;
       const open = !bar.classList.contains('open');
       messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
       bar.classList.toggle('open', open);
@@ -832,7 +1488,7 @@
     if (el) replaceWithNote(el, `${partner ? partner.name : 'They'} unsent a message.`);
   });
   document.addEventListener('click', ev => {
-    if (!ev.target.closest('.msg.mine, .msg-actions')) messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
+    if (!ev.target.closest('.msg.mine, .msg.them, .msg-actions')) messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
   });
   socket.on('typing', on => showTyping(on));
   function showTyping(on) { typingEl.classList.toggle('on', !!on); }
@@ -853,7 +1509,7 @@
     const re = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
     let last = 0, m;
     while ((m = re.exec(text))) {
-      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      if (m.index > last) appendFormatted(el, text.slice(last, m.index));
       let raw = m[0].replace(/[.,!?;:)]+$/, '');
       const href = /^https?:/i.test(raw) ? raw : 'https://' + raw;
       let host = '';
@@ -871,12 +1527,19 @@
       last = m.index + raw.length;
       re.lastIndex = last;
     }
-    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+    if (last < text.length) appendFormatted(el, text.slice(last));
   }
   function addMsg(text, who) {
     const d = document.createElement('div');
     d.className = 'msg ' + who;
-    if (who === 'me' || who === 'them') renderRichText(d, text); else d.textContent = text;
+    if (who === 'me' || who === 'them') {
+      const t = document.createElement('span'); t.className = 'mtext';
+      renderRichText(t, text);
+      d.appendChild(t);
+      d.dataset.text = text;
+      addMeta(d, who === 'me');
+      if (vanish) scheduleVanish(d);
+    } else d.textContent = text;
     { const stick = nearBottom() || d.classList.contains('me'); messagesEl.appendChild(d); scrollDown(stick); }
     return d;
   }
@@ -1341,6 +2004,23 @@
   $('qTod').onclick = () => inviteGame('tod');
   $('qWyr').onclick = () => inviteGame('wyr');
   $('qIce').onclick = () => sendIcebreaker();
+  $('qTtl').onclick = () => sendTtl(true);
+  $('ttlItem').onclick = () => { closeSheetEl('plusSheet'); sendTtl(true); };
+  $('profileItem').onclick = () => { closeSheetEl('plusSheet'); openProfile(); };
+  // Two truths and a lie: one person writes three things about themselves, the other spots the lie
+  function sendTtl(meFirst) {
+    if (!partner) return;
+    const first = meFirst ? 'me' : 'them';
+    socket.emit('game', { game: 'ttl', type: 'move', prompt: meFirst ? 'sender' : 'receiver' });
+    ttlCard(first);
+  }
+  function ttlCard(first) {
+    const name = partner ? partner.name : 'They';
+    const body = first === 'me'
+      ? `You go first. Write three things about yourself: two true, one made up. ${name} guesses the lie.`
+      : `${name} goes first and will write two truths and a lie. Read them, then guess which one is made up.`;
+    gameCard('Two truths and a lie', body, [{ label: 'Swap turns', kind: 'primary', keep: true, onClick: () => sendTtl(first !== 'me') }], 'ttl');
+  }
   // Icebreaker: one shared question appears for both of you
   function sendIcebreaker() {
     if (!partner) return;
@@ -1436,6 +2116,7 @@
   socket.on('game', g => {
     if (!partner) return;
     if (g.game === 'ice') { if (g.type === 'move' && g.prompt) iceCard(`Icebreaker from ${partner.name}`, g.prompt); return; }
+    if (g.game === 'ttl') { if (g.type === 'move') ttlCard(g.prompt === 'sender' ? 'them' : 'me'); return; }
     if (g.type === 'invite') {
       if (game) return socket.emit('game', { game: g.game, type: 'decline' });
       addCard(`${partner.name} wants to play ${GAME_NAME[g.game]}.`, 'Play', 'Not now',
