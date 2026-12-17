@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Ochena — Talk to someone new</title>
   <meta name="description" content="Random stranger chat, voice rooms and friends. Text first; calls, video, photos and links only with permission.">
   <meta name="theme-color" content="#F3F4F1">
@@ -19,7 +19,11 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="splashing">
+  <div class="splash" id="splash" aria-hidden="true">
+    <img src="/logo-512.png" alt="" width="220" height="220">
+    <span class="splash-name">Ochena</span>
+  </div>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Ochena home">
       <img class="logo-img" src="/logo-96.png" width="36" height="36" alt="">
@@ -29,6 +33,7 @@
       <button type="button" data-nav="home" aria-current="page">Chat</button>
       <button type="button" data-nav="rooms">Voice rooms</button>
       <button type="button" data-nav="vrooms">Video rooms</button>
+      <button type="button" data-nav="spicy" class="spicy-nav">Liberal++</button>
       <button type="button" data-nav="friends">Friends<span class="nav-badge" data-badge hidden></span></button>
     </nav>
     <div class="top-right">
@@ -43,21 +48,10 @@
   <main id="home" class="screen active">
     <div class="home-grid">
       <section class="intro">
-        <svg class="line-art" viewBox="0 0 340 72" role="img" aria-label="Two people connected by a voice line">
-          <line x1="36" y1="36" x2="304" y2="36" stroke="#17202A" stroke-width="1.5"/>
-          <circle cx="36" cy="36" r="26" fill="#1F4E46"/>
-          <circle cx="304" cy="36" r="26" fill="#A47425"/>
-          <circle cx="36" cy="36" r="26" fill="none" stroke="#17202A" stroke-width="1.5"/>
-          <circle cx="304" cy="36" r="26" fill="none" stroke="#17202A" stroke-width="1.5"/>
-          <g class="bars">
-            <rect x="118" y="30" width="4" height="12" rx="2"/><rect x="128" y="24" width="4" height="24" rx="2"/>
-            <rect x="138" y="18" width="4" height="36" rx="2"/><rect x="148" y="26" width="4" height="20" rx="2"/>
-            <rect x="158" y="12" width="4" height="48" rx="2"/><rect x="168" y="20" width="4" height="32" rx="2"/>
-            <rect x="178" y="10" width="4" height="52" rx="2"/><rect x="188" y="22" width="4" height="28" rx="2"/>
-            <rect x="198" y="16" width="4" height="40" rx="2"/><rect x="208" y="26" width="4" height="20" rx="2"/>
-            <rect x="218" y="30" width="4" height="12" rx="2"/>
-          </g>
-        </svg>
+        <div class="hero-logo">
+          <i class="orbit" aria-hidden="true"></i>
+          <img src="/logo-192.png" alt="Ochena logo: a painted girl under a crescent moon" width="132" height="132">
+        </div>
         <h1><span class="h1-name">Ochena,</span> Talk to someone new.</h1>
         <dl class="stats" aria-label="Ochena so far">
           <div><dt>Online now</dt><dd id="stOnline">—</dd></div>
@@ -134,6 +128,7 @@
             <label class="mini-field"><span>City <span class="opt">(optional)</span></span>
               <select class="field" id="cityInput"><option value="">Choose city</option><option value="Dhaka">Dhaka</option><option value="Chattogram">Chattogram</option><option value="Sylhet">Sylhet</option><option value="Rajshahi">Rajshahi</option><option value="Khulna">Khulna</option><option value="Barishal">Barishal</option><option value="Rangpur">Rangpur</option><option value="Mymensingh">Mymensingh</option><option value="Cumilla">Cumilla</option><option value="Gazipur">Gazipur</option><option value="Narayanganj">Narayanganj</option><option value="Bogura">Bogura</option><option value="Dinajpur">Dinajpur</option><option value="Cox&#39;s Bazar">Cox&#39;s Bazar</option><option value="Jashore">Jashore</option><option value="Outside Bangladesh">Outside Bangladesh</option></select></label>
           </div>
+          <button class="btn primary big quick-start" type="submit" form="startForm" id="startBtn2">Start chatting</button>
 
         </div>
 
@@ -149,6 +144,7 @@
           <div class="section">
             <div class="field-label" id="purposeLabel">I'm here for</div>
             <div class="wheel" id="purposeWheel">
+              <div class="wheel-tint" aria-hidden="true"></div>
               <div class="wheel-glass" aria-hidden="true"></div>
               <div class="wheel-list seg" id="purposeSeg" role="radiogroup" aria-labelledby="purposeLabel">
                 <button type="button" role="radio" data-v="sweet" aria-checked="false">Sweet</button>
@@ -338,6 +334,7 @@
           <li>Switch on <b>Private</b> to keep it off the public list. Only people you send the link to can join. Use <b>Invite</b> to share the link.</li>
           <li>The person who starts a room is the host and is on stage. Everyone who joins listens first. Tap <b>Raise hand</b> to join the waiting list; the host can <b>Invite to stage</b>, move people back to the listeners, or remove them.</li>
           <li>The rooms page lists recently closed rooms by name, so you can see what's been popular.</li>
+          <li><b>Liberal++</b> holds the spicy rooms: bolder talk for adults 18+ who want it. You confirm your age and the rules before entering. Consent comes first, and Report works there too.</li>
         </ul>
       </details>
 
@@ -362,7 +359,7 @@
       <details>
         <summary>Settings</summary>
         <ul>
-          <li>Tap the gear in the top bar to choose a light or dark theme, a bigger or smaller text size, message sounds, alerts while Ochena is in the background, and suggested openers.</li>
+          <li>Tap the gear in the top bar to choose a theme (Auto, Light, Dark, Ochena Night, Rose or Ocean), the text size, sounds and which message sound and ringtone to use, vibration, alerts while Ochena is in the background, and suggested openers.</li>
           <li>You can also hide yourself from Online now there, and share an invite link to Ochena with friends.</li>
         </ul>
       </details>
@@ -650,6 +647,7 @@
     <button type="button" data-nav="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Z"/></svg><span>Chat</span></button>
     <button type="button" data-nav="rooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><span>Voice room</span></button>
     <button type="button" data-nav="vrooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg><span>Video room</span></button>
+    <button type="button" data-nav="spicy" class="spicy-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2c.5 3-1.2 4.6-2.6 6.2C9.5 9.8 8 11.5 8 14a4 4 0 0 0 8 0c0-1.3-.4-2.3-1-3.2 2.4.9 4 3.3 4 6.2A7 7 0 0 1 5 17c0-3.8 2-6.1 3.9-8.1C10.7 7 12.4 5.2 13.5 2Z"/></svg><span>Liberal++</span></button>
     <button type="button" data-nav="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.3 0-7 1.7-7 4v2h14v-2c0-2.3-3.7-4-7-4Zm7.5-2a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm.9 2.1c1.7.6 3.6 1.7 3.6 3.9v2h-3v-2c0-1.6-.6-2.9-1.6-3.9h1Z"/></svg><span>Friends</span><span class="nav-badge" data-badge hidden></span></button>
   </nav>
 
@@ -657,7 +655,7 @@
   <div class="search-screen" id="searchScreen" aria-live="polite">
     <div class="pulse" aria-hidden="true">
       <span></span><span></span><span></span>
-      <div class="pulse-core" id="searchFace"></div>
+      <div class="pulse-core"><img src="/logo-192.png" alt="" class="search-logo"><span id="searchFace" hidden></span></div>
     </div>
     <h2 id="searchTitle">Looking for someone…</h2>
     <p id="searchSub">Matching you by purpose and interests</p>
@@ -758,6 +756,26 @@
     <button type="button" class="btn primary" id="viewerClose">Close</button>
   </div>
 
+  <!-- Liberal++ gate -->
+  <div class="sheet-backdrop" id="spicyGate">
+    <div class="sheet spicy-gate" role="dialog" aria-modal="true" aria-labelledby="spicyTitle">
+      <span class="spicy-chip">Liberal++</span>
+      <h3 id="spicyTitle">Spicy rooms are for adults</h3>
+      <p class="sheet-sub">Bolder, more open talk between grown-ups who want it. Before you go in:</p>
+      <ul class="spicy-rules">
+        <li>You are 18 or older. Anyone under 18 is removed and blocked.</li>
+        <li>Consent first. If someone says stop, stop.</li>
+        <li>No harassment, threats or hate.</li>
+        <li>Never share anyone's photos or details without their permission.</li>
+        <li>Use Report, or tell the host, if someone breaks these rules.</li>
+      </ul>
+      <div class="sheet-actions">
+        <button type="button" class="btn soft" id="spicyNo">Go back</button>
+        <button type="button" class="btn primary" id="spicyYes">I'm 18+, enter</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ≡ chat menu -->
   <div class="sheet-backdrop" id="chatMenu">
     <div class="sheet chat-menu" role="dialog" aria-modal="true" aria-labelledby="chatMenuTitle">
@@ -840,9 +858,23 @@
   <div class="sheet-backdrop" id="settingsSheet">
     <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <h3 id="settingsTitle">Settings</h3>
-      <div class="set-row"><span>Theme</span><div class="seg small" id="themeSeg"><button type="button" data-v="system">Auto</button><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div></div>
+      <div class="set-block"><span class="set-title">Theme</span>
+        <div class="theme-grid" id="themeSeg" role="group" aria-label="Theme">
+          <button type="button" data-v="system"><i class="sw-auto"></i>Auto</button>
+          <button type="button" data-v="light"><i class="sw-light"></i>Light</button>
+          <button type="button" data-v="dark"><i class="sw-dark"></i>Dark</button>
+          <button type="button" data-v="ochena"><i class="sw-ochena"></i>Ochena Night</button>
+          <button type="button" data-v="rose"><i class="sw-rose"></i>Rose</button>
+          <button type="button" data-v="ocean"><i class="sw-ocean"></i>Ocean</button>
+        </div>
+      </div>
       <div class="set-row"><span>Text size</span><div class="seg small" id="sizeSeg"><button type="button" data-v="s">Small</button><button type="button" data-v="m">Normal</button><button type="button" data-v="l">Large</button></div></div>
-      <label class="set-row switch"><span>Message sounds</span><input type="checkbox" id="setSound" checked><span class="slider"></span></label>
+      <label class="set-row switch"><span>Sounds</span><input type="checkbox" id="setSound" checked><span class="slider"></span></label>
+      <div class="set-row"><label for="setSoundStyle">Message sound</label>
+        <div class="sound-pick"><select class="field" id="setSoundStyle"><option value="soft">Soft</option><option value="pop">Pop</option><option value="chime">Chime</option><option value="bubble">Bubble</option></select>
+        <button type="button" class="round sm ghost" id="soundPreview" aria-label="Play the message sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div></div>
+      <div class="set-row"><label for="setRing">Call ringtone</label><select class="field" id="setRing"><option value="gentle">Gentle</option><option value="classic">Classic</option><option value="silent">Silent</option></select></div>
+      <label class="set-row switch"><span>Vibration</span><input type="checkbox" id="setVibrate" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Alerts when Ochena is in the background</span><input type="checkbox" id="setNotify"><span class="slider"></span></label>
       <label class="set-row switch"><span>Conversation starters</span><input type="checkbox" id="setStarters" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Show me in Online now</span><input type="checkbox" id="setListed" checked><span class="slider"></span></label>

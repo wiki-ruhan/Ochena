@@ -1180,3 +1180,124 @@ body.typing-mode #chat.active{padding-top:8px}
 .room-history li{display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line-2);padding:8px 2px}
 .room-history li b{font-weight:600}
 .room-history li small{color:var(--slate);font-size:.8rem}
+
+/* =========================================================
+   v13: intro, logo, smoother wheel, themes, Liberal++
+   ========================================================= */
+/* ---- intro: logo appears, zooms in, page follows ---- */
+.splash{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(60% 45% at 50% 45%,#1A2D52 0%,#0A1424 70%);transition:opacity .6s ease}
+.splash img{width:200px;height:200px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 30px 80px rgba(0,0,0,.5);opacity:0;transform:scale(.7)}
+.splash-name{font-family:var(--serif);font-weight:600;font-size:2.2rem;color:#F3F4F1;letter-spacing:.5px;opacity:0;transform:translateY(8px)}
+.splash.play img{animation:splashIn .8s cubic-bezier(.2,.8,.2,1) forwards}
+.splash.play .splash-name{animation:splashName .6s .35s ease forwards}
+.splash.zoom{opacity:0;pointer-events:none}
+.splash.zoom img{animation:none;opacity:1;transform:scale(7);filter:blur(2px);transition:transform .7s cubic-bezier(.6,0,.2,1),filter .7s ease}
+.splash.zoom .splash-name{animation:none;opacity:0;transition:opacity .25s ease}
+@keyframes splashIn{to{opacity:1;transform:scale(1)}}
+@keyframes splashName{to{opacity:1;transform:none}}
+body.splashing #home.active .intro > *,body.splashing #home.active .forms,body.splashing #home.active .board{animation:none!important;opacity:0}
+@media (prefers-reduced-motion:reduce){ .splash{display:none} }
+
+/* ---- the logo on the home page and while searching ---- */
+.hero-logo{position:relative;width:132px;height:132px;margin:0 0 18px}
+.hero-logo img{position:relative;z-index:1;width:132px;height:132px;border-radius:50%;display:block;box-shadow:0 0 0 1px rgba(23,32,42,.08),0 18px 40px rgba(10,20,36,.28)}
+.hero-logo .orbit{position:absolute;inset:-12px;border-radius:50%;border:1.5px dashed rgba(164,116,37,.45);animation:orbit 40s linear infinite}
+.hero-logo .orbit::after{content:"";position:absolute;top:50%;right:-5px;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--brass)}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.pulse-core{width:132px;height:132px;padding:0;overflow:hidden;border:2px solid rgba(255,255,255,.4);box-shadow:0 0 0 8px rgba(255,255,255,.06),0 20px 50px rgba(0,0,0,.35)}
+.search-logo{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;animation:breathe 3.2s ease-in-out infinite}
+.pulse{width:240px;height:240px}
+
+/* ---- second Start button under the name card ---- */
+.quick-start{width:100%;margin-top:16px}
+
+/* ---- round avatar chip in the top bar ---- */
+@media (max-width:420px){
+  .me-chip{width:38px;height:38px;padding:0;justify-content:center;border-radius:50%;flex:none}
+  .me-chip .face{width:30px;height:30px}
+}
+
+/* ---- wheel: transform-only motion, and the logo takes the choice's colour ---- */
+.seg.wheel-list button{font-size:1.5rem;transition:none;transform-origin:12px 50%;will-change:transform,opacity}
+.seg.wheel-list{scroll-behavior:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.wheel-tint{position:absolute;inset:0;z-index:0;background:var(--tint,#3FA58A);mix-blend-mode:color;opacity:.5;transition:background-color .45s ease;pointer-events:none}
+.wheel{transition:box-shadow .45s ease;box-shadow:0 0 0 1px color-mix(in srgb,var(--tint,#3FA58A) 40%,transparent),0 14px 36px color-mix(in srgb,var(--tint,#3FA58A) 22%,transparent)}
+.wheel-glass{border-color:color-mix(in srgb,var(--tint,#ffffff) 60%,white 20%)}
+
+/* ---- keyboard: the chat resizes smoothly ---- */
+#chat.active{transition:height .22s ease}
+
+/* ---- settings: themes, sounds ---- */
+.set-block{display:flex;flex-direction:column;gap:10px;padding:10px 0 12px;border-bottom:1px solid var(--line-2)}
+.set-title{font-weight:500}
+.theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.theme-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:10px 6px;font:inherit;font-size:.8rem;cursor:pointer;transition:border-color .2s ease,transform .15s ease}
+.theme-grid button[aria-pressed="true"]{border-color:var(--green);box-shadow:var(--focus)}
+.theme-grid button:active{transform:scale(.96)}
+.theme-grid i{width:44px;height:28px;border-radius:8px;border:1px solid rgba(0,0,0,.08)}
+.sw-auto{background:linear-gradient(135deg,#F3F4F1 50%,#16201E 50%)}
+.sw-light{background:linear-gradient(135deg,#F3F4F1 60%,#1F4E46 60%)}
+.sw-dark{background:linear-gradient(135deg,#16201E 60%,#5FA593 60%)}
+.sw-ochena{background:#0B1424 url("/logo-96.png") center/26px no-repeat;box-shadow:inset 0 0 0 2px #D2A257}
+.sw-rose{background:linear-gradient(135deg,#FBF3F5 60%,#A8456B 60%)}
+.sw-ocean{background:linear-gradient(135deg,#F1F5F9 60%,#1E5A8A 60%)}
+.sound-pick{display:flex;align-items:center;gap:6px}
+.set-row .field{width:auto;min-width:120px;margin:0;padding:6px 10px}
+html.theme-swap,html.theme-swap *{transition:background-color .4s ease,color .4s ease,border-color .4s ease!important}
+
+/* ---- palettes ---- */
+html[data-palette="ochena"]{
+  --paper:#0B1424; --surface:#111D33; --surface-2:#16243D; --ink:#EEF1F6; --slate:#A9B4C6; --dim:#7D8AA0; --line:#24344F; --line-2:#1C2B44;
+  --green:#7FA9E0; --green-ink:#B9D1F2; --green-tint:#1A2C4A;
+  --brass:#D2A257; --brass-ink:#E8C68C; --brass-tint:#2B2416;
+  --g-green:linear-gradient(135deg,#2B4C7E 0%,#3B5F96 100%);
+  --g-ink:linear-gradient(135deg,#1A2B4A 0%,#26395E 100%);
+  --g-night:radial-gradient(70% 50% at 50% 35%,#1E3360 0%,#0A1424 75%);
+  --focus:0 0 0 3px rgba(210,162,87,.38);
+}
+html[data-palette="ochena"] body{background:#0B1424}
+html[data-palette="ochena"] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url("/logo-512.png") 88% 30%/min(70vw,560px) no-repeat;opacity:.09;filter:blur(1px) saturate(.8)}
+html[data-palette="ochena"] .topbar{background:rgba(11,20,36,.86)}
+html[data-palette="ochena"] .bottom-nav{background:rgba(11,20,36,.95)}
+html[data-palette="ochena"] .btn.primary{color:#fff}
+html[data-palette="ochena"] .h1-name{color:#D2A257}
+html[data-palette="ochena"] .seg button[aria-pressed="true"]{background:#D2A257;color:#14100A}
+html[data-palette="rose"]{
+  --paper:#FBF3F5; --surface:#FFFFFF; --surface-2:#FCF6F8; --ink:#2A1A21; --slate:#6B5560; --line:#EBD9E0; --line-2:#F3E6EB;
+  --green:#A8456B; --green-ink:#7A2E4C; --green-tint:#F7E3EB;
+  --g-green:linear-gradient(135deg,#A8456B 0%,#C2668A 100%);
+  --g-night:linear-gradient(160deg,#3A1626 0%,#7A2E4C 55%,#2E2140 100%);
+  --focus:0 0 0 3px rgba(168,69,107,.28);
+}
+html[data-palette="ocean"]{
+  --paper:#F1F5F9; --surface:#FFFFFF; --surface-2:#F6F9FC; --ink:#14212E; --slate:#516173; --line:#D7E0EA; --line-2:#E6EDF4;
+  --green:#1E5A8A; --green-ink:#143F62; --green-tint:#E1ECF6;
+  --g-green:linear-gradient(135deg,#1E5A8A 0%,#2F78B0 100%);
+  --g-night:linear-gradient(160deg,#0E2236 0%,#1E5A8A 55%,#2A3A5C 100%);
+  --focus:0 0 0 3px rgba(30,90,138,.28);
+}
+
+/* ---- Liberal++ ---- */
+.bottom-nav{grid-template-columns:repeat(5,1fr)}
+.bottom-nav button span{font-size:.7rem}
+.spicy-nav{color:#C2473A}
+.spicy-nav[aria-current="page"]{color:#E5533D}
+.top-nav .spicy-nav{font-weight:600}
+.spicy-chip{display:inline-block;align-self:flex-start;font-size:.78rem;font-weight:700;letter-spacing:.2px;padding:3px 10px;border-radius:999px;background:linear-gradient(135deg,#E5533D,#C0607F);color:#fff}
+.spicy-gate{display:flex;flex-direction:column;gap:8px}
+.spicy-rules{margin:0 0 10px;padding-left:20px;line-height:1.55}
+.spicy-rules li{margin-bottom:4px}
+body.in-spicy #rooms .page-title::after,body.in-spicy #room .page-title::after{content:"Liberal++";display:inline-block;margin-left:10px;vertical-align:middle;font-family:var(--sans,inherit);font-size:.72rem;font-weight:700;padding:2px 9px;border-radius:999px;background:linear-gradient(135deg,#E5533D,#C0607F);color:#fff}
+body.in-spicy #newRoomBtn{background:linear-gradient(135deg,#C2473A,#A8456B)}
+body.in-spicy .room-card{border-color:rgba(229,83,61,.3)}
+
+/* ---- small, clean motion ---- */
+.panel-card,.board,.who-here{transition:box-shadow .3s ease,transform .3s ease}
+@media (hover:hover){ .panel-card:hover,.who-here:hover{box-shadow:0 2px 4px rgba(23,32,42,.04),0 14px 34px rgba(23,32,42,.08)} }
+.btn.primary{position:relative;overflow:hidden}
+.btn.primary::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);transform:translateX(-120%);transition:transform .7s ease}
+@media (hover:hover){ .btn.primary:hover::after{transform:translateX(120%)} }
+@media (prefers-reduced-motion:reduce){ .hero-logo .orbit,.search-logo{animation:none} .btn.primary::after{display:none} #chat.active{transition:none} }
+/* keep the search rings circular even when the screen is full */
+.pulse{flex:none}
+.hero-logo{margin:12px 0 22px 12px}

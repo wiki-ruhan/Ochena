@@ -391,7 +391,7 @@
     if (OC.pendingRoom && OC.joinRoom) {
       const id = OC.pendingRoom; OC.pendingRoom = null;
       history.replaceState(null, '', '/');
-      $('startBtn').textContent = 'Start chatting';
+      $('startBtn').textContent = $('startBtn2').textContent = 'Start chatting';
       OC.joinRoom(id);
       return;
     }
@@ -401,7 +401,7 @@
   });
 
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help' };
-  const navOf = el => (el.id === 'rooms' || el.id === 'room') && OC.roomKind === 'video' ? 'vrooms' : NAV_OF[el.id];
+  const navOf = el => (el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice' ? (OC.roomKind === 'video' ? 'vrooms' : 'spicy') : NAV_OF[el.id];
   function showScreen(el) {
     document.querySelectorAll('main.screen').forEach(x => x.classList.toggle('active', x === el));
     document.querySelectorAll('[data-nav]').forEach(b => b.setAttribute('aria-current', navOf(el) === b.dataset.nav ? 'page' : 'false'));
@@ -429,7 +429,7 @@
     if (!ensureReady()) return;
     if (chatState === 'searching') leaveStranger();
     else if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; leaveStranger(); }
-    if (where === 'rooms') OC.openRooms('voice'); else if (where === 'vrooms') OC.openRooms('video'); else OC.openFriends();
+    if (where === 'rooms') OC.openRooms('voice'); else if (where === 'vrooms') OC.openRooms('video'); else if (where === 'spicy') OC.openRooms('spicy'); else OC.openFriends();
     if (inRoom && where === 'friends') toast('You are still in the voice room. Open Rooms to go back.');
   }
   document.querySelectorAll('[data-nav]').forEach(b => { b.onclick = () => go(b.dataset.nav); });
@@ -489,6 +489,7 @@
     if (chatState === 'idle' && direct && (outgoing || answering)) { showScreen(chatEl); prepareChat(); }
     if (direct && partner) { endCallLocal(null); partner = null; } // switched over from another chat
     if (!direct && outgoing) socket.emit('direct-cancel'); // matched with someone else while waiting
+    playSound('match'); buzz([40, 50, 40]);
     outgoing = null; answering = false; $('outgoing').hidden = true;
     if (chatState === 'idle') { socket.emit('leave'); return; }
     clearTimeout(retryTimer);
@@ -853,20 +854,42 @@
   // ----- alerts: title count, soft sound, background notifications -----
   let unreadTitle = 0;
   const baseTitle = document.title;
-  function blip() {
-    if (!prefs.sound) return;
+  // Message sounds: four short styles, all quiet
+  const SOUNDS = {
+    soft: [['sine', 880, 660, 0, .25, .08]],
+    pop: [['triangle', 520, 980, 0, .09, .10]],
+    chime: [['sine', 1046.5, 1046.5, 0, .32, .06], ['sine', 1318.5, 1318.5, .12, .4, .05]],
+    bubble: [['sine', 380, 920, 0, .14, .09], ['sine', 620, 1240, .1, .12, .05]],
+    match: [['sine', 659.25, 659.25, 0, .22, .06], ['sine', 987.77, 987.77, .14, .34, .05]],
+  };
+  function audio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!uiCtx && Ctx) uiCtx = new Ctx();
+    if (uiCtx && uiCtx.state === 'suspended') uiCtx.resume().catch(() => {});
+    return uiCtx;
+  }
+  function playSound(name, force) {
+    if (!prefs.sound && !force) return;
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!uiCtx && Ctx) uiCtx = new Ctx();
-      if (!uiCtx) return;
-      const o = uiCtx.createOscillator(), g = uiCtx.createGain(), t = uiCtx.currentTime;
-      o.type = 'sine'; o.frequency.setValueAtTime(880, t); o.frequency.exponentialRampToValueAtTime(660, t + .12);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + .02); g.gain.exponentialRampToValueAtTime(0.0001, t + .25);
-      o.connect(g).connect(uiCtx.destination); o.start(t); o.stop(t + .3);
+      const ctx = audio(); if (!ctx) return;
+      (SOUNDS[name] || SOUNDS.soft).forEach(([type, f1, f2, at, len, peak]) => {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+        o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + len * .6);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + .015); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len + .05);
+      });
     } catch { /* no sound */ }
   }
+  function blip() { playSound(prefs.soundStyle || 'soft'); }
+  // Vibration, if the phone supports it and it's switched on
+  function buzz(pattern) {
+    if (prefs.vibrate === false || !navigator.vibrate) return;
+    try { navigator.vibrate(pattern); } catch { /* not supported */ }
+  }
+  OC.buzz = buzz; OC.playSound = playSound;
   function alertNew(text) {
     blip();
+    if (document.hidden) buzz(40);
     if (!document.hidden) return;
     unreadTitle++;
     document.title = `(${unreadTitle}) New message · Ochena`;
@@ -947,7 +970,7 @@
     d._swiped = Date.now();
     if (dx >= 55 && d.dataset.id) {
       startReply(d, d.dataset.id, d.classList.contains('me'));
-      if (navigator.vibrate) try { navigator.vibrate(12); } catch { /* fine */ }
+      buzz(12);
     }
   }
   messagesEl.addEventListener('pointerup', endSwipe);
@@ -1183,7 +1206,7 @@
     addSys(`${partner.name} nudged you.`, 'common');
     const sh = document.querySelector('#chat .chat-shell');
     sh.classList.remove('nudged'); void sh.offsetWidth; sh.classList.add('nudged');
-    if (navigator.vibrate) try { navigator.vibrate([90, 60, 90, 60, 90]); } catch { /* fine */ }
+    buzz([90, 60, 90, 60, 90]);
     blip();
   });
 
@@ -1243,16 +1266,26 @@
     wheel.scrollTo({ top: b.offsetTop - (wheel.clientHeight - b.offsetHeight) / 2, behavior: smooth ? 'smooth' : 'auto' });
     paintWheel();
   }
+  // The logo behind the wheel takes the colour of the choice in the middle
+  const TINT = { sweet: '#F08DB4', spicy: '#E5533D', adda: '#E3A03B', casual: '#3FA58A', bored: '#7A8BA6', vai: '#3E7CB1', meye: '#C0607F', chele: '#2FA3A3', moja: '#D9B53A' };
+  let wheelGeo = null, wheelFrame = 0;
+  const measureWheel = () => { wheelGeo = wheelItems().map(b => ({ b, mid: b.offsetTop + b.offsetHeight / 2, h: b.offsetHeight })); };
   function paintWheel() {
+    if (!wheelGeo || !wheelGeo.length) measureWheel();
     const mid = wheel.scrollTop + wheel.clientHeight / 2;
-    wheelItems().forEach(b => {
-      const d = Math.abs(b.offsetTop + b.offsetHeight / 2 - mid) / b.offsetHeight;
-      b.style.setProperty('--d', Math.min(d, 3).toFixed(2));
+    let best = null, bd = Infinity;
+    wheelGeo.forEach(g => {
+      const d = Math.min(Math.abs(g.mid - mid) / g.h, 3);
+      // transform + opacity only: no layout work while scrolling
+      g.b.style.transform = `scale(${(1 - d * 0.14).toFixed(3)})`;
+      g.b.style.opacity = (1 - d * 0.3).toFixed(3);
+      if (d < bd) { bd = d; best = g.b; }
     });
+    if (best) $('purposeWheel').style.setProperty('--tint', TINT[best.dataset.v] || '#3FA58A');
   }
   let wheelTimer = null;
   wheel.addEventListener('scroll', () => {
-    paintWheel();
+    if (!wheelFrame) wheelFrame = requestAnimationFrame(() => { wheelFrame = 0; paintWheel(); });
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(() => {
       const mid = wheel.scrollTop + wheel.clientHeight / 2;
@@ -1273,7 +1306,7 @@
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stepWheel(1); wheel.querySelector('[aria-checked="true"]')?.focus(); }
   });
   requestAnimationFrame(() => centerWheel(false));
-  new ResizeObserver(() => centerWheel(false)).observe(wheel);
+  new ResizeObserver(() => { measureWheel(); centerWheel(false); }).observe(wheel);
 
   // ≡ chat menu: permissions, export, profile, report
   const openMenu = () => $('chatMenu').classList.add('open');
@@ -1357,16 +1390,46 @@
   OC.keepAlive = keepAlive;
   document.addEventListener('visibilitychange', () => { if (!document.hidden && socket.disconnected) socket.connect(); });
 
+  // Intro: the logo appears and zooms in, then the page comes in (once per visit)
+  (function intro() {
+    const splash = $('splash');
+    const done = () => { document.body.classList.remove('splashing'); splash.remove(); };
+    let seen = false; try { seen = sessionStorage.getItem('ochena.intro') === '1'; sessionStorage.setItem('ochena.intro', '1'); } catch { /* fine */ }
+    if (seen || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+    splash.classList.add('play');
+    setTimeout(() => { splash.classList.add('zoom'); document.body.classList.remove('splashing'); }, 1050);
+    setTimeout(done, 1750);
+  })();
+
+  // When the keyboard opens, slide the field you're typing in into view
+  document.addEventListener('focusin', e => {
+    const el = e.target;
+    if (!el.matches || !el.matches('input:not([type=checkbox]), textarea, select') || el === msgInput) return;
+    if (!coarse.matches) return;
+    setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 320);
+  });
+
   // =====================================================================
   // Settings: theme, text size, sounds, alerts, starters, sharing
   // =====================================================================
   const SET_DEFAULTS = { theme: 'system', size: 'm', sound: true, notify: false, starters: true };
   for (const [k, v] of Object.entries(SET_DEFAULTS)) if (prefs[k] === undefined) prefs[k] = v;
+  // Themes: Auto, Light, Dark, Ochena Night (built from the logo), Rose, Ocean
+  const PALETTE = { ochena: 'dark', rose: 'light', ocean: 'light' };
+  const BAR = { light: '#F3F4F1', dark: '#111A18', ochena: '#0B1424', rose: '#FBF3F5', ocean: '#F1F5F9' };
   function applySettings() {
-    const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.documentElement.dataset.size = prefs.size;
-    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = dark ? '#111A18' : '#F3F4F1';
+    const t = prefs.theme;
+    const base = PALETTE[t] || (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light');
+    const root = document.documentElement;
+    root.classList.add('theme-swap');
+    root.dataset.theme = base;
+    root.dataset.palette = PALETTE[t] ? t : 'classic';
+    root.dataset.size = prefs.size;
+    setTimeout(() => root.classList.remove('theme-swap'), 450);
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = BAR[PALETTE[t] ? t : base];
+    $('setSoundStyle').value = prefs.soundStyle || 'soft';
+    $('setRing').value = prefs.ring || 'gentle';
+    $('setVibrate').checked = prefs.vibrate !== false;
     $('themeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === prefs.theme)));
     $('sizeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === prefs.size)));
     $('setSound').checked = !!prefs.sound; $('setNotify').checked = !!prefs.notify; $('setStarters').checked = !!prefs.starters;
@@ -1376,6 +1439,13 @@
   $('themeSeg').querySelectorAll('button').forEach(b => { b.onclick = () => { prefs.theme = b.dataset.v; savePrefs(); applySettings(); }; });
   $('sizeSeg').querySelectorAll('button').forEach(b => { b.onclick = () => { prefs.size = b.dataset.v; savePrefs(); applySettings(); fitViewport(); }; });
   $('setSound').onchange = () => { prefs.sound = $('setSound').checked; savePrefs(); if (prefs.sound) blip(); };
+  $('setSoundStyle').onchange = () => { prefs.soundStyle = $('setSoundStyle').value; savePrefs(); playSound(prefs.soundStyle, true); };
+  $('soundPreview').onclick = () => playSound($('setSoundStyle').value, true);
+  $('setRing').onchange = () => {
+    prefs.ring = $('setRing').value; savePrefs();
+    if (prefs.ring !== 'silent' && audio()) { if (prefs.ring === 'classic') { tone([440, 480], 0, 0.9, 0.06); } else { tone([659.25], 0, 0.42, 0.07); tone([880], 0.36, 0.55, 0.06); } }
+  };
+  $('setVibrate').onchange = () => { prefs.vibrate = $('setVibrate').checked; savePrefs(); buzz(60); };
   $('setStarters').onchange = () => { prefs.starters = $('setStarters').checked; savePrefs(); if (!prefs.starters) hideStarters(); };
   $('setListed').onchange = () => { prefs.listed = $('setListed').checked; $('listedToggle').checked = prefs.listed; savePrefs(); sendPresence(); };
   $('setNotify').onchange = async () => {
@@ -1554,7 +1624,7 @@
     arc.style.transition = 'none'; arc.style.strokeDashoffset = '0';
     requestAnimationFrame(() => requestAnimationFrame(() => { arc.style.transition = `stroke-dashoffset ${d.expiresIn}ms linear`; arc.style.strokeDashoffset = '296'; }));
     $('inviteSheet').classList.add('open');
-    if (navigator.vibrate) try { navigator.vibrate([120, 80, 120]); } catch { /* not supported */ }
+    buzz([120, 80, 120]); playSound('match');
     clearTimeout(inviteTimer); inviteTimer = setTimeout(closeInvite, d.expiresIn);
   });
   function closeInvite() { invite = null; clearTimeout(inviteTimer); $('inviteSheet').classList.remove('open'); }
@@ -2076,10 +2146,13 @@
       try {
         if (uiCtx) {
           uiCtx.resume().catch(() => {});
-          if (kind === 'incoming') { tone([659.25], 0, 0.42, 0.07); tone([880], 0.36, 0.55, 0.06); }
+          const style = prefs.ring || 'gentle';
+          if (style === 'silent') { /* no sound */ }
+          else if (kind === 'incoming' && style === 'classic') { tone([440, 480], 0, 0.9, 0.06); tone([440, 480], 1.1, 0.9, 0.06); }
+          else if (kind === 'incoming') { tone([659.25], 0, 0.42, 0.07); tone([880], 0.36, 0.55, 0.06); }
           else tone([440, 480], 0, 1.4, 0.022);
         }
-        if (kind === 'incoming' && navigator.vibrate) navigator.vibrate([120, 90, 120]);
+        if (kind === 'incoming') buzz([120, 90, 120]);
       } catch { /* ignore */ }
     };
     play(); ringInt = setInterval(play, kind === 'incoming' ? 2600 : 3800);
@@ -2706,6 +2779,7 @@
 
   // ---------- shared with rooms.js and friends.js ----------
   Object.assign(OC, {
+    go,
     socket, $, setFace, AVATARS, PURPOSE_LABEL, genId, toast, showScreen, ensureReady, goHome, leaveStranger, renderRichText,
     myName: () => (account ? account.username : savedName || me.name),
     getIce: async () => {
@@ -2723,7 +2797,7 @@
   const roomParam = new URLSearchParams(location.search).get('room');
   if (roomParam && /^[a-z0-9]{6,12}$/i.test(roomParam)) {
     OC.pendingRoom = roomParam;
-    $('startBtn').textContent = 'Join the voice room';
+    $('startBtn').textContent = $('startBtn2').textContent = 'Join the voice room';
     $('homeError').textContent = "You've been invited to a voice room. Add your name and press Join.";
   }
   if (store.get('ochena.agreed') === '1') $('agree').checked = true;

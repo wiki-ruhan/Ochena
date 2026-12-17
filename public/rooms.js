@@ -10,7 +10,20 @@
   let history = [];            // recently closed public rooms (names only, never the host)
   let onStage = false, handUp = false;
   let filter = 'all';
-  let kind = 'voice';          // 'voice' or 'video'
+  let kind = 'voice';          // 'voice' or 'video': what the room carries
+  let section = 'voice';       // which list you are on: 'voice', 'video' or 'spicy' (Liberal++)
+  const spicyOk = () => { try { return sessionStorage.getItem('ochena.spicy18') === '1'; } catch { return false; } };
+  let afterGate = null;
+  function askGate(then) {
+    afterGate = then;
+    $('spicyGate').classList.add('open');
+  }
+  $('spicyYes').onclick = () => {
+    try { sessionStorage.setItem('ochena.spicy18', '1'); } catch { /* fine */ }
+    $('spicyGate').classList.remove('open');
+    const t = afterGate; afterGate = null; if (t) t();
+  };
+  $('spicyNo').onclick = () => { $('spicyGate').classList.remove('open'); afterGate = null; if (!current) OC.go('home'); };
   let camOff = false, facing = 'user';
   let current = null;          // { id, title, topic, hostSid }
   let myId = null;
@@ -22,20 +35,23 @@
   // ---------- list ----------
   function openRooms(k) {
     if (current) { OC.showScreen($('room')); return; }
-    if (k) kind = k;
-    const v = kind === 'video';
-    $('roomsTitle').textContent = v ? 'Video rooms' : 'Voice rooms';
-    $('roomsSub').textContent = v ? 'Face-to-face rooms of up to 4 people. Join one, or start your own and share the link.'
+    if (k === 'spicy' && !spicyOk()) { askGate(() => openRooms('spicy')); return; }
+    if (k) { section = k; kind = k === 'video' ? 'video' : 'voice'; }
+    const v = section === 'video', sp = section === 'spicy';
+    document.body.classList.toggle('in-spicy', sp);
+    $('roomsTitle').textContent = sp ? 'Spicy rooms' : v ? 'Video rooms' : 'Voice rooms';
+    $('roomsSub').textContent = sp ? 'Liberal++. Bolder, open talk for adults 18+ who want it. Consent comes first.'
+      : v ? 'Face-to-face rooms of up to 4 people. Join one, or start your own and share the link.'
       : 'Open voice rooms of up to 8 people. Join one, or start your own and share the link.';
-    $('newRoomLabel').textContent = v ? 'Start a video room' : 'Start a voice room';
-    $('roomSheetTitle').textContent = v ? 'Start a video room' : 'Start a voice room';
+    $('newRoomLabel').textContent = sp ? 'Start a spicy room' : v ? 'Start a video room' : 'Start a voice room';
+    $('roomSheetTitle').textContent = sp ? 'Start a spicy room' : v ? 'Start a video room' : 'Start a voice room';
     OC.showScreen($('rooms'));
     socket.emit('rooms-list', null, r => { rooms = (r && r.rooms) || []; history = (r && r.history) || []; renderList(); });
   }
   socket.on('rooms-updated', r => { rooms = r.rooms || []; history = r.history || history; if ($('rooms').classList.contains('active')) renderList(); });
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   function renderHistory() {
-    const list = history.filter(h => (h.kind || 'voice') === kind).slice(0, 12);
+    const list = history.filter(h => (section === 'spicy' ? !!h.spicy : !h.spicy && (h.kind || 'voice') === section)).slice(0, 12);
     $('roomHistory').hidden = !list.length;
     const ul = $('historyList'); ul.innerHTML = '';
     list.forEach(h => {
@@ -51,12 +67,13 @@
     const box = $('roomList');
     box.innerHTML = '';
     renderHistory();
-    const list = rooms.filter(r => (r.kind || 'voice') === kind && (filter === 'all' || r.topic === filter));
+    const list = rooms.filter(r => (section === 'spicy' ? !!r.spicy : !r.spicy && (r.kind || 'voice') === section) && (filter === 'all' || r.topic === filter));
     if (!list.length) {
       const e = document.createElement('div');
       e.className = 'empty';
       e.innerHTML = '<b></b><span></span>';
-      e.querySelector('b').textContent = filter === 'all' ? `No ${kind} rooms open right now` : `No ${TOPIC[filter]} ${kind} rooms right now`;
+      const word = section === 'spicy' ? 'spicy' : section;
+      e.querySelector('b').textContent = filter === 'all' ? `No ${word} rooms open right now` : `No ${TOPIC[filter]} ${word} rooms right now`;
       e.querySelector('span').textContent = 'Start one and share the invite link with friends.';
       box.appendChild(e);
       return;
@@ -104,7 +121,7 @@
   $('roomForm').addEventListener('submit', e => {
     e.preventDefault();
     const priv = $('roomPrivate').checked;
-    socket.emit('room-create', { title: $('roomName').value, topic: newTopic, kind, private: priv }, r => {
+    socket.emit('room-create', { title: $('roomName').value, topic: newTopic, kind, spicy: section === 'spicy', private: priv }, r => {
       if (!r || !r.ok) { $('roomError').textContent = (r && r.error) || 'Could not start the room'; return; }
       closeCreate();
       join(r.id, priv);
@@ -144,6 +161,9 @@
         return;
       }
       kind = r.room.kind || 'voice';
+      if (r.room.spicy && !spicyOk()) { socket.emit('room-leave'); askGate(() => join(id, justCreatedPrivate)); return; }
+      section = r.room.spicy ? 'spicy' : kind;
+      document.body.classList.toggle('in-spicy', !!r.room.spicy);
       if (!(await getStream(kind === 'video'))) { socket.emit('room-leave'); openRooms(); return; }
       current = r.room; myId = r.you; camOff = false;
       onStage = current.hostSid === myId; handUp = false; muted = !onStage;
@@ -307,7 +327,7 @@
     if (!current) return;
     $('roomTitle').textContent = current.title;
     const n = peers.size + 1;
-    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
+    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${section === 'spicy' ? 'Liberal++ spicy' : kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
   }
   function personTile(info, isMe) {
     const t = document.createElement('div');
@@ -460,5 +480,5 @@
   socket.on('room-notice', m => OC.toast(m.text));
 
   Object.assign(OC, { openRooms, joinRoom: join, leaveRoom: () => leave(true), inRoom: () => !!current });
-  Object.defineProperty(OC, 'roomKind', { get: () => kind, configurable: true });
+  Object.defineProperty(OC, 'roomKind', { get: () => section, configurable: true });
 })();
