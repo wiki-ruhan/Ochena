@@ -471,8 +471,8 @@
   // ---- adults-only spaces: Liberal++ and Adulting (separate 1:1 pool and rooms) ----
   var chatSpace = null; // var: read by navOf before this line runs
   const GATE = {
-    liberal: { chip: 'Liberal++', title: 'Liberal++ is for adults', sub: 'Open, honest talk between grown-ups, without judgement. Before you go in:',
-      rules: ['You are 18 or older. Anyone under 18 is removed and blocked.', 'Respect different views. Disagree without insults.', 'No harassment, threats or hate.', 'Never share anyone\'s photos or details without their permission.', 'Use Report if someone breaks these rules.'] },
+    liberal: { chip: 'Liberal++', title: 'Liberal++ is adults only', sub: 'Bold, flirty and open-minded talk between consenting grown-ups. Before you go in:',
+      rules: ['You are 18 or older. Anyone under 18 is removed and blocked.', 'Consent first, every time. If someone says stop, stop.', 'No unwanted photos. Media stays off until you allow it.', 'Never record, screenshot or share anyone without permission.', 'No harassment, threats or hate. Five reports gets someone banned.'] },
     adulting: { chip: 'Adulting', title: 'Adulting is adults only', sub: 'An exclusive corner for bold, flirty talk between consenting adults. Before you go in:',
       rules: ['You are 18 or older. Anyone under 18 is removed and blocked.', 'Consent first, every time. If someone says stop, stop.', 'No unwanted photos. Media stays off until you allow it.', 'Never record, screenshot or share anyone without permission.', 'Five reports gets someone banned. Use Report freely.'] },
   };

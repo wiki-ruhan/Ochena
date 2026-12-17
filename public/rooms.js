@@ -38,7 +38,7 @@
     document.body.classList.toggle('in-adult', ad);
     $('roomsTitle').textContent = sv ? 'Suvro rooms' : sp ? 'Liberal++ rooms' : ad ? 'Adulting rooms' : v ? 'Video rooms' : 'Voice rooms';
     $('roomsSub').textContent = sv ? 'Clean, friendly voice rooms. No vulgar talk; rude words in the chat are hidden.'
-      : sp ? 'Open-minded voice rooms for adults 18+. Say what you think, respect what others think.'
+      : sp ? 'Adults-only voice rooms for bold, flirty and open-minded talk. Consent comes first.'
       : ad ? 'Adults-only voice rooms for bold, flirty talk. Consent comes first, always.'
       : v ? 'Face-to-face rooms of up to 4 people. Join one, or start your own and share the link.'
       : 'Open voice rooms of up to 8 people. Join one, or start your own and share the link.';

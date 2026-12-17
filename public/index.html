@@ -56,11 +56,18 @@
             <i class="orbit" aria-hidden="true"></i>
             <img src="/logo-192.png" alt="Ochena logo: a painted girl under a crescent moon" width="132" height="132">
           </div>
-          <button type="button" class="hero-help" data-nav="help" aria-label="How to use Ochena"><span aria-hidden="true">?</span><small>How to use</small></button>
+          <i class="hero-thread" aria-hidden="true"></i>
+          <div class="hero-logo hero-boy">
+            <i class="orbit" aria-hidden="true"></i>
+            <img src="/hero-boy.jpg" alt="A painted boy under a crescent moon" width="132" height="132">
+          </div>
         </div>
         <div class="hero-head">
           <h1><span class="h1-name">Ochena,</span> Talk to someone new.</h1>
-          <button type="button" class="tap-start" id="tapStart"><i aria-hidden="true"></i>Tap to start</button>
+          <div class="hero-cta">
+            <button type="button" class="tap-start" id="tapStart"><i aria-hidden="true"></i>Tap to start</button>
+            <button type="button" class="hero-help" data-nav="help" aria-label="How to use Ochena"><span aria-hidden="true">?</span><small>How to use</small></button>
+          </div>
         </div>
         <button type="button" class="down-link" data-nav="support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg><span><b>Feeling low?</b> Someone here will listen.</span></button>
         <dl class="stats" aria-label="Ochena so far">
@@ -362,11 +369,11 @@
       </details>
 
       <details>
-        <summary>Spaces: Suvro, Liberal++, Adulting, Radio and Games</summary>
+        <summary>Spaces: Liberal++, Suvro, Radio and Games</summary>
         <ul>
           <li>Open <b>Spaces</b> in the tab bar. Each space has its own <b>Chat 1:1</b> (you only meet people in that space) and its own rooms.</li>
-          <li><b>Liberal++</b> is for open-minded talk without judgement. <b>Adulting</b> is an adults-only corner for bold, flirty talk between consenting grown-ups.</li>
-          <li>Both are 18+. You confirm your age and the rules before going in. Calls, photos and links still need permission, and Report works the same way.</li>
+          <li><b>Liberal++</b> is the adults-only corner: bold, flirty talk between consenting grown-ups, and open-minded talk without judgement.</li>
+          <li>Liberal++ is 18+. You confirm your age and the rules before going in. Calls, photos and links still need permission, and Report works the same way.</li>
           <li><b>Suvro zone</b> is for clean, friendly talk: no sexting or vulgar talk, and rude words are hidden automatically.</li>
           <li><b>Radio</b> plays live stations from Bangladesh and around the world. A small player stays at the bottom while you browse; it pauses during calls.</li>
           <li><b>Games</b> has a daily-style word guess, tic-tac-toe against the computer, and a memory game. They work offline and nothing is sent anywhere.</li>
@@ -751,25 +758,20 @@
           <p>Lonely, low, or don't know what to do? Ask, and someone online will talk with you.</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-nav="support">Talk to someone</button></div>
         </article>
+        <article class="space-card sc-liberal">
+          <h3>Liberal++ <span class="age-chip">18+</span></h3>
+          <p>An exclusive adults-only corner for flirty, bold talk between consenting grown-ups, and open-minded talk without judgement.</p>
+          <div class="sc-actions"><button type="button" class="btn primary" data-space-chat="liberal">Chat 1:1</button><button type="button" class="btn soft" data-nav="spicy">Rooms</button></div>
+        </article>
         <article class="space-card sc-suvro">
           <h3>Suvro zone</h3>
-          <p>Clean, friendly talk only. No sexting, no vulgar words. Rude words are hidden automatically.</p>
+          <p>Clean, friendly talk for everyone. No sexting, no vulgar or adult talk. Rude words are hidden automatically.</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-space-chat="suvro">Chat 1:1</button><button type="button" class="btn soft" data-nav="suvro">Rooms</button></div>
         </article>
         <article class="space-card sc-radio">
           <h3>Radio</h3>
           <p>Live radio from Bangladesh and around the world. It keeps playing while you chat.</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-nav="radio">Listen</button></div>
-        </article>
-        <article class="space-card sc-liberal">
-          <h3>Liberal++ <span class="age-chip">18+</span></h3>
-          <p>Open-minded talk without judgement: relationships, beliefs, taboo topics, honest opinions.</p>
-          <div class="sc-actions"><button type="button" class="btn primary" data-space-chat="liberal">Chat 1:1</button><button type="button" class="btn soft" data-nav="spicy">Rooms</button></div>
-        </article>
-        <article class="space-card sc-adult">
-          <h3>Adulting <span class="age-chip">18+</span></h3>
-          <p>An exclusive adults-only corner for flirty, bold talk between consenting grown-ups.</p>
-          <div class="sc-actions"><button type="button" class="btn primary" data-space-chat="adulting">Chat 1:1</button><button type="button" class="btn soft" data-nav="adulting">Rooms</button></div>
         </article>
         <article class="space-card sc-games">
           <h3>Games</h3>

@@ -1709,3 +1709,22 @@ body.radio-on .toast{bottom:calc(var(--nav-h) + 84px)}
   #chat .chat-timer{display:none}
 }
 .call-min-btn{left:50%;transform:translateX(-50%)}
+
+/* v16: the girl and the boy side by side on the home page */
+.hero-top{gap:0;justify-content:flex-start}
+.hero-thread{position:relative;flex:0 1 46px;min-width:22px;height:2px;margin:0 4px;background:repeating-linear-gradient(90deg,rgba(164,116,37,.7) 0 6px,transparent 6px 11px)}
+.hero-thread::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--brass);animation:threadPulse 2.4s ease-in-out infinite}
+@keyframes threadPulse{50%{transform:scale(1.6);opacity:.6}}
+.hero-boy .orbit{animation-direction:reverse;border-color:rgba(80,140,210,.45)}
+.hero-boy .orbit::after{left:-5px;right:auto;background:#5B8FC9}
+.hero-cta{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.hero-cta .tap-start{margin-bottom:0}
+.hero-cta .hero-help{flex-direction:row;gap:8px;padding:6px 4px}
+.hero-cta .hero-help span{width:40px;height:40px;font-size:1.3rem}
+.hero-cta .hero-help small{font-size:.9rem}
+@media (max-width:420px){
+  .hero-top .hero-logo,.hero-top .hero-logo img{width:118px;height:118px}
+  .hero-top .hero-logo .orbit{inset:-10px}
+  .hero-top{margin-left:10px}
+}
+@media (prefers-reduced-motion:reduce){ .hero-thread::after{animation:none} }
