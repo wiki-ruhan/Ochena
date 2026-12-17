@@ -36,7 +36,13 @@ const cleanMood = m => {
   const t = m.replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
   return t.length >= 2 ? t : null;
 };
-const SPACES = ['liberal', 'adulting']; // separate chat pools and rooms
+const SPACES = ['liberal', 'adulting', 'suvro']; // separate chat pools and rooms
+// Suvro zone: clean talk only. Vulgar words are hidden before they reach anyone.
+const VULGAR = ['fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bitch', 'slut', 'whore', 'nude', 'nudes', 'sex', 'sexy', 'sexting',
+  'horny', 'dick', 'cock', 'pussy', 'boobs', 'boob', 'tits', 'porn', 'xxx', 'choda', 'chodi', 'chudi', 'chudbo', 'chodbo', 'chodachodi',
+  'magi', 'khanki', 'khankir', 'dhon', 'voda', 'bhoda', 'bokachoda', 'madarchod', 'madarchud', 'bhenchod', 'randi', 'haramjada', 'haramzada'];
+const VULGAR_RE = new RegExp('\\b(' + VULGAR.join('|') + ')\\b', 'gi');
+const cleanTalk = t => t.replace(VULGAR_RE, w => w[0] + '\u2022'.repeat(w.length - 1)); // dots, since * means bold in chat
 const FRIEND_LABELS = ['bestfriend', 'bestie', 'liked', 'friend'];
 const cleanAge = a => { const n = Number(a); return Number.isInteger(n) && n >= 18 && n <= 99 ? n : null; };
 
@@ -166,10 +172,10 @@ app.post('/api/profile', async (req, res) => {
 app.get('/healthz', (req, res) => res.send('ok'));
 
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024, pingInterval: 25000, pingTimeout: 50000 });
+const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024, pingInterval: 25000, pingTimeout: 60000 });
 // When a phone puts Ochena in the background the connection can drop for a while.
 // We keep the person's chat, room and place for up to AWAY_MS and deliver what they missed when they come back.
-const AWAY_MS = 120000;
+const AWAY_MS = Number(process.env.AWAY_MS) || 10 * 60000; // a dropped connection keeps its chat this long
 const awayUsers = new Map(); // resume key -> user
 
 // ---------- live state ----------
@@ -819,11 +825,12 @@ function attach(socket, u) {
     if (m.reply && cleanId(m.reply.id) && typeof m.reply.text === 'string') {
       replyTo = { id: m.reply.id, text: m.reply.text.slice(0, 140), mine: !!m.reply.mine };
     }
-    p.socket.emit('chat', { id, text: msg, reply: replyTo });
-    reply({ ok: true });
+    const clean = u.space === 'suvro' || p.space === 'suvro' ? cleanTalk(msg) : msg;
+    p.socket.emit('chat', { id, text: clean, reply: replyTo });
+    reply({ ok: true, cleaned: clean !== msg });
   });
   // reactions and "seen" receipts (passed through live, never stored)
-  const REACTIONS = ['heart', 'laugh', 'wow', 'like'];
+  const REACTIONS = ['heart', 'fire', 'like', 'angry'];
   socket.on('react', (m = {}) => {
     const p = partnerOf(u);
     const id = cleanId(m && m.id);
@@ -1201,7 +1208,7 @@ function attach(socket, u) {
     const text = typeof d.text === 'string' ? d.text.trim().slice(0, 500) : '';
     if (!room || !text) return;
     if (URL_RE.test(text)) return socket.emit('room-notice', { text: 'Links are not allowed in voice rooms.' });
-    roomEmit(room, 'room-chat', { sid: u.id, name: u.name, text }, u.id);
+    roomEmit(room, 'room-chat', { sid: u.id, name: u.name, text: room.space === 'suvro' ? cleanTalk(text) : text }, u.id);
   });
   socket.on('room-kick', (d = {}) => {
     const room = u.room && rooms.get(u.room);
@@ -1234,13 +1241,14 @@ function attach(socket, u) {
     }
   });
 
+  socket.on('leaving', () => { u.leaving = true; }); // the tab is closing: don't hold their place
   socket.on('disconnect', reason => {
     if (u.socket !== socket) return; // an older connection of someone who already came back
     if (u.userId) {
       const set = userSockets.get(u.userId);
       if (set) { set.delete(socket); if (!set.size) userSockets.delete(u.userId); }
     }
-    const meantToLeave = reason === 'client namespace disconnect' || reason === 'server namespace disconnect';
+    const meantToLeave = u.leaving || reason === 'client namespace disconnect' || reason === 'server namespace disconnect';
     if (u.resume && !meantToLeave && !isBanned(u)) {
       // keep their place; the chat partner is told they may be back in a moment
       u.away = true;
