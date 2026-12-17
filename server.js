@@ -244,13 +244,13 @@ function peerCard(room, sid) {
 const roomHistory = [];
 function rememberRoom(r) {
   if (r.private || !r.peak) return;
-  roomHistory.unshift({ title: r.title, topic: r.topic, kind: r.kind, peak: r.peak, openedAt: r.createdAt, closedAt: Date.now() });
+  roomHistory.unshift({ title: r.title, topic: r.topic, kind: r.kind, spicy: !!r.spicy, peak: r.peak, openedAt: r.createdAt, closedAt: Date.now() });
   roomHistory.length = Math.min(roomHistory.length, 20);
 }
 function roomPeers(room, except) { return [...room.members.keys()].filter(s => s !== except && users.has(s)).map(s => peerCard(room, s)); }
 function roomPublic(room) {
   const host = users.get(room.hostSid);
-  return { id: room.id, title: room.title, topic: room.topic, kind: room.kind, private: room.private, count: room.members.size, max: roomMax(room), host: host ? host.name : '', hostSid: room.hostSid };
+  return { id: room.id, title: room.title, topic: room.topic, kind: room.kind, spicy: !!room.spicy, private: room.private, count: room.members.size, max: roomMax(room), host: host ? host.name : '', hostSid: room.hostSid };
 }
 const roomMax = r => (r.kind === 'video' ? 4 : ROOM_MAX);
 function roomList() { return [...rooms.values()].filter(r => r.members.size > 0 && !r.private).sort((a, b) => b.members.size - a.members.size || b.createdAt - a.createdAt).map(roomPublic); }
@@ -1004,10 +1004,11 @@ function attach(socket, u) {
     const topic = ROOM_TOPICS.includes(d.topic) ? d.topic : 'adda';
     const kind = d.kind === 'video' ? 'video' : 'voice';
     const priv = !!d.private;
+    const spicy = !!d.spicy; // Liberal++: adults-only spicy rooms (voice)
     if ([...rooms.values()].some(r => r.hostSid === u.id)) return reply({ ok: false, error: 'You already host a room' });
     if (rooms.size >= 200) return reply({ ok: false, error: 'Too many rooms right now. Try again soon.' });
     let id; do { id = Math.random().toString(36).slice(2, 10); } while (rooms.has(id));
-    rooms.set(id, { id, title, topic, kind, private: priv, hostSid: u.id, members: new Map(), createdAt: Date.now() });
+    rooms.set(id, { id, title, topic, kind: spicy ? 'voice' : kind, spicy, private: priv, hostSid: u.id, members: new Map(), createdAt: Date.now() });
     reply({ ok: true, id });
   });
   socket.on('room-join', (d = {}, ack) => {
