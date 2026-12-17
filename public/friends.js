@@ -120,7 +120,7 @@
     $('dmTypingText').textContent = `${openWith.username} is typing…`;
     $('dmLabel').value = openWith.label || 'friend';
   }
-  // Export the whole saved conversation as a text file
+  // Export the whole saved conversation as one long picture
   $('dmExport').onclick = () => {
     if (!openWith) return;
     const f = openWith, all = [];
@@ -131,11 +131,11 @@
       all.unshift(...msgs);
       if (msgs.length === 50 && all.length < 5000) { page(msgs[0].at); return; }
       if (!all.length) { OC.toast('Nothing to export yet'); done(); return; }
-      const lines = [`Ochena chat with ${f.username}`, `Saved on ${new Date().toLocaleString()}`, ''];
-      all.forEach(m => lines.push(`[${timeOf(m.at)}] ${m.from === myId() ? 'You' : f.username}: ${m.body}`));
-      OC.downloadText(`Ochena chat with ${OC.safeName(f.username)} ${new Date().toISOString().slice(0, 10)}.txt`, lines.join('\n'));
-      OC.toast(`Saved ${all.length} messages to your downloads`);
-      done();
+      const items = all.map(m => { const me = m.from === myId(); return { who: me ? 'me' : 'them', name: me ? 'You' : f.username, text: m.body, time: timeOf(m.at), quote: '' }; });
+      OC.saveChatImage(items, `Ochena chat with ${f.username}`, `Ochena chat with ${OC.safeName(f.username)} ${new Date().toISOString().slice(0, 10)}`)
+        .then(r => { if (r !== 'cancelled') OC.toast(r === 'shared' ? `Picture of ${all.length} messages ready` : `Saved ${all.length} messages as a picture`); })
+        .catch(() => OC.toast('Could not make the picture'))
+        .finally(done);
     });
     page(null);
   };

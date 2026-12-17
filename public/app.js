@@ -19,7 +19,7 @@
   }
   const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { exploring: 'Exploring', shy: 'Shy', wild: 'Wild', calm: 'Calm', introvert: 'Introvert', outgoing: 'Outgoing' };
-  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting' };
+  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone' };
   const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
   const TYPE_LABEL = { calls: 'voice calls', video: 'video calls', media: 'photos & media', links: 'links' };
@@ -38,6 +38,7 @@
   prefs.lang = null;
   if (prefs.mirrorSelf === undefined) prefs.mirrorSelf = true;
   if (prefs.noise === undefined) prefs.noise = true;
+  if (prefs.quickHidden === undefined) prefs.quickHidden = true; // a clean chat screen by default
   let savedName = store.get('ochena.name') || '';
   const genId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const savePrefs = () => store.set('ochena.prefs', JSON.stringify(prefs));
@@ -415,7 +416,7 @@
   });
 
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help',
-    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces' };
+    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces' };
   const navOf = el => {
     if (el.id === 'chat' && chatSpace) return 'spaces';
     if ((el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice') return OC.roomKind === 'video' ? 'vrooms' : 'spaces';
@@ -440,7 +441,7 @@
     const inRoom = OC.inRoom && OC.inRoom();
     if (where === 'help') { showScreen($('help')); return; }
     // pages you can open in the middle of a chat (it keeps going)
-    if (['chithi', 'spaces', 'games', 'support'].includes(where)) {
+    if (['chithi', 'spaces', 'games', 'support', 'radio'].includes(where)) {
       if (where === 'support' && chatState !== 'idle' && !(OC.sosWaiting && OC.sosWaiting())) {
         if (!confirm('Leave this chat to ask for support?')) return;
         leaveStranger();
@@ -448,6 +449,7 @@
       showScreen($(where));
       if (where === 'chithi' && OC.loadChithi) OC.loadChithi();
       if (where === 'games' && OC.openGames) OC.openGames();
+      if (where === 'radio' && OC.openRadio) OC.openRadio();
       return;
     }
     if (where === 'home') {
@@ -460,7 +462,8 @@
     if (chatState === 'searching') leaveStranger();
     else if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; leaveStranger(); }
     if (where === 'rooms') OC.openRooms('voice'); else if (where === 'vrooms') OC.openRooms('video');
-    else if (where === 'spicy') OC.openRooms('spicy'); else if (where === 'adulting') OC.openRooms('adulting'); else OC.openFriends();
+    else if (where === 'spicy') OC.openRooms('spicy'); else if (where === 'adulting') OC.openRooms('adulting');
+    else if (where === 'suvro') OC.openRooms('suvro'); else OC.openFriends();
     if (inRoom && where === 'friends') toast('You are still in the voice room. Open Rooms to go back.');
   }
   document.querySelectorAll('[data-nav]').forEach(b => { b.onclick = () => go(b.dataset.nav); });
@@ -473,12 +476,15 @@
     adulting: { chip: 'Adulting', title: 'Adulting is adults only', sub: 'An exclusive corner for bold, flirty talk between consenting adults. Before you go in:',
       rules: ['You are 18 or older. Anyone under 18 is removed and blocked.', 'Consent first, every time. If someone says stop, stop.', 'No unwanted photos. Media stays off until you allow it.', 'Never record, screenshot or share anyone without permission.', 'Five reports gets someone banned. Use Report freely.'] },
   };
+  GATE.suvro = { chip: 'Suvro zone', title: 'Suvro zone: clean talk only', sub: 'A friendly corner for everyone. Before you go in:', yes: 'I agree, enter',
+    rules: ['No sexting, flirting for sex, or vulgar talk.', 'Rude and vulgar words are hidden automatically.', 'Be kind. No bullying or harassment.', 'Anyone who breaks this can be reported; 5 reports means a ban.'] };
   const gateOk = sp => { try { return sessionStorage.getItem('ochena.18.' + sp) === '1'; } catch { return false; } };
   let afterGate = null, gateSpace = null;
   function askGate(sp, then) {
     if (gateOk(sp)) { then(); return; }
     const g = GATE[sp]; gateSpace = sp; afterGate = then;
     $('gateChip').textContent = g.chip; $('spicyTitle').textContent = g.title; $('gateSub').textContent = g.sub;
+    $('spicyYes').textContent = g.yes || "I'm 18+, enter";
     const ul = $('gateRules'); ul.innerHTML = '';
     g.rules.forEach(r => { const li = document.createElement('li'); li.textContent = r; ul.appendChild(li); });
     $('spicyGate').dataset.space = sp;
@@ -581,7 +587,8 @@
         ? 'This person said they may be thinking about suicide. Listen, stay calm and kind, and ask how they are. Gently share Kaan Pete Roi 09612-119911 (3 pm to 3 am) or 999 if they could be in danger.'
         : 'This person is having a hard time. Listen more than you talk, don\'t judge, and let them lead.', 'support');
     }
-    if (chatSpace) addSys(`You're in ${SPACE_LABEL[chatSpace]}. Keep it consensual, and use Report if anyone crosses a line.`, 'common');
+    if (chatSpace === 'suvro') addSys("You're in the Suvro zone. Keep it clean and kind; vulgar words are hidden.", 'common');
+    else if (chatSpace) addSys(`You're in ${SPACE_LABEL[chatSpace]}. Keep it consensual, and use Report if anyone crosses a line.`, 'common');
     renderPartner();
     startChatTimer(); showStarters(); clearReply();
     msgInput.focus({ preventScroll: true });
@@ -647,7 +654,7 @@
     if (!on) closeEmoji();
     if (!on) { msgInput.value = ''; showTyping(false); }
     reportBtn.disabled = !on;
-    $('dislikeBtn').disabled = !on;
+    $('dislikeBtn').disabled = !on; $('menuDislike').disabled = !on;
     $('theirPerms').hidden = !on;
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
@@ -667,6 +674,10 @@
     setSearchText('Finding someone new…', `You won't be matched with ${name} for 5 minutes`);
   };
   stopBtn.onclick = () => goHome();
+  $('chatBack').onclick = () => stopBtn.click();
+  $('nextMini').onclick = () => nextBtn.click();
+  $('menuMini').onclick = () => $('chatMenuBtn').click();
+  $('menuDislike').onclick = () => { closeMenu(); $('dislikeBtn').click(); };
   reportBtn.onclick = () => {
     if (!partner) return;
     if (!confirm(`Report ${partner.name} and skip to someone new?`)) return;
@@ -888,18 +899,13 @@
   }
 
   // ----- reactions on their messages -----
-  const REACT_ICON = {
-    heart: '<path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/>',
-    laugh: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM8.5 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 18a5.5 5.5 0 0 1-5.2-4h10.4a5.5 5.5 0 0 1-5.2 4Z"/>',
-    wow: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM8.5 7.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3Zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 13a2.5 3 0 1 1 0 6 2.5 3 0 0 1 0-6Z"/>',
-    like: '<path d="M2 21h4V9H2v12Zm20-11a2 2 0 0 0-2-2h-6.3l1-4.6v-.3c0-.4-.2-.8-.4-1.1L13.2 1 6.6 7.6C6.2 8 6 8.5 6 9v10a2 2 0 0 0 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7.1c.1-.2.2-.5.2-.7v-2Z"/>',
-  };
-  const REACT_NAME = { heart: 'Love', laugh: 'Haha', wow: 'Wow', like: 'Like' };
+  const REACT_ICON = { heart: '\u2764\uFE0F', fire: '\u{1F525}', like: '\u{1F44D}', angry: '\u{1F621}' };
+  const REACT_NAME = { heart: 'Love', fire: 'Fire', like: 'Like', angry: 'Angry' };
   function showReaction(d, r) {
     let badge = d.querySelector('.react');
     if (!r) { if (badge) badge.remove(); return; }
     if (!badge) { badge = document.createElement('span'); badge.className = 'react'; d.appendChild(badge); }
-    badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${REACT_ICON[r]}</svg>`;
+    badge.textContent = REACT_ICON[r];
     badge.setAttribute('aria-label', REACT_NAME[r]);
     badge.dataset.r = r;
     badge.classList.remove('pop'); void badge.offsetWidth; badge.classList.add('pop');
@@ -913,7 +919,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'act-react'; b.dataset.r = r;
       b.setAttribute('aria-label', REACT_NAME[r]);
-      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${REACT_ICON[r]}</svg>`;
+      b.textContent = REACT_ICON[r];
       b.onclick = ev => {
         ev.stopPropagation();
         const cur = d.querySelector('.react');
@@ -1448,16 +1454,124 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   const safeName = n => String(n || 'stranger').replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'stranger';
-  $('exportChat').onclick = () => {
+  // items for the picture, from what's on screen
+  function chatItems(box, them) {
+    const out = [];
+    box.querySelectorAll('.msg, .poll-card, .game-card').forEach(el => {
+      if (el.classList.contains('poll-card')) { out.push({ who: 'sys', text: `Poll: ${el.querySelector('.poll-q')?.textContent || ''}` }); return; }
+      if (el.classList.contains('game-card')) { out.push({ who: 'sys', text: `${el.querySelector('.game-title')?.textContent || 'Game'}: ${el.querySelector('.game-body')?.textContent || ''}` }); return; }
+      const who = el.classList.contains('me') ? 'me' : el.classList.contains('them') ? 'them' : 'sys';
+      let text = el.dataset.text || el.querySelector('.mtext')?.textContent;
+      if (!text) text = el.classList.contains('media') || el.querySelector('canvas, video, audio') ? '[Photo, video or voice message]' : el.textContent.trim();
+      if (!text) return;
+      const r = el.querySelector('.react');
+      out.push({ who, text, name: who === 'them' ? them : 'You', time: el.querySelector('time')?.textContent || '', quote: el.querySelector('.quote span')?.textContent || '', react: r ? r.textContent : '' });
+    });
+    return out;
+  }
+  // draws the conversation as one tall image (split into parts if it is very long)
+  async function saveChatImage(items, title, fileBase) {
+    const W = 1080, PAD = 44, FS = 32, LH = 44, BP = 26, MAXW = Math.round(W * 0.7);
+    const sans = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const ctx0 = document.createElement('canvas').getContext('2d');
+    const wrap = (text, maxW, font) => {
+      ctx0.font = font; const lines = [];
+      String(text).split('\n').forEach(par => {
+        let line = '';
+        par.split(/(\s+)/).forEach(tok => {
+          const t = line + tok;
+          if (ctx0.measureText(t).width <= maxW || !line.trim()) { line = t; }
+          else { lines.push(line.trimEnd()); line = tok.trimStart(); }
+          while (ctx0.measureText(line).width > maxW && line.length > 1) {
+            let i = line.length; while (i > 1 && ctx0.measureText(line.slice(0, i)).width > maxW) i--;
+            lines.push(line.slice(0, i)); line = line.slice(i);
+          }
+        });
+        lines.push(line.trimEnd());
+      });
+      return lines;
+    };
+    const fMsg = `400 ${FS}px ${sans}`, fSys = `400 26px ${sans}`, fSmall = `400 22px ${sans}`, fQuote = `italic 400 24px ${sans}`;
+    const laid = items.map(it => {
+      if (it.who === 'sys') { const lines = wrap(it.text, W - PAD * 4, fSys); return { ...it, lines, h: lines.length * 36 + 24 }; }
+      const lines = wrap(it.text, MAXW - BP * 2, fMsg);
+      const qLines = it.quote ? wrap('\u201C' + it.quote + '\u201D', MAXW - BP * 2, fQuote).slice(0, 2) : [];
+      ctx0.font = fMsg; let bw = Math.max(...lines.map(l => ctx0.measureText(l).width), 120);
+      ctx0.font = fQuote; qLines.forEach(l => { bw = Math.max(bw, ctx0.measureText(l).width); });
+      bw = Math.min(MAXW, bw + BP * 2);
+      const bh = BP * 2 + lines.length * LH + (qLines.length ? qLines.length * 32 + 12 : 0);
+      return { ...it, lines, qLines, bw, bh, h: bh + 34 + (it.react ? 16 : 0) + 16 };
+    });
+    const HEAD = 170, FOOT = 110, MAXH = 12000;
+    const pages = [[]]; let used = HEAD;
+    laid.forEach(it => { if (used + it.h + FOOT > MAXH && pages[pages.length - 1].length) { pages.push([]); used = HEAD; } pages[pages.length - 1].push(it); used += it.h; });
+    const logo = new Image(); logo.src = '/logo-96.png';
+    await logo.decode().catch(() => {});
+    const dark = document.documentElement.dataset.theme === 'dark';
+    const C = dark ? { bg: '#0E1513', them: '#1B2725', line: '#2B3936', ink: '#E6ECEA', dim: '#A7B3B0', sys: '#7E8B88' }
+                   : { bg: '#F3F4F1', them: '#FFFFFF', line: '#DCE0DD', ink: '#17202A', dim: '#59636E', sys: '#88919A' };
+    const files = [];
+    for (let pi = 0; pi < pages.length; pi++) {
+      const list = pages[pi];
+      const H = HEAD + list.reduce((a, b) => a + b.h, 0) + FOOT;
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d');
+      g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+      // header
+      if (logo.naturalWidth) { g.save(); g.beginPath(); g.arc(PAD + 40, 70, 40, 0, Math.PI * 2); g.clip(); g.drawImage(logo, PAD, 30, 80, 80); g.restore(); }
+      g.fillStyle = C.ink; g.font = `600 38px ${sans}`; g.fillText(title, PAD + 104, 66);
+      g.fillStyle = C.dim; g.font = fSmall; g.fillText(`Saved ${new Date().toLocaleString()}${pages.length > 1 ? `  \u00B7  part ${pi + 1} of ${pages.length}` : ''}`, PAD + 104, 104);
+      g.fillStyle = C.line; g.fillRect(PAD, 140, W - PAD * 2, 2);
+      let y = HEAD;
+      for (const it of list) {
+        if (it.who === 'sys') {
+          g.fillStyle = C.sys; g.font = fSys; g.textAlign = 'center';
+          it.lines.forEach((l, i) => g.fillText(l, W / 2, y + 30 + i * 36));
+          g.textAlign = 'left'; y += it.h; continue;
+        }
+        const me = it.who === 'me';
+        const x = me ? W - PAD - it.bw : PAD;
+        g.fillStyle = C.dim; g.font = fSmall; g.textAlign = me ? 'right' : 'left';
+        g.fillText(`${it.name}${it.time ? '  ' + it.time : ''}`, me ? W - PAD : PAD, y + 24);
+        g.textAlign = 'left';
+        const by = y + 34;
+        g.beginPath(); g.roundRect ? g.roundRect(x, by, it.bw, it.bh, 30) : g.rect(x, by, it.bw, it.bh);
+        if (me) { const gr = g.createLinearGradient(x, by, x + it.bw, by + it.bh); gr.addColorStop(0, '#1F4E46'); gr.addColorStop(1, '#2E6B5E'); g.fillStyle = gr; g.fill(); }
+        else { g.fillStyle = C.them; g.fill(); g.strokeStyle = C.line; g.lineWidth = 2; g.stroke(); }
+        let ty = by + BP;
+        if (it.qLines.length) {
+          g.fillStyle = me ? 'rgba(255,255,255,.75)' : C.dim; g.font = fQuote;
+          it.qLines.forEach(l => { g.fillText(l, x + BP, ty + 24); ty += 32; }); ty += 12;
+        }
+        g.fillStyle = me ? '#FFFFFF' : C.ink; g.font = fMsg;
+        it.lines.forEach(l => { g.fillText(l, x + BP, ty + FS); ty += LH; });
+        if (it.react) { g.font = `30px ${sans}`; g.fillText(it.react, me ? x - 10 : x + it.bw - 26, by + it.bh + 12); }
+        y += it.h;
+      }
+      g.fillStyle = C.sys; g.font = fSmall; g.textAlign = 'center';
+      g.fillText('Ochena \u00B7 talk to someone new', W / 2, H - 50); g.textAlign = 'left';
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      files.push(new File([blob], `${fileBase}${pages.length > 1 ? ' part ' + (pi + 1) : ''}.png`, { type: 'image/png' }));
+    }
+    if (coarse.matches && navigator.canShare && navigator.canShare({ files })) {
+      try { await navigator.share({ files, title }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
+    }
+    files.forEach((f, i) => setTimeout(() => {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, i * 400));
+    return files.length;
+  }
+  $('exportChat').onclick = async () => {
     if (!messagesEl.querySelector('.msg.me, .msg.them')) { toast('Nothing to export yet'); return; }
     const who = partner ? partner.name : 'a stranger';
-    messagesEl.querySelectorAll('.msg.them').forEach(m => { m.dataset.who = who; });
     const day = new Date().toISOString().slice(0, 10);
-    downloadText(`Ochena chat with ${safeName(who)} ${day}.txt`, chatTranscript(messagesEl, `Ochena chat with ${who}`));
-    toast('Chat saved to your downloads');
     closeMenu();
+    toast('Making the picture…');
+    const r = await saveChatImage(chatItems(messagesEl, who), `Ochena chat with ${who}`, `Ochena chat with ${safeName(who)} ${day}`);
+    if (r !== 'cancelled') toast(r === 'shared' ? 'Chat picture ready' : 'Chat picture saved to your downloads');
   };
-  OC.chatTranscript = chatTranscript; OC.downloadText = downloadText; OC.safeName = safeName;
+  OC.chatTranscript = chatTranscript; OC.downloadText = downloadText; OC.safeName = safeName; OC.saveChatImage = (...a) => saveChatImage(...a);
 
   // while typing on a phone, hide the top bar so the chat gets the room
   const coarse = matchMedia('(pointer: coarse), (max-width: 700px)');
@@ -1493,6 +1607,12 @@
   }
   OC.keepAlive = keepAlive;
   document.addEventListener('visibilitychange', () => { if (!document.hidden && socket.disconnected) socket.connect(); });
+  window.addEventListener('pageshow', () => { if (socket.disconnected) socket.connect(); });
+  window.addEventListener('online', () => { if (socket.disconnected) socket.connect(); });
+  // closing the tab (not just switching apps) ends the chat right away, so the other person isn't left waiting
+  const leaving = () => { try { socket.emit('leaving'); } catch { /* closing anyway */ } };
+  window.addEventListener('pagehide', e => { if (!e.persisted) leaving(); });
+  window.addEventListener('beforeunload', leaving);
 
 
   // When the keyboard opens, slide the field you're typing in into view
@@ -1530,7 +1650,12 @@
     $('setListed').checked = prefs.listed !== false;
     $('setNoise').checked = prefs.noise !== false; $('setMirror').checked = prefs.mirrorSelf !== false;
     applyChatTheme();
+    $('themeToggle').setAttribute('aria-label', base === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   }
+  $('themeToggle').onclick = () => {
+    prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    savePrefs(); applySettings(); buzz(10);
+  };
   // Chat theme: bubble and background colours for chats
   function applyChatTheme() {
     const t = prefs.chatTheme || 'default';
@@ -1692,12 +1817,20 @@
     document.querySelectorAll('#boardBar i, #sBar i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
     document.querySelectorAll('[data-c]').forEach(b => { b.textContent = c[b.dataset.c]; });
     $('boardChart').setAttribute('aria-label', `${total} online: ${c.free} free, ${c.searching} searching, ${c.chatting} chatting, ${c.room} in rooms`);
+    $('boardSummary').textContent = `${c.free + c.searching + c.chatting + c.room} online, ${c.free + c.searching} free to chat`;
     $('boardEmpty').hidden = filterPeople(r.people).length > 0;
     lastPeople = r.people;
     renderPeople($('people'), filterPeople(r.people));
     renderPeople($('sPeople'), r.people);
   }
   var lastPeople = [], boardFilter = 'all';
+  function setBoardOpen(open) {
+    $('boardToggle').setAttribute('aria-expanded', String(open));
+    $('boardBody').hidden = !open;
+    prefs.boardOpen = open; savePrefs();
+  }
+  $('boardToggle').onclick = () => setBoardOpen($('boardBody').hidden);
+  setBoardOpen(!!prefs.boardOpen);
   const filterPeople = list => list.filter(x => boardFilter === 'all' || (boardFilter === 'free' ? x.status === 'free' || x.status === 'searching' : x.gender === boardFilter));
   document.querySelectorAll('#boardFilter [data-f]').forEach(b => {
     b.onclick = () => {
@@ -1816,7 +1949,7 @@
     if (rp) addQuote(d, rp.text, rp.mine ? 'You' : partner.name, rp.id);
     hideStarters();
     socket.timeout(15000).emit('chat', { id, text: v, reply: rp }, (err, r) => {
-      if (!err && r && r.ok) { setTick(d, 'sent'); return; }
+      if (!err && r && r.ok) { setTick(d, 'sent'); if (r.cleaned) toast('Some words were hidden. The Suvro zone is for clean talk.'); return; }
       d.classList.add('failed');
       const m = document.createElement('span'); m.className = 'meta fail';
       m.textContent = r && r.reason === 'links-off' ? 'Not sent: they turned off links' : 'Not sent';
@@ -2055,9 +2188,96 @@
     callPanel.dataset.video = callVideo && s !== 'none' ? '1' : '';
     document.body.classList.toggle('video-live', callVideo && s === 'active');
     renderPartner();
+    if (s === 'none' || s === 'incoming') callMin = false;
+    renderCallMini();
+    holdAwake(s === 'active' && callVideo);
+    if (s === 'active' && 'mediaSession' in navigator) {
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: callVideo ? 'Ochena video call' : 'Ochena call', artist: partner ? partner.name : 'Stranger', artwork: [{ src: '/logo-192.png', sizes: '192x192', type: 'image/png' }] }); } catch { /* fine */ }
+    }
+  }
+  // minimise the call to keep texting; the chat gets the whole screen
+  var callMin = false, screenTrack = null, camTrack = null, wakeLock = null; // var: setCall can run before these lines
+  function renderCallMini() {
+    const on = callMin && callState !== 'none';
+    chatEl.classList.toggle('call-min', on);
+    $('callMini').hidden = !on;
+    $('cmName').textContent = partner ? `${callVideo ? 'Video call' : 'Call'} with ${partner.name}` : 'On call';
+    $('cmTime').textContent = callState === 'active' ? timerEl.textContent : callState === 'outgoing' ? 'Ringing…' : 'Connecting…';
+  }
+  function setCallMin(v) { callMin = v; renderCallMini(); if (v) setTimeout(() => msgInput.focus({ preventScroll: true }), 50); }
+  $('callMinBtn').onclick = () => setCallMin(true);
+  $('cmOpen').onclick = e => { e.stopPropagation(); setCallMin(false); };
+  $('callMini').onclick = () => setCallMin(false);
+  $('callMini').onkeydown = e => { if (e.key === 'Enter') setCallMin(false); };
+  $('cmHang').onclick = e => { e.stopPropagation(); $('hangBtn').click(); };
+  $('videoStage').addEventListener('click', () => { if (callMin) setCallMin(false); });
+  msgInput.addEventListener('focus', () => { if (!callMin && ['active', 'connecting'].includes(callState)) { callMin = true; renderCallMini(); } });
+  // keep the screen on during a video call
+  async function holdAwake(on) {
+    try {
+      if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+      else if (!on && wakeLock) { const w = wakeLock; wakeLock = null; w.release().catch(() => {}); }
+    } catch { /* not allowed right now */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && callState === 'active' && callVideo) holdAwake(true); });
+  // screen sharing (computers; most phones' browsers can't share the screen)
+  const canShareScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  if (!canShareScreen) $('shareBtn').closest('.cc').classList.add('no-share');
+  function shareUi(on) {
+    $('shareBtn').setAttribute('aria-pressed', String(on));
+    $('shareL').textContent = on ? 'Stop sharing' : 'Share screen';
+    callPanel.classList.toggle('sharing', on);
+  }
+  $('shareBtn').onclick = async () => {
+    if (screenTrack) { stopShare(); return; }
+    const sender = pc && pc.getSenders().find(x => x.track && x.track.kind === 'video');
+    if (!sender) { toast('Screen sharing works during a video call'); return; }
+    try {
+      const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 }, width: { ideal: 1920 } }, audio: false });
+      const t = ds.getVideoTracks()[0];
+      if (!pc) { t.stop(); return; }
+      camTrack = sender.track;
+      try { t.contentHint = 'detail'; } catch { /* fine */ }
+      await sender.replaceTrack(t);
+      screenTrack = t;
+      t.onended = stopShare;
+      $('localVideo').srcObject = new MediaStream([t]); $('localVideo').classList.remove('mirror');
+      shareUi(true);
+      addSys('You are sharing your screen.');
+    } catch { toast('Screen sharing was cancelled'); }
+  };
+  async function stopShare() {
+    if (!screenTrack) return;
+    const t = screenTrack; screenTrack = null; t.onended = null;
+    const sender = pc && pc.getSenders().find(x => x.track === t || (x.track && x.track.kind === 'video'));
+    if (sender && camTrack && camTrack.readyState === 'live') await sender.replaceTrack(camTrack).catch(() => {});
+    t.stop();
+    if (localStream) { $('localVideo').srcObject = localStream; $('localVideo').classList.toggle('mirror', prefs.mirrorSelf !== false && facing === 'user'); }
+    shareUi(false);
+  }
+  // clearer calls: Opus with error correction, sensible bitrates
+  function tuneSdp(sdp) {
+    const m = sdp.match(/a=rtpmap:(\d+) opus\/48000/i);
+    if (!m) return sdp;
+    return sdp.replace(new RegExp('a=fmtp:' + m[1] + ' ([^\\r\\n]*)'), (line, params) => {
+      const keep = params.split(';').map(x => x.trim()).filter(x => x && !/^(useinbandfec|maxaveragebitrate|usedtx)=/.test(x));
+      keep.push('useinbandfec=1', 'usedtx=0', 'maxaveragebitrate=64000');
+      return 'a=fmtp:' + m[1] + ' ' + keep.join(';');
+    });
+  }
+  function tuneSenders(my) {
+    my.getSenders().forEach(sd => {
+      if (!sd.track || !sd.getParameters) return;
+      const p = sd.getParameters();
+      if (!p.encodings || !p.encodings.length) return;
+      if (sd.track.kind === 'audio') { p.encodings[0].maxBitrate = 64000; p.encodings[0].priority = 'high'; p.encodings[0].networkPriority = 'high'; }
+      else { p.encodings[0].maxBitrate = 1500000; p.degradationPreference = 'balanced'; }
+      sd.setParameters(p).catch(() => {});
+    });
   }
 
   async function getMic(video) {
+    if (OC.pauseRadio) OC.pauseRadio();
     if (localStream) return true;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
       addSys("Your browser doesn't support voice calls. Try Chrome, Firefox or Safari.", 'warn');
@@ -2066,7 +2286,7 @@
     try {
       const audio = audioConstraints();
       if (video) {
-        try { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } } }); }
+        try { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); }
         catch { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: false }); addSys('Camera not available, so your side is voice only.', 'warn'); }
       } else localStream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
     } catch {
@@ -2123,7 +2343,7 @@
     if (!localStream || !localStream.getVideoTracks().length) return;
     facing = facing === 'user' ? 'environment' : 'user';
     try {
-      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } } });
+      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
       const nt = s2.getVideoTracks()[0];
       const old = localStream.getVideoTracks()[0];
       const sender = pc && pc.getSenders().find(x => x.track && x.track.kind === 'video');
@@ -2164,7 +2384,7 @@
     try {
       const offer = await my.createOffer();
       if (my !== pc) return;
-      await my.setLocalDescription(offer);
+      await my.setLocalDescription({ type: offer.type, sdp: tuneSdp(offer.sdp) });
       socket.emit('signal', { sdp: my.localDescription });
     } catch (e) { console.warn(e); }
   });
@@ -2191,6 +2411,8 @@
 
   function endCallLocal(msg) {
     const wasInCall = callState !== 'none';
+    if (screenTrack) { screenTrack.onended = null; screenTrack.stop(); screenTrack = null; shareUi(false); }
+    camTrack = null;
     stopRing();
     clearTimeout(ringTimer); clearTimeout(failTimer);
     stopTimer();
@@ -2231,6 +2453,13 @@
         speakerOn = true; applySpeaker();
         setCall('active', `On call with ${partner ? partner.name : 'stranger'}`);
         startTimer();
+        tuneSenders(my);
+      } else if (s === 'failed' && callState === 'active' && my.restartIce) {
+        // the network changed (Wi-Fi to data, screen off): try to reconnect before giving up
+        my.restartIce();
+        my.createOffer({ iceRestart: true }).then(o => my.setLocalDescription({ type: o.type, sdp: tuneSdp(o.sdp) })).then(() => socket.emit('signal', { sdp: my.localDescription })).catch(() => {});
+        clearTimeout(failTimer);
+        failTimer = setTimeout(() => { if (my === pc && my.connectionState === 'failed') { socket.emit('call-end'); endCallLocal('The call dropped.'); } }, 15000);
       } else if (s === 'failed') {
         socket.emit('call-end'); endCallLocal("Call couldn't connect on this network.");
       }
@@ -2249,7 +2478,7 @@
         for (const c of pending.splice(0)) await my.addIceCandidate(c).catch(() => {});
         if (data.sdp.type === 'offer') {
           const answer = await my.createAnswer();
-          await my.setLocalDescription(answer);
+          await my.setLocalDescription({ type: answer.type, sdp: tuneSdp(answer.sdp) });
           socket.emit('signal', { sdp: my.localDescription });
         }
       } else if (data.candidate) {
@@ -2271,7 +2500,7 @@
     startedAt = Date.now();
     timerEl.classList.add('on'); timerEl.textContent = '00:00';
     clearInterval(timerInt);
-    timerInt = setInterval(() => { timerEl.textContent = fmt(Math.floor((Date.now() - startedAt) / 1000)); }, 500);
+    timerInt = setInterval(() => { timerEl.textContent = fmt(Math.floor((Date.now() - startedAt) / 1000)); if (callMin) $('cmTime').textContent = timerEl.textContent; }, 500);
   }
   function stopTimer() { clearInterval(timerInt); timerEl.classList.remove('on'); }
 
@@ -2585,18 +2814,18 @@
     if (!partner || friendBtn.getAttribute('aria-pressed') === 'true') return;
     socket.emit('heart');
     friendBtn.setAttribute('aria-pressed', 'true');
-    addSys(`You sent ${partner.name} a heart.`);
+    addSys(`You asked ${partner.name} to be friends.`);
   };
   socket.on('heart-received', () => {
     if (!partner) return;
     addSys(friendBtn.getAttribute('aria-pressed') === 'true'
-      ? `${partner.name} sent you a heart too.`
-      : `${partner.name} sent you a heart. Send one back to become friends.`, 'common');
+      ? `${partner.name} wants to be friends too.`
+      : `${partner.name} wants to be friends. Tap the add friend button to accept.`, 'common');
   });
   socket.on('heart-result', r => {
     if (!partner) return;
-    if (r.waiting) addSys(`If ${partner.name} sends a heart back, you'll become friends.`);
-    else if (r.reason === 'guest') addSys('You both sent hearts! To save each other as friends, you both need an account.', 'warn');
+    if (r.waiting) addSys(`If ${partner.name} adds you back, you'll become friends.`);
+    else if (r.reason === 'guest') addSys('You both want to be friends! To save each other, you both need an account.', 'warn');
   });
   socket.on('friend-result', r => {
     if (!partner) return;

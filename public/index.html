@@ -41,6 +41,7 @@
     <div class="top-right">
       <button type="button" class="help-btn" id="helpBtn" data-nav="help" aria-label="How to use Ochena"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-4h2v2h-2zm1-10a4 4 0 0 0-4 4h2a2 2 0 1 1 3 1.7c-1.2.7-2 1.6-2 3.3h2c0-1 .4-1.4 1.3-2A4 4 0 0 0 12 6Z"/></svg><span>How to use</span></button>
       <span class="online"><i class="dot"></i><span id="onlineText">—</span></span>
+      <button type="button" class="round sm ghost theme-toggle" id="themeToggle" aria-label="Switch to dark mode"><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 14.6A8.5 8.5 0 0 1 9.4 3.3 9 9 0 1 0 20.7 14.6Z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10ZM11 1h2v3h-2V1Zm0 19h2v3h-2v-3ZM1 11h3v2H1v-2Zm19 0h3v2h-3v-2ZM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1 1.4-1.4Zm14.9 14.9 2.1 2.1-1.4 1.4-2.1-2.1 1.4-1.4ZM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4ZM17.7 4.9l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4Z"/></svg></button>
       <button type="button" class="round sm ghost settings-btn" id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.9h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5ZM12.9 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg></button>
       <span class="me-chip" id="meChip" role="button" tabindex="0" aria-label="Edit my profile"><span id="meFace"></span><span id="meName">…</span></span>
     </div>
@@ -211,8 +212,13 @@
     </div>
 
     <section class="board" id="board" aria-labelledby="boardTitle">
+      <button type="button" class="board-toggle" id="boardToggle" aria-expanded="false" aria-controls="boardBody">
+        <span class="bt-text"><b>Online now</b><small id="boardSummary">Tap to see who's here</small></span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5z"/></svg>
+      </button>
+      <div class="board-body" id="boardBody" hidden>
       <div class="board-head">
-        <h2 id="boardTitle">Online now</h2>
+        <h2 id="boardTitle" class="sr-only">Online now</h2>
         <p class="board-sub">Tap someone who is free to ask them to chat. They choose whether to accept.</p>
       </div>
       <div class="board-chart" id="boardChart" role="img" aria-label="Who is online">
@@ -234,6 +240,7 @@
       <div class="board-empty" id="boardEmpty" hidden>
         <b>No one else is showing right now</b>
         <span>Start chatting and Ochena will pair you with the next person who comes online.</span>
+      </div>
       </div>
     </section>
 
@@ -303,6 +310,10 @@
           <li><b>Vanish mode:</b> tap <b>+</b>, then <b>Vanish mode</b>. New messages disappear for both of you 30 seconds after they're sent. Either of you can turn it off.</li>
           <li><b>Nudge:</b> gently shakes the other person's screen (and vibrates their phone) to get their attention. Once every few seconds at most.</li>
           <li><b>Voice typing:</b> speak and Ochena types it into the box for you. It works in Chrome and Edge, and listens in Bangla if you chose Bangla as your chat language.</li>
+          <li><b>Reactions:</b> tap a message to react with love, fire, like or angry. Double-tap for love.</li>
+          <li><b>Export:</b> tap <b>⋮</b> (or <b>≡</b> on a computer), then <b>Export chat</b>. You get the whole conversation as one long picture; very long chats are split into parts.</li>
+          <li><b>During a call:</b> tap <b>Text</b> at the top of the call to shrink it into a bar and keep chatting. Video keeps playing in a small window; tap it, or <b>Open</b>, to go back.</li>
+          <li><b>Share your screen:</b> in a video call on a computer, tap <b>Share screen</b>. Most phone browsers don't allow it.</li>
           <li>Press <b>Esc</b> on a computer to cancel a reply or an edit.</li>
         </ul>
       </details>
@@ -329,10 +340,10 @@
       </details>
 
       <details>
-        <summary>Hearts and friends</summary>
+        <summary>Adding friends</summary>
         <ul>
-          <li>Liked talking to someone? Tap the heart at the top of the chat.</li>
-          <li>If they send you a heart too, you become friends. You both need an account for this.</li>
+          <li>Liked talking to someone? Tap the <b>add friend</b> button (a person with a plus) at the top of the chat.</li>
+          <li>If they add you too, you become friends. You both need an account for this.</li>
           <li>Open <b>Friends</b> to see who's online and continue your saved chat anytime. Removing a friend deletes the chat for both of you.</li>
           <li>Sort your friends into <b>Best friend</b>, <b>Bestie</b>, <b>Liked</b> or <b>Friend</b>: open a chat with them and choose a category at the top. Use the tabs on the Friends page to see one group at a time. Only you see your categories.</li>
           <li>Tap <b>Export</b> in a friend's chat to save your whole conversation as a file, to keep the memory.</li>
@@ -351,11 +362,13 @@
       </details>
 
       <details>
-        <summary>Spaces: Liberal++, Adulting and Games</summary>
+        <summary>Spaces: Suvro, Liberal++, Adulting, Radio and Games</summary>
         <ul>
           <li>Open <b>Spaces</b> in the tab bar. Each space has its own <b>Chat 1:1</b> (you only meet people in that space) and its own rooms.</li>
           <li><b>Liberal++</b> is for open-minded talk without judgement. <b>Adulting</b> is an adults-only corner for bold, flirty talk between consenting grown-ups.</li>
           <li>Both are 18+. You confirm your age and the rules before going in. Calls, photos and links still need permission, and Report works the same way.</li>
+          <li><b>Suvro zone</b> is for clean, friendly talk: no sexting or vulgar talk, and rude words are hidden automatically.</li>
+          <li><b>Radio</b> plays live stations from Bangladesh and around the world. A small player stays at the bottom while you browse; it pauses during calls.</li>
           <li><b>Games</b> has a daily-style word guess, tic-tac-toe against the computer, and a memory game. They work offline and nothing is sent anywhere.</li>
         </ul>
       </details>
@@ -393,7 +406,7 @@
       <details>
         <summary>If you switch apps or lock your phone</summary>
         <ul>
-          <li>Your chat or room is kept for 2 minutes if the connection drops, and you get the messages you missed when you come back. The other person sees that you're reconnecting.</li>
+          <li>Your chat or room is kept for 10 minutes if the connection drops, and you get the messages you missed when you come back. The other person sees that you're reconnecting.</li>
           <li>Calls keep running in the background on most phones. Turn on alerts in Settings to hear about new messages while Ochena is in the background.</li>
         </ul>
       </details>
@@ -424,14 +437,15 @@
   <main id="chat" class="screen">
     <div class="chat-shell">
       <section class="partner-bar" id="partnerBar" data-state="searching">
+        <button type="button" class="back-btn" id="chatBack" aria-label="End chat and go back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z"/></svg></button>
         <div class="p-avatar"><div class="radar"></div><span class="face sm" id="pFace">?</span></div>
         <div class="p-info">
           <div class="p-name" id="pName">Looking for someone…</div>
           <div class="p-tags" id="pTags"></div>
         </div>
         <span class="chat-timer" id="chatTimer" hidden></span>
-        <button class="round sm ghost heart-btn" id="friendBtn" type="button" aria-label="Send a heart" aria-pressed="false" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg>
+        <button class="round sm ghost friend-btn" id="friendBtn" type="button" aria-label="Add friend" title="Add friend" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4ZM6 10V7H4v3H1v2h3v3h2v-3h3v-2H6Z"/></svg>
         </button>
         <button class="round video-btn" id="videoBtn" type="button" aria-label="Video call" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg>
@@ -440,6 +454,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg>
           <span class="req-badge" id="callBadge" hidden>Ask</span>
         </button>
+        <button type="button" class="round sm ghost menu-mini" id="menuMini" aria-label="Chat menu: theme, export, dislike, report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><i class="menu-dot" id="menuDot2" hidden></i></button>
+        <button type="button" class="next-mini" id="nextMini" aria-label="Next person"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l9-7-9-7Zm10 0v14h3V5h-3Z"/></svg><span>Next</span></button>
       </section>
 
       <div class="actions">
@@ -458,7 +474,13 @@
       </div>
 
 
+      <div class="call-mini" id="callMini" hidden role="button" tabindex="0" aria-label="Back to the call">
+        <i class="cm-dot"></i><span class="cm-text"><b id="cmName">On call</b><small id="cmTime">00:00</small></span>
+        <button type="button" class="cm-open" id="cmOpen">Open</button>
+        <button type="button" class="cm-hang" id="cmHang" aria-label="Hang up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.1.3-4.6.8v3.1c0 .4-.2.7-.6.9-1 .5-1.9 1.1-2.7 1.9a1 1 0 0 1-1.4 0L.3 13.3a1 1 0 0 1 0-1.4C3.3 9.1 7.5 7.5 12 7.5s8.7 1.6 11.7 4.4a1 1 0 0 1 0 1.4l-2.4 2.4a1 1 0 0 1-1.4 0c-.8-.8-1.7-1.4-2.7-1.9a1 1 0 0 1-.6-.9V9.8C15.1 9.3 13.6 9 12 9Z"/></svg></button>
+      </div>
       <section class="call-panel" id="callPanel" hidden data-call="">
+        <button type="button" class="call-min-btn" id="callMinBtn" aria-label="Minimise the call and keep texting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7.4 8.6 4.6 4.6 4.6-4.6L18 10l-6 6-6-6z"/></svg><span>Text</span></button>
         <div class="video-stage" id="videoStage">
           <video id="remoteVideo" playsinline autoplay></video>
           <video id="localVideo" playsinline autoplay muted></video>
@@ -507,6 +529,10 @@
           <div class="cc video-only" data-show="active connecting">
             <button class="round flip" id="flipBtn" type="button" aria-labelledby="flipL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5h-3.2L15 3H9L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-8 13a5 5 0 0 1-4.6-3H9l-2.5-3L4 15h1.3A7 7 0 0 0 12 20v-2Zm6.7-6A7 7 0 0 0 12 8v2a5 5 0 0 1 4.6 3H15l2.5 3 2.5-3h-1.3Z"/></svg></button>
             <span id="flipL">Flip</span>
+          </div>
+          <div class="cc video-only share-cc" data-show="active">
+            <button class="round share" id="shareBtn" type="button" aria-pressed="false" aria-labelledby="shareL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 18a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2H0v2h24v-2h-4ZM4 6h16v10H4V6Zm9 7.5V11c-2.8 0-4.6.9-6 2.8.6-2.8 2.2-5.4 6-5.9V5.5l4 4-4 4Z"/></svg></button>
+            <span id="shareL">Share screen</span>
           </div>
           <div class="cc" data-show="incoming outgoing connecting active">
             <button class="round hang" id="hangBtn" type="button" aria-labelledby="hangL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.1.3-4.6.8v3.1c0 .4-.2.7-.6.9-1 .5-1.9 1.1-2.7 1.8-.2.2-.4.3-.7.3s-.5-.1-.7-.3L.3 13.2a1 1 0 0 1 0-1.4C3.4 8.9 7.5 7 12 7s8.6 1.9 11.7 4.8a1 1 0 0 1 0 1.4l-2.4 2.4c-.2.2-.4.3-.7.3s-.5-.1-.7-.3c-.8-.7-1.7-1.3-2.7-1.8-.4-.2-.6-.5-.6-.9V9.8C15.1 9.3 13.6 9 12 9Z"/></svg></button>
@@ -725,6 +751,16 @@
           <p>Lonely, low, or don't know what to do? Ask, and someone online will talk with you.</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-nav="support">Talk to someone</button></div>
         </article>
+        <article class="space-card sc-suvro">
+          <h3>Suvro zone</h3>
+          <p>Clean, friendly talk only. No sexting, no vulgar words. Rude words are hidden automatically.</p>
+          <div class="sc-actions"><button type="button" class="btn primary" data-space-chat="suvro">Chat 1:1</button><button type="button" class="btn soft" data-nav="suvro">Rooms</button></div>
+        </article>
+        <article class="space-card sc-radio">
+          <h3>Radio</h3>
+          <p>Live radio from Bangladesh and around the world. It keeps playing while you chat.</p>
+          <div class="sc-actions"><button type="button" class="btn primary" data-nav="radio">Listen</button></div>
+        </article>
         <article class="space-card sc-liberal">
           <h3>Liberal++ <span class="age-chip">18+</span></h3>
           <p>Open-minded talk without judgement: relationships, beliefs, taboo topics, honest opinions.</p>
@@ -805,6 +841,37 @@
       </section>
     </div>
   </main>
+
+  <!-- ================= RADIO ================= -->
+  <main id="radio" class="screen">
+    <div class="page radio-page">
+      <div class="page-head"><div>
+        <h2 class="page-title">Radio</h2>
+        <p class="page-sub">Live stations. Tap one to play; it keeps going while you chat.</p>
+      </div></div>
+      <div class="seg topics" id="radioGenre">
+        <button type="button" data-v="bd" aria-pressed="true">Bangladesh</button>
+        <button type="button" data-v="bangla">Bangla songs</button>
+        <button type="button" data-v="lofi">Lofi</button>
+        <button type="button" data-v="chill">Chill</button>
+        <button type="button" data-v="pop">Pop</button>
+        <button type="button" data-v="hindi">Hindi</button>
+        <button type="button" data-v="classical">Classical</button>
+        <button type="button" data-v="news">News</button>
+      </div>
+      <input class="field radio-search" id="radioSearch" type="search" placeholder="Search a station" autocomplete="off">
+      <div class="station-list" id="stationList" aria-live="polite"></div>
+      <p class="empty-note" id="radioNote" hidden></p>
+      <p class="radio-credit">Station list from radio-browser.info, a free community directory.</p>
+    </div>
+  </main>
+  <div class="radio-bar" id="radioBar" hidden>
+    <span class="rb-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="rb-text"><b id="rbName">Radio</b><small id="rbState">Playing</small></span>
+    <button type="button" class="round sm ghost" id="rbPlay" aria-label="Pause"><svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg><svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <button type="button" class="round sm ghost" id="rbStop" aria-label="Stop the radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>
+  </div>
+  <audio id="radioAudio" preload="none"></audio>
 
   <!-- mobile tab bar -->
   <nav class="bottom-nav" aria-label="Sections">
@@ -972,8 +1039,9 @@
         </div>
       </div>
       <div class="menu-actions">
-        <button type="button" class="menu-row" id="exportChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3h2ZM5 19h14v2H5z"/></svg><span><b>Export chat</b><small>Save this conversation to your phone</small></span></button>
+        <button type="button" class="menu-row" id="exportChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3h2ZM5 19h14v2H5z"/></svg><span><b>Export chat</b><small>Save it as one long screenshot</small></span></button>
         <button type="button" class="menu-row" id="menuProfile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"/></svg><span><b>Edit my profile</b><small>Name, avatar, age, city</small></span></button>
+        <button type="button" class="menu-row" id="menuDislike"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3H6c-.8 0-1.5.5-1.8 1.2l-3 7.1c-.1.2-.2.5-.2.7v2c0 1.1.9 2 2 2h6.3l-1 4.6v.3c0 .4.2.8.4 1.1L9.8 23l6.6-6.6c.4-.4.6-.9.6-1.4V5c0-1.1-.9-2-2-2Zm4 0h4v12h-4z"/></svg><span><b>Dislike and skip</b><small>You won't be matched again for 5 minutes</small></span></button>
         <button class="menu-row danger" id="reportBtn" type="button" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9l.4 2H20v9h-6l-.4-2H7v8H5Z"/></svg>Report
         </button>
@@ -1123,7 +1191,7 @@
     <button type="button" class="btn soft" id="outCancel">Cancel</button>
   </div>
 
-  <div class="reconnecting" id="reconnecting" role="status" hidden><i></i>Reconnecting… your chat is kept for 2 minutes</div>
+  <div class="reconnecting" id="reconnecting" role="status" hidden><i></i>Reconnecting… your chat is kept for 10 minutes</div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <audio id="remoteAudio" autoplay playsinline></audio>
@@ -1132,6 +1200,7 @@
   <footer class="foot">
     <p>For adults 18+. Stranger chats, calls, photos and videos are never stored. <a href="/privacy">Privacy and rules</a></p>
     <p class="copy">&copy; <span id="yr">2026</span> TriChokro Automotives. All rights reserved.</p>
+    <p class="liability">Ochena is a platform for conversations between users. The founder and Ochena are not liable for any bullying, harassment or other content or behaviour by users. Please report anyone who breaks the rules.</p>
     <p class="credit">Created by <b>Rownak Shahriar Ruhan</b><span>Founder, TriChokro Automotives</span></p>
   </footer>
 
@@ -1140,6 +1209,7 @@
   <script src="/rooms.js"></script>
   <script src="/games.js"></script>
   <script src="/spaces.js"></script>
+  <script src="/radio.js"></script>
   <script src="/friends.js"></script>
 </body>
 </html>
