@@ -54,6 +54,7 @@ function pgStore(url) {
           primary key (user_a, user_b)
         );
         create table if not exists friend_labels (owner int not null, friend int not null, label text not null, primary key (owner, friend));
+        create table if not exists chithi (id text primary key, name text not null, body text not null, contact text, mood text, author text not null, reports int not null default 0, created_at timestamptz not null default now());
         create table if not exists site_stats (key text primary key, value bigint not null default 0);
         create table if not exists visitors (id text primary key, first_seen timestamptz not null default now());
         create table if not exists dm_messages (
@@ -158,6 +159,26 @@ function pgStore(url) {
     async purgeLogs(days) {
       await pool.query(`delete from connection_logs where created_at < now() - ($1 || ' days')::interval`, [String(days)]);
     },
+    // Chithi: open letters that disappear after 72 hours
+    async addChithi(c) {
+      await pool.query('insert into chithi (id, name, body, contact, mood, author) values ($1,$2,$3,$4,$5,$6)', [c.id, c.name, c.body, c.contact, c.mood, c.author]);
+    },
+    async listChithi(hours) {
+      const r = await pool.query(`select id, name, body, contact, mood, author, reports, created_at from chithi
+        where created_at > now() - ($1 || ' hours')::interval and reports < 3 order by created_at desc limit 300`, [String(hours)]);
+      return r.rows.map(x => ({ id: x.id, name: x.name, body: x.body, contact: x.contact, mood: x.mood, author: x.author, at: new Date(x.created_at).getTime() }));
+    },
+    async deleteChithi(id, author) {
+      const r = await pool.query('delete from chithi where id=$1 and author=$2', [id, author]);
+      return r.rowCount === 1;
+    },
+    async reportChithi(id) {
+      const r = await pool.query('update chithi set reports = reports + 1 where id=$1 returning reports', [id]);
+      return r.rows[0] ? r.rows[0].reports : 0;
+    },
+    async purgeChithi(hours) {
+      await pool.query(`delete from chithi where created_at < now() - ($1 || ' hours')::interval`, [String(hours)]);
+    },
   };
 }
 
@@ -172,6 +193,8 @@ function fileStore(dir) {
   let social = { friends: [], dms: [], labels: {} };
   const statsFile = path.join(dir, 'stats.json');
   let stats = { visitors: [], matches: 0, chat_ms: 0, chats_ended: 0 };
+  const chithiFile = path.join(dir, 'chithi.json');
+  let chithis = [];
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
   function save() { write(usersFile, users); }
   function saveSocial() { write(socialFile, social); }
@@ -183,6 +206,7 @@ function fileStore(dir) {
       if (fs.existsSync(usersFile)) users = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
       nextId = users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
       if (fs.existsSync(socialFile)) social = { labels: {}, ...JSON.parse(fs.readFileSync(socialFile, 'utf8')) };
+      if (fs.existsSync(chithiFile)) chithis = JSON.parse(fs.readFileSync(chithiFile, 'utf8'));
       if (fs.existsSync(statsFile)) stats = { visitors: [], matches: 0, ...JSON.parse(fs.readFileSync(statsFile, 'utf8')) };
     },
     async getStats() { return { visitors: stats.visitors.length, matches: stats.matches, chat_ms: stats.chat_ms || 0, chats_ended: stats.chats_ended || 0 }; },
@@ -256,6 +280,17 @@ function fileStore(dir) {
       });
       fs.writeFileSync(logFile, keep.length ? keep.join('\n') + '\n' : '');
     },
+    async addChithi(c) { chithis.unshift({ ...c, reports: 0, at: Date.now() }); write(chithiFile, chithis); },
+    async listChithi(hours) {
+      const cut = Date.now() - hours * 3600000;
+      return chithis.filter(c => c.at > cut && c.reports < 3).slice(0, 300).map(({ reports, ...c }) => c);
+    },
+    async deleteChithi(id, author) {
+      const n = chithis.length; chithis = chithis.filter(c => !(c.id === id && c.author === author));
+      write(chithiFile, chithis); return chithis.length < n;
+    },
+    async reportChithi(id) { const c = chithis.find(x => x.id === id); if (!c) return 0; c.reports++; write(chithiFile, chithis); return c.reports; },
+    async purgeChithi(hours) { const cut = Date.now() - hours * 3600000; chithis = chithis.filter(c => c.at > cut); write(chithiFile, chithis); },
   };
 }
 

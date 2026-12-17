@@ -10,8 +10,8 @@ const db = require('./db');
 const auth = require('./auth');
 
 const PORT = process.env.PORT || 3000;
-const REPORT_BAN_THRESHOLD = Number(process.env.REPORT_BAN_THRESHOLD) || 3; // distinct reporters
-const BAN_MINUTES = Number(process.env.BAN_MINUTES) || 60;
+const REPORT_BAN_THRESHOLD = Number(process.env.REPORT_BAN_THRESHOLD) || 5; // distinct reporters
+const BAN_MINUTES = Number(process.env.BAN_MINUTES) || 15;
 const LOG_RETENTION_DAYS = Number(process.env.LOG_RETENTION_DAYS) || 90;
 const MAX_MEDIA_BYTES = 10 * 1024 * 1024; // 10 MB per photo / video / voice message
 const MAX_REQUESTS = 5;                   // permission (call, media, link) requests per stranger, per type
@@ -22,13 +22,21 @@ const PURPOSES = ['sweet', 'spicy', 'adda', 'casual', 'bored', 'vai', 'meye', 'c
 const OLD_PURPOSE = { buddy: 'vai' };
 const MATCH_WITH = ['anyone', 'male', 'female', 'strict-female'];
 // Interests are picked from this list only (no free text)
-const INTERESTS = ['movies', 'music', 'engineering', 'cricket', 'football', 'gaming', 'anime', 'books', 'travel',
+const INTERESTS = ['movies', 'music', 'engineering', 'anime', 'books', 'travel',
   'food', 'photography', 'art', 'fitness', 'study', 'business', 'technology', 'fashion', 'poetry',
-  'cars', 'nature', 'memes', 'history', 'singing'];
+  'cars', 'history', 'singing'];
 const CITIES = ['Dhaka', 'Chattogram', 'Sylhet', 'Rajshahi', 'Khulna', 'Barishal', 'Rangpur', 'Mymensingh', 'Cumilla', 'Gazipur',
   'Narayanganj', 'Bogura', 'Dinajpur', "Cox's Bazar", 'Jashore', 'Outside Bangladesh'];
 const LANGS = ['english', 'bangla', 'banglish'];
-const MOODS = ['chatty', 'bored', 'curious', 'chill', 'need-advice', 'night-owl', 'just-listening'];
+// "Your personality": a preset, or a few words of their own
+const MOODS = ['shy', 'exploring', 'wild', 'calm', 'introvert', 'outgoing'];
+const cleanMood = m => {
+  if (MOODS.includes(m)) return m;
+  if (typeof m !== 'string') return null;
+  const t = m.replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return t.length >= 2 ? t : null;
+};
+const SPACES = ['liberal', 'adulting']; // separate chat pools and rooms
 const FRIEND_LABELS = ['bestfriend', 'bestie', 'liked', 'friend'];
 const cleanAge = a => { const n = Number(a); return Number.isInteger(n) && n >= 18 && n <= 99 ? n : null; };
 
@@ -71,7 +79,8 @@ function cleanProfile(d = {}) {
     age: cleanAge(d.age),
     city: CITIES.includes(d.city) ? d.city : null,
     lang: LANGS.includes(d.lang) ? d.lang : null,
-    mood: MOODS.includes(d.mood) ? d.mood : null,
+    mood: cleanMood(d.mood),
+    space: SPACES.includes(d.space) ? d.space : null,
   };
 }
 const validAvatar = a => Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT;
@@ -244,13 +253,13 @@ function peerCard(room, sid) {
 const roomHistory = [];
 function rememberRoom(r) {
   if (r.private || !r.peak) return;
-  roomHistory.unshift({ title: r.title, topic: r.topic, kind: r.kind, spicy: !!r.spicy, peak: r.peak, openedAt: r.createdAt, closedAt: Date.now() });
+  roomHistory.unshift({ title: r.title, topic: r.topic, kind: r.kind, spicy: !!r.spicy, space: r.space || null, peak: r.peak, openedAt: r.createdAt, closedAt: Date.now() });
   roomHistory.length = Math.min(roomHistory.length, 20);
 }
 function roomPeers(room, except) { return [...room.members.keys()].filter(s => s !== except && users.has(s)).map(s => peerCard(room, s)); }
 function roomPublic(room) {
   const host = users.get(room.hostSid);
-  return { id: room.id, title: room.title, topic: room.topic, kind: room.kind, spicy: !!room.spicy, private: room.private, count: room.members.size, max: roomMax(room), host: host ? host.name : '', hostSid: room.hostSid };
+  return { id: room.id, title: room.title, topic: room.topic, kind: room.kind, spicy: !!room.spicy, space: room.space || null, private: room.private, count: room.members.size, max: roomMax(room), host: host ? host.name : '', hostSid: room.hostSid };
 }
 const roomMax = r => (r.kind === 'video' ? 4 : ROOM_MAX);
 function roomList() { return [...rooms.values()].filter(r => r.members.size > 0 && !r.private).sort((a, b) => b.members.size - a.members.size || b.createdAt - a.createdAt).map(roomPublic); }
@@ -345,6 +354,7 @@ const patient = (a, now) => now - (a.findAt || 0) >= PREF_WAIT_MS;
 const strictMiss = (a, b) => a.matchWith === 'strict-female' && b.gender !== 'female';
 function canPair(u, o, now) {
   if (avoid(u, o)) return false;
+  if ((u.space || null) !== (o.space || null)) return false;
   if (strictMiss(u, o) || strictMiss(o, u)) return false;
   return (genderOk(u, o) || patient(u, now)) && (genderOk(o, u) || patient(o, now));
 }
@@ -394,7 +404,7 @@ setInterval(() => {
   }
 }, 1500).unref();
 
-function pairUp(u, o, common, direct) {
+function pairUp(u, o, common, direct, support) {
   resetPairState(u); resetPairState(o);
   u.pairedAt = o.pairedAt = Date.now();
   countMatch();
@@ -403,8 +413,9 @@ function pairUp(u, o, common, direct) {
   const samePurpose = u.purpose === o.purpose ? u.purpose : null;
   const send = friend => {
     if (u.partner !== o.id) return; // they moved on while we checked
-    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct });
-    o.socket.emit('matched', { partner: { ...publicProfile(u), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct });
+    // support: u asked for help, o answered
+    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct, support: support ? { level: support, role: 'asked' } : null, space: u.space || null });
+    o.socket.emit('matched', { partner: { ...publicProfile(u), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct, support: support ? { level: support, role: 'helper' } : null, space: o.space || null });
   };
   if (u.userId && o.userId) db.areFriends(u.userId, o.userId).then(send, () => send(false));
   else send(false);
@@ -507,7 +518,25 @@ io.on('connection', socket => {
   socket.emit('session-new');
 });
 
+const SOS_LEVELS = ['lonely', 'depressed', 'urgent'];
+const sosOpen = new Map(); // id -> { uid, level, at, timer }
+function closeSos(id, why) {
+  const s = id && sosOpen.get(id);
+  if (!s) return;
+  clearTimeout(s.timer);
+  sosOpen.delete(id);
+  const r = users.get(s.uid);
+  if (r && r.sosId === id) { r.sosId = null; if (why === 'expired') r.socket.emit('sos-expired'); }
+  io.emit('sos-closed', { id, why });
+}
+// Chithi: open letters kept for 72 hours
+const CHITHI_HOURS = 72;
+const CHITHI_TYPES = ['letter', 'friends', 'confession', 'advice', 'thanks'];
+const chithiReports = new Map(); // id -> Set(reporter keys)
+const cleanLine = (t, max) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+
 function finishLeaving(u) {
+  if (u.sosId) closeSos(u.sosId, 'cancelled');
   // the full goodbye: used when someone closes Ochena, or stays away too long
   for (const x of users.values()) if (x.outInvite && pubIndex.get(x.outInvite.to) === u.id) { clearTimeout(x.outInvite.timer); x.outInvite = null; x.socket.emit('direct-expired', { to: u.pub, name: u.name }); }
   if (u.outInvite) { clearTimeout(u.outInvite.timer); const t = users.get(pubIndex.get(u.outInvite.to)); if (t) t.socket.emit('direct-cancelled', { from: u.pub }); u.outInvite = null; }
@@ -521,13 +550,112 @@ function finishLeaving(u) {
 }
 
 function attach(socket, u) {
+  // ----- "Feeling down": ask everyone online for someone to talk to -----
+  socket.on('sos', (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const level = SOS_LEVELS.includes(d.level) ? d.level : 'lonely';
+    const now = Date.now();
+    if (isBanned(u)) { socket.emit('banned'); socket.disconnect(true); return; }
+    if (u.room) leaveRoom(u);
+    if (now - (u.lastSos || 0) < 120000 && !u.sosId) return reply({ ok: false, error: 'You asked a moment ago. Please wait a little before asking again.' });
+    if (u.sosId) closeSos(u.sosId, 'cancelled');
+    u.lastSos = now;
+    Object.assign(u, cleanProfile({ ...(d.prefs || {}), space: null }));
+    if (d.prefs && validAvatar(d.prefs.avatar)) u.avatar = d.prefs.avatar;
+    u.perms = cleanPerms(d.prefs && d.prefs.perms);
+    endPair(u); removeFromQueue(u.id);
+    const id = crypto.randomBytes(6).toString('hex');
+    u.sosId = id;
+    sosOpen.set(id, { uid: u.id, level, at: now, timer: setTimeout(() => closeSos(id, 'expired'), 10 * 60000) });
+    let reached = 0;
+    for (const x of users.values()) if (x !== u && !x.away) { x.socket.emit('sos-alert', { id, level, at: now }); reached++; }
+    console.log(`[sos] ${level} alert sent to ${reached} people`);
+    reply({ ok: true, id, reached });
+  });
+  socket.on('sos-cancel', () => { if (u.sosId) closeSos(u.sosId, 'cancelled'); });
+  socket.on('sos-answer', (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const s = sosOpen.get(d.id);
+    if (!s) return reply({ ok: false, error: 'Someone is already talking with them. Thank you for caring.' });
+    const r = users.get(s.uid);
+    if (!r || r.away || r === u) { closeSos(d.id, 'gone'); return reply({ ok: false, error: 'They are no longer online.' }); }
+    if (isBanned(u)) return reply({ ok: false, error: 'You can\'t answer right now.' });
+    if (u.room) leaveRoom(u);
+    if (avoid(u, r)) return reply({ ok: false, error: 'Someone else will answer them.' });
+    closeSos(d.id, 'answered');
+    Object.assign(u, cleanProfile({ ...(d.prefs || {}), space: null }));
+    if (d.prefs && validAvatar(d.prefs.avatar)) u.avatar = d.prefs.avatar;
+    u.perms = cleanPerms(d.prefs && d.prefs.perms);
+    if (u.partner) endPair(u);
+    removeFromQueue(u.id); removeFromQueue(r.id);
+    u.lastPartner = r.id; r.lastPartner = u.id;
+    pairUp(r, u, [], true, s.level);
+    reply({ ok: true });
+  });
+  socket.on('sos-open', (_d, ack) => {
+    if (typeof ack !== 'function') return;
+    ack({ alerts: [...sosOpen.entries()].filter(([, v]) => v.uid !== u.id).map(([id, v]) => ({ id, level: v.level, at: v.at })) });
+  });
+
+  // ----- Chithi -----
+  const myKey = () => keyOf(u);
+  socket.on('chithi-list', async (_d, ack) => {
+    if (typeof ack !== 'function') return;
+    try {
+      const k = myKey();
+      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, ...c }) => ({ ...c, mine: author === k, expiresAt: c.at + CHITHI_HOURS * 3600000 }));
+      ack({ ok: true, items });
+    } catch (e) { console.error('[chithi]', e.message); ack({ ok: false, items: [] }); }
+  });
+  socket.on('chithi-post', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const body = typeof d.body === 'string' ? d.body.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, 1000) : '';
+    if (body.length < 3) return reply({ ok: false, error: 'Write a little more first.' });
+    const now = Date.now();
+    if (now - (u.lastChithi || 0) < 60000) return reply({ ok: false, error: 'Please wait a minute before posting another chithi.' });
+    try {
+      const k = myKey();
+      const mineToday = (await db.listChithi(24)).filter(c => c.author === k).length;
+      if (mineToday >= 3) return reply({ ok: false, error: 'You can post 3 chithi a day.' });
+      const name = d.anonymous ? 'Anonymous' : (cleanLine(d.name, 20) || u.name || 'Anonymous');
+      const c = { id: crypto.randomBytes(6).toString('hex'), name, body, contact: cleanLine(d.contact, 80) || null,
+        mood: CHITHI_TYPES.includes(d.type) ? d.type : 'letter', author: k };
+      await db.addChithi(c);
+      u.lastChithi = now;
+      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, at: now, expiresAt: now + CHITHI_HOURS * 3600000 };
+      for (const x of users.values()) if (!x.away) x.socket.emit('chithi-new', { ...pub, mine: keyOf(x) === k });
+      reply({ ok: true, id: c.id });
+    } catch (e) { console.error('[chithi]', e.message); reply({ ok: false, error: 'Could not post. Try again.' }); }
+  });
+  socket.on('chithi-delete', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    try {
+      const ok = await db.deleteChithi(String(d.id || ''), myKey());
+      if (ok) io.emit('chithi-gone', { id: d.id });
+      reply({ ok });
+    } catch { reply({ ok: false }); }
+  });
+  socket.on('chithi-report', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = String(d.id || '');
+    if (!chithiReports.has(id)) chithiReports.set(id, new Set());
+    const set = chithiReports.get(id);
+    if (set.has(myKey())) return reply({ ok: true, already: true });
+    set.add(myKey());
+    try {
+      const n = await db.reportChithi(id);
+      if (n >= 3) io.emit('chithi-gone', { id });
+      reply({ ok: true });
+    } catch { reply({ ok: false }); }
+  });
+
   // ----- "Online now" list + tap to connect -----
   socket.on('presence', (d = {}) => {
     u.listed = !!d.listed;
     if (d.gender === 'male' || d.gender === 'female' || d.gender === null) u.gender = d.gender;
     if (PURPOSES.includes(d.purpose)) u.purpose = d.purpose;
     if (validAvatar(d.avatar) && !u.userId) u.avatar = d.avatar;
-    if ('mood' in d) u.mood = MOODS.includes(d.mood) ? d.mood : null;
+    if ('mood' in d) u.mood = cleanMood(d.mood);
     if ('city' in d) u.city = CITIES.includes(d.city) ? d.city : null;
     if ('age' in d) u.age = cleanAge(d.age);
   });
@@ -635,6 +763,7 @@ function attach(socket, u) {
     u.perms = cleanPerms(data.perms);
     if (u.room) leaveRoom(u);
     u.findAt = Date.now();
+    if (u.sosId) closeSos(u.sosId, 'cancelled');
     // someone this person promised to "talk next" goes first
     if (u.nextUp) {
       const f = users.get(pubIndex.get(u.nextUp));
@@ -767,7 +896,7 @@ function attach(socket, u) {
     const c = cleanProfile({ ...u, ...d, interests: u.interests });
     if ('age' in d && c.age !== u.age) { changes.push(c.age ? `is ${c.age}` : 'removed their age'); u.age = c.age; }
     if ('city' in d && c.city !== u.city) { changes.push(c.city ? `is from ${c.city}` : 'removed their city'); u.city = c.city; }
-    if ('mood' in d && c.mood !== u.mood) { u.mood = c.mood; if (c.mood) changes.push('updated their mood'); }
+    if ('mood' in d && c.mood !== u.mood) { u.mood = c.mood; if (c.mood) changes.push('updated their personality'); }
     if ('lang' in d && c.lang !== u.lang) { u.lang = c.lang; if (c.lang) changes.push('updated their chat language'); }
     if ('gender' in d && c.gender !== u.gender) { u.gender = c.gender; }
     const p = partnerOf(u);
@@ -1004,11 +1133,12 @@ function attach(socket, u) {
     const topic = ROOM_TOPICS.includes(d.topic) ? d.topic : 'adda';
     const kind = d.kind === 'video' ? 'video' : 'voice';
     const priv = !!d.private;
-    const spicy = !!d.spicy; // Liberal++: adults-only spicy rooms (voice)
+    const space = SPACES.includes(d.space) ? d.space : (d.spicy ? 'liberal' : null);
+    const spicy = space === 'liberal'; // Liberal++: adults-only spicy rooms (voice)
     if ([...rooms.values()].some(r => r.hostSid === u.id)) return reply({ ok: false, error: 'You already host a room' });
     if (rooms.size >= 200) return reply({ ok: false, error: 'Too many rooms right now. Try again soon.' });
     let id; do { id = Math.random().toString(36).slice(2, 10); } while (rooms.has(id));
-    rooms.set(id, { id, title, topic, kind: spicy ? 'voice' : kind, spicy, private: priv, hostSid: u.id, members: new Map(), createdAt: Date.now() });
+    rooms.set(id, { id, title, topic, kind: space ? 'voice' : kind, spicy, space, private: priv, hostSid: u.id, members: new Map(), createdAt: Date.now() });
     reply({ ok: true, id });
   });
   socket.on('room-join', (d = {}, ack) => {
@@ -1128,7 +1258,10 @@ function attach(socket, u) {
 
 setInterval(() => { io.emit('online', users.size); io.emit('stats', statsPayload()); }, 4000);
 
-const purge = () => db.purgeLogs(LOG_RETENTION_DAYS).catch(e => console.error('[purge]', e.message));
+const purge = () => {
+  db.purgeLogs(LOG_RETENTION_DAYS).catch(e => console.error('[purge]', e.message));
+  db.purgeChithi(CHITHI_HOURS).catch(e => console.error('[purge chithi]', e.message));
+};
 setInterval(purge, 24 * 3600 * 1000).unref();
 
 db.init().then(async () => {
