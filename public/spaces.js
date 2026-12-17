@@ -1,0 +1,245 @@
+// Chithi (open letters that last 72 hours) and "Feeling down" (ask everyone online for someone to talk to).
+(() => {
+  'use strict';
+  const OC = window.OC;
+  const { socket, $ } = OC;
+
+  // =====================================================================
+  // Chithi
+  // =====================================================================
+  const TYPE_LABEL = { letter: 'Letter', friends: 'Looking for friends', confession: 'Confession', advice: 'Needs advice', thanks: 'Thank you' };
+  let items = [];
+  let filter = 'all';
+  let loaded = false;
+
+  const ago = t => {
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+  const left = t => {
+    const h = Math.max(0, (t - Date.now()) / 3600000);
+    return h >= 1 ? `${Math.floor(h)} h left` : `${Math.max(1, Math.round(h * 60))} min left`;
+  };
+
+  function card(c) {
+    const el = document.createElement('article');
+    el.className = 'chithi-card ct-' + (c.mood || 'letter');
+    el.dataset.id = c.id;
+    const head = document.createElement('header');
+    const who = document.createElement('b'); who.textContent = c.name || 'Anonymous';
+    const type = document.createElement('span'); type.className = 'ch-type'; type.textContent = TYPE_LABEL[c.mood] || 'Letter';
+    const when = document.createElement('small'); when.textContent = `${ago(c.at)} · ${left(c.expiresAt)}`;
+    head.append(who, type, when);
+    const body = document.createElement('p'); body.className = 'ch-body'; body.textContent = c.body;
+    el.append(head, body);
+    if (c.body.length > 280) {
+      el.classList.add('long');
+      const more = document.createElement('button'); more.type = 'button'; more.className = 'ch-more'; more.textContent = 'Read all';
+      more.onclick = () => { el.classList.toggle('open'); more.textContent = el.classList.contains('open') ? 'Show less' : 'Read all'; };
+      el.appendChild(more);
+    }
+    const foot = document.createElement('footer');
+    if (c.contact) {
+      const ct = document.createElement('span'); ct.className = 'ch-contact';
+      const lbl = document.createElement('small'); lbl.textContent = 'Reach them:';
+      const val = document.createElement('b'); val.textContent = c.contact;
+      ct.append(lbl, val);
+      const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn soft sm'; copy.textContent = 'Copy';
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(c.contact); OC.toast('Contact copied'); } catch { OC.toast(c.contact); }
+      };
+      foot.append(ct, copy);
+    } else {
+      const none = document.createElement('small'); none.className = 'ch-nocontact'; none.textContent = 'No contact left';
+      foot.appendChild(none);
+    }
+    const act = document.createElement('button'); act.type = 'button'; act.className = 'ch-act';
+    if (c.mine) {
+      act.textContent = 'Delete';
+      act.onclick = () => {
+        if (!confirm('Delete your chithi?')) return;
+        socket.emit('chithi-delete', { id: c.id }, r => { if (r && r.ok) OC.toast('Chithi deleted'); });
+      };
+    } else {
+      act.textContent = 'Report';
+      act.onclick = () => {
+        if (!confirm('Report this chithi? It is hidden after a few reports.')) return;
+        socket.emit('chithi-report', { id: c.id }, r => { OC.toast(r && r.ok ? 'Thanks. We\'ll take a look.' : 'Could not report. Try again.'); act.disabled = true; });
+      };
+    }
+    foot.appendChild(act);
+    el.appendChild(foot);
+    return el;
+  }
+
+  function render() {
+    const list = $('chithiList');
+    list.innerHTML = '';
+    const show = items.filter(c => filter === 'all' || c.mood === filter);
+    show.forEach(c => list.appendChild(card(c)));
+    $('chithiEmpty').hidden = show.length > 0;
+    $('chithiEmpty').textContent = items.length ? 'Nothing in this section right now.' : 'No chithi here yet. Write the first one.';
+  }
+  function load() {
+    socket.emit('chithi-list', null, r => { items = (r && r.items) || []; loaded = true; render(); });
+  }
+  OC.loadChithi = load;
+  socket.on('chithi-new', c => {
+    if (!loaded) return;
+    items = [c, ...items.filter(x => x.id !== c.id)];
+    if ($('chithi').classList.contains('active')) render();
+  });
+  socket.on('chithi-gone', ({ id }) => {
+    items = items.filter(x => x.id !== id);
+    if ($('chithi').classList.contains('active')) render();
+  });
+  // drop the ones that ran out while the page is open
+  setInterval(() => {
+    const n = items.length; items = items.filter(c => c.expiresAt > Date.now());
+    if ($('chithi').classList.contains('active')) render(); else if (items.length !== n) render();
+  }, 60000);
+
+  $('chithiFilter').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      filter = b.dataset.v;
+      $('chithiFilter').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      render();
+    };
+  });
+
+  // writing one
+  const sheet = $('chithiSheet');
+  $('chithiWrite').onclick = () => {
+    $('chName').value = OC.myName() || '';
+    $('chError').textContent = '';
+    sheet.classList.add('open');
+    setTimeout(() => $('chBody').focus(), 250);
+  };
+  const close = () => sheet.classList.remove('open');
+  $('chCancel').onclick = close;
+  sheet.addEventListener('click', e => { if (e.target === sheet) close(); });
+  $('chBody').addEventListener('input', () => { $('chCount').textContent = `${$('chBody').value.length} / 1000`; });
+  $('chAnon').onchange = () => { $('chName').disabled = $('chAnon').checked; };
+  $('chithiForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const body = $('chBody').value.trim();
+    if (body.length < 3) { $('chError').textContent = 'Write a little more first.'; return; }
+    const contact = $('chContact').value.trim();
+    if (/(\+?88)?01[3-9]\d{8}/.test(contact.replace(/[\s-]/g, '')) && !confirm('That looks like a phone number. Anyone can see it. Post anyway?')) return;
+    socket.timeout(8000).emit('chithi-post', {
+      body, contact, type: $('chType').value, name: $('chName').value.trim(), anonymous: $('chAnon').checked,
+    }, (err, r) => {
+      if (err || !r) { $('chError').textContent = 'Could not post. Check your connection.'; return; }
+      if (!r.ok) { $('chError').textContent = r.error; return; }
+      $('chBody').value = ''; $('chContact').value = ''; $('chCount').textContent = '0 / 1000';
+      close();
+      OC.toast('Chithi posted. It stays up for 72 hours.');
+      if (!loaded) load();
+    });
+  });
+
+  // =====================================================================
+  // Feeling down
+  // =====================================================================
+  let level = null;
+  let waitingId = null;
+  OC.sosWaiting = () => !!waitingId;
+
+  $('feelList').querySelectorAll('button').forEach(b => {
+    b.onclick = () => {
+      level = b.dataset.level;
+      $('feelList').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+      $('crisisBox').hidden = level !== 'urgent';
+      $('sosGo').disabled = !!waitingId;
+      $('sosError').textContent = '';
+    };
+  });
+  function setWaiting(id, reached) {
+    waitingId = id;
+    $('sosWait').hidden = !id;
+    $('sosGo').hidden = !!id;
+    $('feelList').classList.toggle('locked', !!id);
+    if (id) {
+      $('sosWaitTitle').textContent = reached ? `We've asked ${reached} ${reached === 1 ? 'person' : 'people'} online` : 'We\'re asking everyone who comes online';
+      $('sosWaitSub').textContent = 'Stay on this screen. When someone answers, the chat opens by itself.';
+    }
+  }
+  $('sosGo').onclick = () => {
+    if (!level) return;
+    if (!OC.ensureReady()) return;
+    if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
+    if (OC.chatState() !== 'idle') OC.leaveStranger();
+    $('sosError').textContent = '';
+    $('sosGo').disabled = true;
+    socket.timeout(8000).emit('sos', { level, prefs: OC.findPayload() }, (err, r) => {
+      $('sosGo').disabled = false;
+      if (err || !r) { $('sosError').textContent = 'Could not reach Ochena. Check your connection.'; return; }
+      if (!r.ok) { $('sosError').textContent = r.error; return; }
+      OC.keepAlive(true);
+      setWaiting(r.id, r.reached);
+    });
+  };
+  $('sosCancel').onclick = () => { socket.emit('sos-cancel'); setWaiting(null); OC.keepAlive(false); };
+  socket.on('sos-expired', () => {
+    if (!waitingId) return;
+    setWaiting(null);
+    $('sosError').textContent = 'No one answered yet. You can ask again, or call one of the numbers above.';
+    $('crisisBox').hidden = false;
+  });
+  // the server matched us: the chat screen takes over
+  OC.sosMatched = support => { if (support && support.role === 'asked') setWaiting(null); };
+
+  // Someone else needs to talk: show a banner to everyone online
+  const alerts = new Map(); // id -> { level, at }
+  let shown = null;
+  const ALERT_TEXT = {
+    urgent: ['Someone needs to talk right now', 'They said they may be thinking about suicide. Can you listen?'],
+    depressed: ['Someone is feeling very down', 'They need someone to talk to right now.'],
+    lonely: ['Someone is feeling lonely', 'They would like someone to talk to.'],
+  };
+  function showNext() {
+    const box = $('sosAlert');
+    const next = [...alerts.entries()].sort((a, b) => (b[1].level === 'urgent') - (a[1].level === 'urgent') || a[1].at - b[1].at)[0];
+    if (!next) { box.hidden = true; shown = null; return; }
+    const [id, a] = next;
+    shown = id;
+    const [title, sub] = ALERT_TEXT[a.level] || ALERT_TEXT.lonely;
+    $('sosAlertTitle').textContent = title;
+    $('sosAlertSub').textContent = OC.chatState() === 'chatting' ? `${sub} Answering ends your current chat.` : sub;
+    box.dataset.level = a.level;
+    box.hidden = false;
+  }
+  socket.on('sos-alert', a => {
+    if (waitingId) return; // they asked for help themselves
+    alerts.set(a.id, { level: a.level, at: a.at });
+    showNext();
+    OC.buzz(a.level === 'urgent' ? [80, 60, 80, 60, 80] : [60, 40, 60]);
+    OC.playSound('match');
+    const p = OC.prefs;
+    if (p.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const n = new Notification('Ochena: ' + (ALERT_TEXT[a.level] || ALERT_TEXT.lonely)[0], { body: 'Tap to open Ochena if you can listen.', icon: '/logo-192.png', tag: 'ochena-sos' });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch { /* not supported */ }
+    }
+  });
+  socket.on('sos-closed', ({ id }) => { alerts.delete(id); if (shown === id) showNext(); });
+  socket.on('connect', () => {
+    socket.emit('sos-open', null, r => { if (!r || waitingId) return; (r.alerts || []).forEach(a => alerts.set(a.id, a)); showNext(); });
+  });
+  $('sosLater').onclick = () => { if (shown) alerts.delete(shown); showNext(); };
+  $('sosHelp').onclick = () => {
+    if (!shown) return;
+    if (!OC.ensureReady()) return;
+    const id = shown;
+    if (OC.inCall()) { OC.toast('End your call first'); return; }
+    if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
+    $('sosHelp').disabled = true;
+    socket.timeout(8000).emit('sos-answer', { id, prefs: OC.findPayload() }, (err, r) => {
+      $('sosHelp').disabled = false;
+      alerts.delete(id); showNext();
+      if (err || !r) { OC.toast('Could not connect. Check your connection.'); return; }
+      if (!r.ok) OC.toast(r.error);
+    });
+  };
+})();

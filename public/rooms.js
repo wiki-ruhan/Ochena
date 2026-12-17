@@ -11,19 +11,11 @@
   let onStage = false, handUp = false;
   let filter = 'all';
   let kind = 'voice';          // 'voice' or 'video': what the room carries
-  let section = 'voice';       // which list you are on: 'voice', 'video' or 'spicy' (Liberal++)
-  const spicyOk = () => { try { return sessionStorage.getItem('ochena.spicy18') === '1'; } catch { return false; } };
-  let afterGate = null;
-  function askGate(then) {
-    afterGate = then;
-    $('spicyGate').classList.add('open');
-  }
-  $('spicyYes').onclick = () => {
-    try { sessionStorage.setItem('ochena.spicy18', '1'); } catch { /* fine */ }
-    $('spicyGate').classList.remove('open');
-    const t = afterGate; afterGate = null; if (t) t();
-  };
-  $('spicyNo').onclick = () => { $('spicyGate').classList.remove('open'); afterGate = null; if (!current) OC.go('home'); };
+  let section = 'voice';       // which list you are on: 'voice', 'video', 'spicy' (Liberal++) or 'adulting'
+  const SPACE_OF = { spicy: 'liberal', adulting: 'adulting' };
+  const roomSpace = r => r.space || (r.spicy ? 'liberal' : null);
+  const sectionOf = r => { const sp = roomSpace(r); return sp === 'liberal' ? 'spicy' : sp === 'adulting' ? 'adulting' : (r.kind || 'voice'); };
+  const askGate = (sp, then) => OC.askGate(sp, then);
   let camOff = false, facing = 'user';
   let current = null;          // { id, title, topic, hostSid }
   let myId = null;
@@ -35,23 +27,29 @@
   // ---------- list ----------
   function openRooms(k) {
     if (current) { OC.showScreen($('room')); return; }
-    if (k === 'spicy' && !spicyOk()) { askGate(() => openRooms('spicy')); return; }
+    if (SPACE_OF[k]) { askGate(SPACE_OF[k], () => showList(k)); return; }
+    showList(k);
+  }
+  function showList(k) {
     if (k) { section = k; kind = k === 'video' ? 'video' : 'voice'; }
-    const v = section === 'video', sp = section === 'spicy';
-    document.body.classList.toggle('in-spicy', sp);
-    $('roomsTitle').textContent = sp ? 'Spicy rooms' : v ? 'Video rooms' : 'Voice rooms';
-    $('roomsSub').textContent = sp ? 'Liberal++. Bolder, open talk for adults 18+ who want it. Consent comes first.'
+    const v = section === 'video', sp = section === 'spicy', ad = section === 'adulting';
+    document.body.classList.toggle('in-spicy', sp || ad);
+    document.body.classList.toggle('in-adult', ad);
+    $('roomsTitle').textContent = sp ? 'Liberal++ rooms' : ad ? 'Adulting rooms' : v ? 'Video rooms' : 'Voice rooms';
+    $('roomsSub').textContent = sp ? 'Open-minded voice rooms for adults 18+. Say what you think, respect what others think.'
+      : ad ? 'Adults-only voice rooms for bold, flirty talk. Consent comes first, always.'
       : v ? 'Face-to-face rooms of up to 4 people. Join one, or start your own and share the link.'
       : 'Open voice rooms of up to 8 people. Join one, or start your own and share the link.';
-    $('newRoomLabel').textContent = sp ? 'Start a spicy room' : v ? 'Start a video room' : 'Start a voice room';
-    $('roomSheetTitle').textContent = sp ? 'Start a spicy room' : v ? 'Start a video room' : 'Start a voice room';
+    const label = sp ? 'Start a Liberal++ room' : ad ? 'Start an Adulting room' : v ? 'Start a video room' : 'Start a voice room';
+    $('newRoomLabel').textContent = label; $('roomSheetTitle').textContent = label;
+    $('spaceChatBtn').hidden = !SPACE_OF[section];
     OC.showScreen($('rooms'));
     socket.emit('rooms-list', null, r => { rooms = (r && r.rooms) || []; history = (r && r.history) || []; renderList(); });
   }
   socket.on('rooms-updated', r => { rooms = r.rooms || []; history = r.history || history; if ($('rooms').classList.contains('active')) renderList(); });
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
   function renderHistory() {
-    const list = history.filter(h => (section === 'spicy' ? !!h.spicy : !h.spicy && (h.kind || 'voice') === section)).slice(0, 12);
+    const list = history.filter(h => sectionOf(h) === section).slice(0, 12);
     $('roomHistory').hidden = !list.length;
     const ul = $('historyList'); ul.innerHTML = '';
     list.forEach(h => {
@@ -67,12 +65,12 @@
     const box = $('roomList');
     box.innerHTML = '';
     renderHistory();
-    const list = rooms.filter(r => (section === 'spicy' ? !!r.spicy : !r.spicy && (r.kind || 'voice') === section) && (filter === 'all' || r.topic === filter));
+    const list = rooms.filter(r => sectionOf(r) === section && (filter === 'all' || r.topic === filter));
     if (!list.length) {
       const e = document.createElement('div');
       e.className = 'empty';
       e.innerHTML = '<b></b><span></span>';
-      const word = section === 'spicy' ? 'spicy' : section;
+      const word = section === 'spicy' ? 'Liberal++' : section === 'adulting' ? 'Adulting' : section;
       e.querySelector('b').textContent = filter === 'all' ? `No ${word} rooms open right now` : `No ${TOPIC[filter]} ${word} rooms right now`;
       e.querySelector('span').textContent = 'Start one and share the invite link with friends.';
       box.appendChild(e);
@@ -121,7 +119,7 @@
   $('roomForm').addEventListener('submit', e => {
     e.preventDefault();
     const priv = $('roomPrivate').checked;
-    socket.emit('room-create', { title: $('roomName').value, topic: newTopic, kind, spicy: section === 'spicy', private: priv }, r => {
+    socket.emit('room-create', { title: $('roomName').value, topic: newTopic, kind, space: SPACE_OF[section] || null, private: priv }, r => {
       if (!r || !r.ok) { $('roomError').textContent = (r && r.error) || 'Could not start the room'; return; }
       closeCreate();
       join(r.id, priv);
@@ -131,7 +129,7 @@
   // ---------- join / leave ----------
   async function getStream(video) {
     if (stream) return true;
-    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const audio = OC.audioConstraints();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio, video: video ? { facingMode: facing, width: { ideal: 480 }, height: { ideal: 480 } } : false });
     } catch {
@@ -161,9 +159,11 @@
         return;
       }
       kind = r.room.kind || 'voice';
-      if (r.room.spicy && !spicyOk()) { socket.emit('room-leave'); askGate(() => join(id, justCreatedPrivate)); return; }
-      section = r.room.spicy ? 'spicy' : kind;
-      document.body.classList.toggle('in-spicy', !!r.room.spicy);
+      const rsp = roomSpace(r.room);
+      if (rsp && !gateOk(rsp)) { socket.emit('room-leave'); askGate(rsp, () => join(id, justCreatedPrivate)); return; }
+      section = sectionOf(r.room);
+      document.body.classList.toggle('in-spicy', !!rsp);
+      document.body.classList.toggle('in-adult', rsp === 'adulting');
       if (!(await getStream(kind === 'video'))) { socket.emit('room-leave'); openRooms(); return; }
       current = r.room; myId = r.you; camOff = false;
       onStage = current.hostSid === myId; handUp = false; muted = !onStage;
@@ -327,7 +327,7 @@
     if (!current) return;
     $('roomTitle').textContent = current.title;
     const n = peers.size + 1;
-    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${section === 'spicy' ? 'Liberal++ spicy' : kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
+    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${section === 'spicy' ? 'Liberal++' : section === 'adulting' ? 'Adulting' : kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
   }
   function personTile(info, isMe) {
     const t = document.createElement('div');
@@ -342,7 +342,7 @@
       v.autoplay = true; v.muted = true; v.setAttribute('playsinline', '');
       const src = isMe ? stream : (peers.get(info.sid) || {}).stream;
       if (src) { v.srcObject = src; v.play().catch(() => {}); }
-      if (isMe) v.classList.toggle('mirror', facing === 'user');
+      if (isMe) { v.classList.add('self-video'); v.classList.toggle('mirror', OC.mirrorSelf() && facing === 'user'); }
       wrap.appendChild(v);
     }
     const name = document.createElement('div'); name.className = 'person-name'; name.textContent = isMe ? `${info.name} (you)` : info.name;
@@ -481,4 +481,8 @@
 
   Object.assign(OC, { openRooms, joinRoom: join, leaveRoom: () => leave(true), inRoom: () => !!current });
   Object.defineProperty(OC, 'roomKind', { get: () => section, configurable: true });
+  const gateOk = sp => { try { return sessionStorage.getItem('ochena.18.' + sp) === '1'; } catch { return false; } };
+  OC.roomStream = () => stream;
+  OC.refreshMirror = () => document.querySelectorAll('#roomPeople video.self-video').forEach(v => v.classList.toggle('mirror', OC.mirrorSelf() && facing === 'user'));
+  $('spaceChatBtn').onclick = () => { if (SPACE_OF[section]) OC.startSpaceChat(SPACE_OF[section]); };
 })();
