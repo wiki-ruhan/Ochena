@@ -120,6 +120,25 @@
     $('dmTypingText').textContent = `${openWith.username} is typing…`;
     $('dmLabel').value = openWith.label || 'friend';
   }
+  // Export the whole saved conversation as a text file
+  $('dmExport').onclick = () => {
+    if (!openWith) return;
+    const f = openWith, all = [];
+    const btn = $('dmExport'); btn.disabled = true; btn.textContent = 'Saving…';
+    const done = () => { btn.disabled = false; btn.textContent = 'Export'; };
+    const page = before => socket.emit('dm-history', { with: f.id, before }, r => {
+      const msgs = (r && r.messages) || [];
+      all.unshift(...msgs);
+      if (msgs.length === 50 && all.length < 5000) { page(msgs[0].at); return; }
+      if (!all.length) { OC.toast('Nothing to export yet'); done(); return; }
+      const lines = [`Ochena chat with ${f.username}`, `Saved on ${new Date().toLocaleString()}`, ''];
+      all.forEach(m => lines.push(`[${timeOf(m.at)}] ${m.from === myId() ? 'You' : f.username}: ${m.body}`));
+      OC.downloadText(`Ochena chat with ${OC.safeName(f.username)} ${new Date().toISOString().slice(0, 10)}.txt`, lines.join('\n'));
+      OC.toast(`Saved ${all.length} messages to your downloads`);
+      done();
+    });
+    page(null);
+  };
   $('dmLabel').onchange = () => {
     if (!openWith) return;
     const label = $('dmLabel').value, f = openWith;

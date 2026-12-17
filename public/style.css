@@ -1038,3 +1038,145 @@ body[data-screen="help"]{--nav-h:68px}
   .ep-grid.stickers{max-height:190px;grid-template-columns:repeat(4,1fr)}
 }
 .howto code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--surface-2);border:1px solid var(--line);padding:0 5px;border-radius:5px}
+
+/* =========================================================
+   v12: gender ring, purpose wheel, cleaner chat, stage rooms
+   ========================================================= */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ---- who is here: girls / boys ring ---- */
+.who-here{display:grid;grid-template-columns:auto 1fr;gap:14px 22px;align-items:center;margin:6px 0 4px;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
+.ring-wrap{position:relative;width:128px;height:128px}
+.gender-ring{width:100%;height:100%;transform:rotate(-90deg)}
+.gender-ring circle{fill:none;stroke-width:13;stroke-linecap:butt;transition:stroke-dasharray .8s cubic-bezier(.2,.7,.2,1),stroke-dashoffset .8s cubic-bezier(.2,.7,.2,1)}
+.ring-track{stroke:var(--surface-2)}
+.ring-girls{stroke:#C0607F}
+.ring-boys{stroke:#3E7CB1}
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.ring-center b{font-family:var(--serif);font-weight:600;font-size:1.7rem}
+.ring-center span{font-size:.78rem;color:var(--slate)}
+.gender-legend{margin:0;display:flex;flex-direction:column;gap:8px}
+.gl{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.92rem}
+.gl dt{display:flex;align-items:center;gap:8px;color:var(--slate)}
+.gl dt i{width:11px;height:11px;border-radius:50%}
+.gl.girls dt i{background:#C0607F}.gl.boys dt i{background:#3E7CB1}.gl.unsaid dt i{background:var(--line)}
+.gl dd{margin:0;display:flex;align-items:baseline;gap:8px}
+.gl dd b{font-family:var(--serif);font-size:1.2rem;font-variant-numeric:tabular-nums}
+.gl dd span{font-size:.8rem;color:var(--slate);min-width:36px;text-align:right}
+.who-facts{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;border-top:1px solid var(--line-2);padding-top:12px}
+.who-facts p{margin:0;display:flex;flex-direction:column;gap:2px}
+.who-facts b{font-family:var(--serif);font-weight:600;font-size:1.35rem;color:#C0607F}
+.who-facts p:last-child b{color:var(--green)}
+.who-facts span{font-size:.8rem;color:var(--slate);line-height:1.3}
+@media (max-width:420px){ .who-here{grid-template-columns:1fr;justify-items:center} .gender-legend{width:100%} }
+
+/* ---- tap your avatar to change it ---- */
+.face-btn{border:0;cursor:pointer;position:relative;padding:0;font:inherit}
+.face-btn::after{content:"";position:absolute;right:-2px;bottom:-2px;width:24px;height:24px;border-radius:50%;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23A47425' d='M3 17.2V21h3.8l11-11-3.8-3.8-11 11ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8L20.7 7Z'/%3E%3C/svg%3E") center/14px no-repeat;border:1px solid var(--line);box-shadow:var(--shadow)}
+.face-btn:focus-visible{outline:none;box-shadow:var(--focus)}
+.avatar-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 16px}
+.avatar-grid .avatar-opt{aspect-ratio:1;width:100%}
+
+/* ---- I'm here for: a wheel over the Ochena painting ---- */
+.wheel{position:relative;height:236px;border-radius:20px;overflow:hidden;background:#0A1424 url("/logo-512.png") 105% 50%/300px no-repeat;isolation:isolate}
+.wheel::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,20,36,.92) 0%,rgba(10,20,36,.78) 55%,rgba(10,20,36,.35) 100%);z-index:0}
+.wheel-glass{position:absolute;left:10px;right:64px;top:50%;height:52px;margin-top:-26px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);z-index:1;pointer-events:none}
+.seg.wheel-list{position:relative;z-index:2;display:block;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;padding:92px 64px 92px 22px;scrollbar-width:none;background:none;border:0;border-radius:0;gap:0;-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 30%,#000 70%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0%,#000 30%,#000 70%,transparent 100%)}
+.seg.wheel-list::-webkit-scrollbar{display:none}
+.seg.wheel-list button{display:block;width:100%;height:52px;scroll-snap-align:center;border:0;background:none!important;color:#fff!important;text-align:left;font-family:var(--serif);font-weight:500;font-size:calc(1.55rem - var(--d,1) * .3rem);opacity:calc(1 - var(--d,1) * .3);transition:font-size .15s ease,opacity .15s ease;padding:0 12px;cursor:pointer;box-shadow:none!important;white-space:nowrap}
+.seg.wheel-list button[aria-checked="true"]{opacity:1}
+.seg.wheel-list button[aria-checked="true"]::before{content:"";display:inline-block;width:18px;height:2px;background:#D2A257;vertical-align:middle;margin-right:10px;border-radius:2px}
+.seg.wheel-list button:focus-visible{outline:2px solid #D2A257;outline-offset:-4px;border-radius:12px}
+.wheel-arrows{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:3}
+.wheel-arrows .round{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;width:42px;height:42px}
+.wheel-arrows .round svg{fill:#fff}
+
+/* ---- looking for ---- */
+.look-seg{grid-template-columns:repeat(3,1fr)}
+.look-seg .strict{grid-column:1/-1}
+.bottom-prefs{margin:18px 0 4px}
+
+/* ---- online board: last on the page, tidy equal tiles ---- */
+@media (max-width:899px){
+  #home > .home-grid > .forms{order:2}
+  #home > .board{order:3}
+}
+.board{overflow:hidden}
+.board-filter{display:grid;grid-template-columns:repeat(4,1fr);margin:0 0 12px}
+.people{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.person-tile{min-width:0;height:100%;padding:12px 6px 10px}
+.person-tile b{display:block;width:100%;text-align:center}
+.person-tile small{display:block;width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:600px){
+  .people{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .person-tile{padding:10px 4px 8px;border-radius:14px}
+  .tile-face .face{width:44px;height:44px}
+  .person-tile b{font-size:.84rem}
+  .person-tile small{font-size:.72rem}
+}
+
+/* ---- cleaner chat ---- */
+.actions{grid-template-columns:48px 1.5fr 1fr 1fr}
+.menu-pill{position:relative;justify-content:center;padding:0}
+.menu-pill svg{width:22px;height:22px}
+.menu-dot{position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--brass)}
+.chat-menu{display:flex;flex-direction:column;gap:12px;max-height:92dvh;overflow-y:auto}
+.perm-bar.in-menu{display:grid;grid-template-columns:1fr;gap:12px;border:1px solid var(--line);border-radius:16px;padding:14px;margin:0;background:var(--surface-2)}
+.perm-bar.in-menu .switch{font-size:.95rem}
+.perm-bar.in-menu .their-perms{flex-wrap:wrap}
+.menu-actions{display:flex;flex-direction:column;gap:6px}
+.menu-row{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer}
+.menu-row svg{width:22px;height:22px;fill:currentColor;flex:none;color:var(--green)}
+.menu-row span{display:flex;flex-direction:column}
+.menu-row small{color:var(--slate);font-size:.8rem}
+.menu-row.danger{color:var(--red)}
+.menu-row.danger svg{color:var(--red)}
+.menu-row:disabled{opacity:.5;cursor:not-allowed}
+#chat .perm-bar:not(.in-menu){display:none}
+/* male tag blue, female tag pink */
+.tag.g-male{background:#DCE8F4;color:#21507A;border-color:transparent}
+.tag.g-female{background:#F6DFE8;color:#8A3556;border-color:transparent}
+html[data-theme="dark"] .tag.g-male{background:#1C3247;color:#A9CBEA}
+html[data-theme="dark"] .tag.g-female{background:#3A2030;color:#F0B5CA}
+/* talking to a girl: a soft pink glow */
+#chat.with-her .chatbox{background:radial-gradient(120% 70% at 50% 0%,rgba(214,120,160,.20) 0%,rgba(214,120,160,.07) 45%,transparent 75%),var(--surface);border-color:rgba(192,96,127,.35);transition:background .6s ease}
+#chat.with-her .messages{background:transparent}
+#chat.with-her .partner-bar{box-shadow:0 0 0 1px rgba(192,96,127,.25),0 10px 30px rgba(192,96,127,.12)}
+/* games bar: a handle to swipe it down */
+.quick-handle{display:flex;justify-content:center;align-items:center;width:100%;height:16px;border:0;background:var(--surface);border-top:1px solid var(--line);cursor:pointer;padding:0}
+.quick-handle i{width:40px;height:4px;border-radius:4px;background:var(--line);transition:background .2s ease}
+.quick-handle:hover i{background:var(--slate)}
+.quick-handle + .quick{border-top:0}
+#chat.quick-off .quick{display:none}
+#chat.quick-off .quick-handle{height:20px}
+#chat.quick-off .quick-handle::after{content:"Games";font-size:.72rem;color:var(--slate);margin-left:8px}
+#chat .quick-handle[hidden]{display:none}
+/* while typing on a phone the top bar steps aside */
+body.typing-mode .topbar{display:none}
+body.typing-mode{--top-h:0px}
+body.typing-mode #chat.active{padding-top:8px}
+/* reconnecting banner */
+.reconnecting{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:120;display:flex;align-items:center;gap:10px;background:var(--g-ink);color:#fff;border-radius:999px;padding:9px 18px;font-size:.86rem;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:upIn .3s ease}
+.reconnecting[hidden]{display:none}
+.reconnecting i{width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .8s linear infinite}
+
+/* ---- rooms: stage, waiting list, listeners, history ---- */
+.stage-label,.waiting h3,.audience h3,.room-history h3{font-size:.86rem;font-weight:600;color:var(--slate);margin:14px 0 8px}
+.waiting ul,.room-history ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.waiting li{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:8px 10px;background:var(--brass-tint)}
+.waiting li b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm-btn{padding:7px 12px;font-size:.82rem;min-height:36px}
+.audience-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.person.listener .person-face{width:52px;height:52px}
+.person.listener .face{width:44px;height:44px}
+.person.listener .person-name{font-size:.8rem}
+.hand-badge{font-size:.7rem;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--brass-tint);color:var(--brass-ink)}
+.host-tools{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:4px}
+.host-tools .kick{position:static}
+.stage-btn{color:var(--green-ink)!important}
+.hand-btn[aria-pressed="true"]{background:var(--brass-tint);border-color:var(--brass)}
+#roomMute:disabled{opacity:.45;cursor:not-allowed}
+.room-history{margin-top:22px}
+.room-history li{display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line-2);padding:8px 2px}
+.room-history li b{font-weight:600}
+.room-history li small{color:var(--slate);font-size:.8rem}

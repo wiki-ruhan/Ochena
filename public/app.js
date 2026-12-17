@@ -2,6 +2,7 @@
   'use strict';
 
   const $ = id => document.getElementById(id);
+  const OC = window.OC = window.OC || {}; // shared with rooms.js and friends.js
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } },
@@ -16,7 +17,7 @@
     else el.textContent = '?';
     el.classList.toggle('female', gender === 'female'); // pink profile picture for women
   }
-  const PURPOSE_LABEL = { adda: 'Adda', casual: 'Casual', bored: 'Bored', buddy: 'Buddy Talking' };
+  const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { chatty: 'Feeling chatty', bored: 'Bored', curious: 'Curious', chill: 'Chilling', 'need-advice': 'Needs advice', 'night-owl': 'Night owl', 'just-listening': 'Listening' };
   const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
@@ -75,7 +76,13 @@
     deviceId = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
     store.set('ochena.device', deviceId);
   }
-  const socket = io({ auth: cb => cb({ token, name: savedName, device: deviceId }), transports: ['websocket', 'polling'] });
+  let resumeKey = null;
+  try { resumeKey = sessionStorage.getItem('ochena.resume'); } catch { /* private mode */ }
+  if (!resumeKey || !/^[a-z0-9]{24,48}$/i.test(resumeKey)) {
+    resumeKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    try { sessionStorage.setItem('ochena.resume', resumeKey); } catch { /* private mode */ }
+  }
+  const socket = io({ auth: cb => cb({ token, name: savedName, device: deviceId, resume: resumeKey }), transports: ['websocket', 'polling'] });
 
   async function api(path, body) {
     const opts = { method: body ? 'POST' : 'GET', headers: {} };
@@ -103,11 +110,32 @@
     };
   }
 
+  let wasDisconnected = false;
   socket.on('connect', () => {
     socket.emit('device', deviceInfo());
     sendPresence();
-    if (chatState !== 'idle') find();
+    hideReconnecting();
   });
+  // back after a drop: the server kept our chat (and sends what we missed)
+  socket.on('resumed', r => {
+    wasDisconnected = false;
+    if (chatState === 'chatting' && !r.chatting) return; // a buffered "partner-left" follows
+    if (chatState === 'searching' && !r.chatting) find();
+  });
+  // the server started a new session for us: the old chat could not be kept
+  socket.on('session-new', () => {
+    if (!wasDisconnected) return;
+    wasDisconnected = false;
+    if (OC.inRoom && OC.inRoom()) OC.roomLost();
+    if (chatState !== 'idle') {
+      if (partner) addSys('The connection was lost for too long, so this chat ended.');
+      endCallLocal(null);
+      partner = null; renderPartner();
+      find();
+    }
+  });
+  socket.on('partner-away', () => { if (partner) addSys(`${partner.name}'s connection dropped. Waiting for them to come back…`); });
+  socket.on('partner-back', () => { if (partner) addSys(`${partner.name} is back.`, 'common'); });
   socket.on('hello', h => {
     me = h;
     if (token && !h.registered) { token = null; account = null; store.del('ochena.token'); } // expired login
@@ -123,17 +151,17 @@
   });
   socket.on('banned', () => goHome("You've been temporarily blocked after multiple reports."));
   socket.on('disconnect', reason => {
-    if (chatState !== 'idle' && reason !== 'io client disconnect') {
-      endCallLocal(null);
-      setChatState('searching');
-      partner = null; renderPartner();
-      setSearchText('Connection lost', 'Reconnecting…');
-    }
+    if (reason === 'io client disconnect') return;
+    wasDisconnected = true;
+    if (chatState !== 'idle' || (OC.inRoom && OC.inRoom())) showReconnecting();
   });
+  function showReconnecting() { $('reconnecting').hidden = false; }
+  function hideReconnecting() { $('reconnecting').hidden = true; }
 
   function reconnectSocket() { socket.disconnect(); socket.connect(); }
 
   function renderIdentity() {
+    if (!account && Number.isInteger(prefs.avatar)) me.avatar = prefs.avatar;
     sendPresence();
     const myName = account ? account.username : (savedName || me.name || '');
     setFace($('meFace'), me.avatar, prefs.gender); $('meName').textContent = myName || 'You';
@@ -141,7 +169,7 @@
     setFace($('youFace'), me.avatar, prefs.gender);
     setFace($('searchFace'), me.avatar, prefs.gender);
     const gi = $('guestNameInput');
-    if (document.activeElement !== gi) gi.value = savedName;
+    if (document.activeElement !== gi && savedName) gi.value = savedName; // never blank a name that is still being saved
     const loggedIn = !!account;
     $('tabs').hidden = loggedIn;
     document.querySelectorAll('[data-panel]').forEach(p => {
@@ -151,7 +179,7 @@
       setFace($('accFace'), account.avatar, prefs.gender);
       $('accName').textContent = account.username;
     }
-    $('pfAvatarBlock').hidden = !loggedIn;
+    $('pfAvatarBlock').hidden = false;
     renderAvatarPick();
   }
 
@@ -243,13 +271,13 @@
     clearTimeout(nameTimer);
     const v = $('guestNameInput').value.trim();
     const hint = $('guestHint');
-    if (v.length < 2) { hint.className = 'field-hint'; hint.textContent = 'Your name stays the same on this device. Create an account to also pick your avatar.'; return; }
+    if (v.length < 2) { hint.className = 'field-hint'; hint.textContent = ''; return; }
     nameTimer = setTimeout(async () => {
       const r = await setName(v);
       if ($('guestNameInput').value.trim() !== v) return;
       if (r.ok) {
         savedName = r.name; store.set('ochena.name', savedName); me.name = r.name;
-        hint.className = 'field-hint ok'; hint.textContent = `People will see you as ${r.name}.`;
+        hint.className = 'field-hint'; hint.textContent = '';
         renderIdentity();
       } else { hint.className = 'field-hint bad'; hint.textContent = r.error; }
     }, 500);
@@ -269,25 +297,29 @@
   }
 
   function renderAvatarPick() {
-    const box = $('avatarPick');
-    box.innerHTML = '';
-    if (!account) return;
-    AVATARS.forEach((a, i) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'avatar-opt'; setFace(b, i, prefs.gender);
-      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === account.avatar));
-      b.setAttribute('aria-label', AVATAR_NAMES[i]);
-      b.onclick = () => {
-        account.avatar = i; me.avatar = i;
-        renderIdentity(); profileChanged();
-      };
-      box.appendChild(b);
+    [$('avatarPick'), $('avatarGrid')].forEach(box => {
+      box.innerHTML = '';
+      AVATARS.forEach((a, i) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'avatar-opt'; setFace(b, i, prefs.gender);
+        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(i === me.avatar));
+        b.setAttribute('aria-label', AVATAR_NAMES[i]);
+        b.onclick = () => chooseAvatar(i);
+        box.appendChild(b);
+      });
     });
   }
 
   const SEGS = [['genderSeg', 'gender', true], ['purposeSeg', 'purpose', false], ['matchSeg', 'matchWith', false]];
   function renderSegs() {
-    SEGS.forEach(([id, key]) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(prefs[key] === b.dataset.v))));
+    SEGS.forEach(([id, key]) => $(id).querySelectorAll('button').forEach(b => {
+      const on = prefs[key] === b.dataset.v;
+      if (b.getAttribute('role') === 'radio') { b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+      else b.setAttribute('aria-pressed', String(on));
+    }));
+    $('matchHint').textContent = prefs.matchWith === 'strict-female'
+      ? 'Only girls. If no girl is free, you keep waiting until one is.'
+      : "If no one like that is online, you'll be matched with anyone after a few seconds.";
   }
   SEGS.forEach(([id, key, allowEmpty]) => {
     $(id).querySelectorAll('button').forEach(b => {
@@ -296,10 +328,12 @@
         if (allowEmpty && prefs[key] === v) v = null;
         prefs[key] = v; savePrefs(); renderSegs(); profileChanged(); sendPresence();
         if (key === 'gender') renderIdentity();
+        if (key === 'purpose') centerWheel(true);
       };
     });
   });
 
+  if (prefs.purpose === 'buddy') { prefs.purpose = 'vai'; savePrefs(); }
   // Interests: tap to pick from the list (up to 5); no free typing
   const ICHIPS = [...document.querySelectorAll('#ichips .ichip')];
   const ALLOWED_INTERESTS = ICHIPS.map(c => c.dataset.i);
@@ -440,7 +474,7 @@
   }
   const findPayload = () => ({
     gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
-    avatar: account ? account.avatar : undefined, perms: myPerms,
+    avatar: account ? account.avatar : (Number.isInteger(prefs.avatar) ? prefs.avatar : undefined), perms: myPerms,
     age: prefs.age || null, city: prefs.city || null, lang: prefs.lang || null, mood: prefs.mood || null,
   });
   function find() {
@@ -492,7 +526,7 @@
     tags.innerHTML = '';
     if (on) {
       if (partner.friend) addTag('Friend', true);
-      if (partner.gender) addTag(GENDER_LABEL[partner.gender]);
+      if (partner.gender) addTag(GENDER_LABEL[partner.gender], false, 'g-' + partner.gender);
       if (partner.age) addTag(String(partner.age));
       if (partner.city) addTag(partner.city, partner.city === prefs.city);
       if (partner.purpose) addTag(PURPOSE_LABEL[partner.purpose], partner.purpose === prefs.purpose);
@@ -501,10 +535,12 @@
     } else {
       addTag(chatState === 'searching' ? 'Searching…' : 'Not connected');
     }
-    function addTag(text, hot) {
+    function addTag(text, hot, extra) {
       const t = document.createElement('span');
-      t.className = 'tag' + (hot ? ' hot' : ''); t.textContent = text; tags.appendChild(t);
+      t.className = 'tag' + (hot ? ' hot' : '') + (extra ? ' ' + extra : ''); t.textContent = text; tags.appendChild(t);
     }
+    chatEl.classList.toggle('with-her', !!(on && partner.gender === 'female'));
+    keepAlive(on || chatState === 'searching');
     const callsOk = on && partner.perms.calls;
     const mediaOk = on && partner.perms.media;
     callBtn.disabled = !on || callState !== 'none';
@@ -1184,6 +1220,144 @@
   msgInput.addEventListener('keydown', e => { if (e.key === 'Escape') { if (editing || replyTo) clearReply(); closeEmoji(); } });
 
   // =====================================================================
+  // v12: avatar picker, purpose wheel, chat menu, export, typing mode,
+  // games bar that swipes away, keep-alive in the background
+  // =====================================================================
+  function chooseAvatar(i) {
+    me.avatar = i;
+    if (account) { account.avatar = i; profileChanged(); }
+    else { prefs.avatar = i; savePrefs(); }
+    renderIdentity();
+    if (partner) socket.emit('presence', { avatar: i });
+  }
+  $('guestFace').onclick = () => { renderAvatarPick(); $('avatarSheet').classList.add('open'); };
+  $('avatarDone').onclick = () => $('avatarSheet').classList.remove('open');
+  $('avatarSheet').addEventListener('click', e => { if (e.target.id === 'avatarSheet') $('avatarSheet').classList.remove('open'); });
+
+  // "I'm here for" wheel: scroll or tap; the item in the middle is chosen
+  const wheel = $('purposeSeg');
+  const wheelItems = () => [...wheel.querySelectorAll('[data-v]')];
+  function centerWheel(smooth) {
+    const b = wheel.querySelector(`[data-v="${prefs.purpose}"]`);
+    if (!b) return;
+    wheel.scrollTo({ top: b.offsetTop - (wheel.clientHeight - b.offsetHeight) / 2, behavior: smooth ? 'smooth' : 'auto' });
+    paintWheel();
+  }
+  function paintWheel() {
+    const mid = wheel.scrollTop + wheel.clientHeight / 2;
+    wheelItems().forEach(b => {
+      const d = Math.abs(b.offsetTop + b.offsetHeight / 2 - mid) / b.offsetHeight;
+      b.style.setProperty('--d', Math.min(d, 3).toFixed(2));
+    });
+  }
+  let wheelTimer = null;
+  wheel.addEventListener('scroll', () => {
+    paintWheel();
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => {
+      const mid = wheel.scrollTop + wheel.clientHeight / 2;
+      let best = null, bd = Infinity;
+      wheelItems().forEach(b => { const d = Math.abs(b.offsetTop + b.offsetHeight / 2 - mid); if (d < bd) { bd = d; best = b; } });
+      if (best && best.dataset.v !== prefs.purpose) { prefs.purpose = best.dataset.v; savePrefs(); renderSegs(); profileChanged(); sendPresence(); }
+    }, 140);
+  }, { passive: true });
+  const stepWheel = dir => {
+    const list = wheelItems(), i = list.findIndex(b => b.dataset.v === prefs.purpose);
+    const n = list[Math.max(0, Math.min(list.length - 1, i + dir))];
+    if (n) n.click();
+  };
+  $('wheelUp').onclick = () => stepWheel(-1);
+  $('wheelDown').onclick = () => stepWheel(1);
+  wheel.addEventListener('keydown', e => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); stepWheel(-1); wheel.querySelector('[aria-checked="true"]')?.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stepWheel(1); wheel.querySelector('[aria-checked="true"]')?.focus(); }
+  });
+  requestAnimationFrame(() => centerWheel(false));
+  new ResizeObserver(() => centerWheel(false)).observe(wheel);
+
+  // ≡ chat menu: permissions, export, profile, report
+  const openMenu = () => $('chatMenu').classList.add('open');
+  const closeMenu = () => $('chatMenu').classList.remove('open');
+  $('chatMenuBtn').onclick = openMenu;
+  $('chatMenuClose').onclick = closeMenu;
+  $('chatMenu').addEventListener('click', e => { if (e.target.id === 'chatMenu') closeMenu(); });
+  $('menuProfile').onclick = () => { closeMenu(); openProfile(); };
+  $('reportBtn').addEventListener('click', closeMenu);
+
+  // export the conversation as a text file, to keep the memory
+  function chatTranscript(box, title) {
+    const lines = [title, `Saved from Ochena on ${new Date().toLocaleString()}`, ''];
+    box.querySelectorAll('.msg, .poll-card, .game-card').forEach(el => {
+      if (el.classList.contains('poll-card')) {
+        lines.push(`[Poll] ${el.querySelector('.poll-q')?.textContent || ''}`);
+        el.querySelectorAll('.poll-opt-btn').forEach(o => lines.push(`   - ${o.querySelector('.plabel').textContent}${o.querySelector('.pwho').textContent ? ' (' + o.querySelector('.pwho').textContent + ')' : ''}`));
+        return;
+      }
+      if (el.classList.contains('game-card')) { lines.push(`[${el.querySelector('.game-title')?.textContent || 'Game'}] ${el.querySelector('.game-body')?.textContent || ''}`); return; }
+      const time = el.querySelector('time')?.textContent || '';
+      const who = el.classList.contains('me') ? 'You' : el.classList.contains('them') ? (el.dataset.who || 'Them') : null;
+      const text = el.dataset.text || el.querySelector('.mtext')?.textContent || el.textContent.trim();
+      if (!who) { lines.push(`   ${text}`); return; }
+      const quote = el.querySelector('.quote span')?.textContent;
+      lines.push(`${time ? '[' + time + '] ' : ''}${who}: ${quote ? '(replying to "' + quote + '") ' : ''}${text}${el.querySelector('.edited') ? ' (edited)' : ''}`);
+    });
+    return lines.join('\n');
+  }
+  function downloadText(name, text) {
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const safeName = n => String(n || 'stranger').replace(/[^A-Za-z0-9 _.-]/g, '').trim() || 'stranger';
+  $('exportChat').onclick = () => {
+    if (!messagesEl.querySelector('.msg.me, .msg.them')) { toast('Nothing to export yet'); return; }
+    const who = partner ? partner.name : 'a stranger';
+    messagesEl.querySelectorAll('.msg.them').forEach(m => { m.dataset.who = who; });
+    const day = new Date().toISOString().slice(0, 10);
+    downloadText(`Ochena chat with ${safeName(who)} ${day}.txt`, chatTranscript(messagesEl, `Ochena chat with ${who}`));
+    toast('Chat saved to your downloads');
+    closeMenu();
+  };
+  OC.chatTranscript = chatTranscript; OC.downloadText = downloadText; OC.safeName = safeName;
+
+  // while typing on a phone, hide the top bar so the chat gets the room
+  const coarse = matchMedia('(pointer: coarse), (max-width: 700px)');
+  msgInput.addEventListener('focus', () => { if (coarse.matches) { document.body.classList.add('typing-mode'); setTimeout(fitViewport, 60); } });
+  msgInput.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== msgInput) { document.body.classList.remove('typing-mode'); fitViewport(); } }, 120); });
+
+  // games bar: swipe it down (or tap the handle) to hide, swipe up to bring it back
+  function setQuick(hidden) {
+    prefs.quickHidden = hidden; savePrefs();
+    chatEl.classList.toggle('quick-off', hidden);
+    $('quickHandle').setAttribute('aria-expanded', String(!hidden));
+    $('quickHandle').setAttribute('aria-label', hidden ? 'Show games' : 'Hide games');
+  }
+  $('quickHandle').onclick = () => setQuick(!prefs.quickHidden);
+  let qy = null;
+  [$('quickBar'), $('quickHandle')].forEach(el => {
+    el.addEventListener('touchstart', e => { qy = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', e => {
+      if (qy === null) return;
+      const dy = e.changedTouches[0].clientY - qy; qy = null;
+      if (dy > 30 && !prefs.quickHidden) setQuick(true);
+      else if (dy < -30 && prefs.quickHidden) setQuick(false);
+    }, { passive: true });
+  });
+  setQuick(!!prefs.quickHidden);
+
+  // keep the connection alive while minimised: a held Web Lock stops Chrome from freezing the tab
+  var releaseLock = null; // var: renderPartner can run before this line
+  function keepAlive(on) {
+    if (on && !releaseLock && navigator.locks) {
+      navigator.locks.request('ochena-live', () => new Promise(res => { releaseLock = res; })).catch(() => {});
+    } else if (!on && releaseLock) { releaseLock(); releaseLock = null; }
+  }
+  OC.keepAlive = keepAlive;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && socket.disconnected) socket.connect(); });
+
+  // =====================================================================
   // Settings: theme, text size, sounds, alerts, starters, sharing
   // =====================================================================
   const SET_DEFAULTS = { theme: 'system', size: 'm', sound: true, notify: false, starters: true };
@@ -1248,6 +1422,26 @@
   function showStats(st) {
     if (!st) return;
     tweenNum('stOnline', st.online); tweenNum('stVisitors', st.visitors); tweenNum('stMatches', st.matches);
+    if (st.gender) {
+      const { male = 0, female = 0, unknown = 0 } = st.gender;
+      const known = male + female;
+      const gp = known ? Math.round((female / known) * 100) : 0, bp = known ? 100 - gp : 0;
+      $('ringGirls').setAttribute('stroke-dasharray', `${gp} ${100 - gp}`);
+      $('ringBoys').setAttribute('stroke-dasharray', `${bp} ${100 - bp}`);
+      $('ringBoys').setAttribute('stroke-dashoffset', String(-gp));
+      $('ringPct').textContent = known ? `${gp}%` : '—';
+      tweenNum('gGirls', female); tweenNum('gBoys', male); tweenNum('gUnsaid', unknown);
+      $('gGirlsPct').textContent = `${gp}%`; $('gBoysPct').textContent = `${bp}%`;
+      $('ringLabel').textContent = `Online now: ${female} girls (${gp}%), ${male} boys (${bp}%), ${unknown} not said`;
+    }
+    $('girlChance').textContent = typeof st.girlChance === 'number' ? `${st.girlChance}%` : '—';
+    $('avgChat').textContent = typeof st.avgChatMs === 'number' ? fmtDuration(st.avgChatMs) : '—';
+  }
+  function fmtDuration(ms) {
+    const s = Math.round(ms / 1000);
+    if (s < 60) return `${s} s`;
+    const m = Math.floor(s / 60), r = s % 60;
+    return m < 60 ? (r ? `${m} min ${r} s` : `${m} min`) : `${Math.floor(m / 60)} h ${m % 60} min`;
   }
   socket.on('stats', showStats);
 
@@ -1257,7 +1451,7 @@
   listedEl.onchange = () => { prefs.listed = listedEl.checked; $('setListed').checked = prefs.listed; savePrefs(); sendPresence(); };
   function sendPresence() {
     const named = !!account || !!savedName;
-    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose, mood: prefs.mood || null, city: prefs.city || null, age: prefs.age || null });
+    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose, mood: prefs.mood || null, city: prefs.city || null, age: prefs.age || null, avatar: !account && Number.isInteger(prefs.avatar) ? prefs.avatar : undefined });
   }
   window.addEventListener('ochena:profile', sendPresence);
 
@@ -1278,10 +1472,21 @@
     document.querySelectorAll('#boardBar i, #sBar i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
     document.querySelectorAll('[data-c]').forEach(b => { b.textContent = c[b.dataset.c]; });
     $('boardChart').setAttribute('aria-label', `${total} online: ${c.free} free, ${c.searching} searching, ${c.chatting} chatting, ${c.room} in rooms`);
-    $('boardEmpty').hidden = r.people.length > 0;
-    renderPeople($('people'), r.people);
+    $('boardEmpty').hidden = filterPeople(r.people).length > 0;
+    lastPeople = r.people;
+    renderPeople($('people'), filterPeople(r.people));
     renderPeople($('sPeople'), r.people);
   }
+  var lastPeople = [], boardFilter = 'all';
+  const filterPeople = list => list.filter(x => boardFilter === 'all' || (boardFilter === 'free' ? x.status === 'free' || x.status === 'searching' : x.gender === boardFilter));
+  document.querySelectorAll('#boardFilter [data-f]').forEach(b => {
+    b.onclick = () => {
+      boardFilter = b.dataset.f;
+      document.querySelectorAll('#boardFilter [data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      renderPeople($('people'), filterPeople(lastPeople));
+      $('boardEmpty').hidden = filterPeople(lastPeople).length > 0;
+    };
+  });
   function renderPeople(box, list) {
     // keep tiles that didn't change so they don't re-animate every refresh
     const old = new Map([...box.children].map(el => [el.dataset.pub, el]));
@@ -2500,7 +2705,6 @@
   }
 
   // ---------- shared with rooms.js and friends.js ----------
-  const OC = window.OC = window.OC || {};
   Object.assign(OC, {
     socket, $, setFace, AVATARS, PURPOSE_LABEL, genId, toast, showScreen, ensureReady, goHome, leaveStranger, renderRichText,
     myName: () => (account ? account.username : savedName || me.name),

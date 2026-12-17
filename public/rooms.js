@@ -7,6 +7,8 @@
   const TOPIC = { adda: 'Adda', music: 'Music', study: 'Study', language: 'Language', games: 'Games', casual: 'Casual' };
 
   let rooms = [];
+  let history = [];            // recently closed public rooms (names only, never the host)
+  let onStage = false, handUp = false;
   let filter = 'all';
   let kind = 'voice';          // 'voice' or 'video'
   let camOff = false, facing = 'user';
@@ -28,13 +30,27 @@
     $('newRoomLabel').textContent = v ? 'Start a video room' : 'Start a voice room';
     $('roomSheetTitle').textContent = v ? 'Start a video room' : 'Start a voice room';
     OC.showScreen($('rooms'));
-    socket.emit('rooms-list', null, r => { rooms = (r && r.rooms) || []; renderList(); });
+    socket.emit('rooms-list', null, r => { rooms = (r && r.rooms) || []; history = (r && r.history) || []; renderList(); });
   }
-  socket.on('rooms-updated', r => { rooms = r.rooms || []; if ($('rooms').classList.contains('active')) renderList(); });
+  socket.on('rooms-updated', r => { rooms = r.rooms || []; history = r.history || history; if ($('rooms').classList.contains('active')) renderList(); });
+  const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  function renderHistory() {
+    const list = history.filter(h => (h.kind || 'voice') === kind).slice(0, 12);
+    $('roomHistory').hidden = !list.length;
+    const ul = $('historyList'); ul.innerHTML = '';
+    list.forEach(h => {
+      const li = document.createElement('li');
+      const b = document.createElement('b'); b.textContent = h.title;
+      const sm = document.createElement('small');
+      sm.textContent = `${TOPIC[h.topic] || 'Room'}, up to ${h.peak} ${h.peak === 1 ? 'person' : 'people'}, closed ${ago(h.closedAt)}`;
+      li.append(b, sm); ul.appendChild(li);
+    });
+  }
 
   function renderList() {
     const box = $('roomList');
     box.innerHTML = '';
+    renderHistory();
     const list = rooms.filter(r => (r.kind || 'voice') === kind && (filter === 'all' || r.topic === filter));
     if (!list.length) {
       const e = document.createElement('div');
@@ -129,7 +145,9 @@
       }
       kind = r.room.kind || 'voice';
       if (!(await getStream(kind === 'video'))) { socket.emit('room-leave'); openRooms(); return; }
-      current = r.room; myId = r.you; muted = false; camOff = false; applyMute();
+      current = r.room; myId = r.you; camOff = false;
+      onStage = current.hostSid === myId; handUp = false; muted = !onStage;
+      applyMute(); applyStage();
       $('roomCam').hidden = $('roomFlip').hidden = kind !== 'video';
       $('roomCam').setAttribute('aria-pressed', 'false');
       if (justCreatedPrivate) setTimeout(() => OC.toast('Private room ready. Tap Invite to share the link.'), 600);
@@ -160,7 +178,8 @@
   $('roomLeave').onclick = () => leave(false);
   $('roomBack').onclick = () => leave(false);
   socket.on('room-kicked', () => { if (!current) return; for (const sid of [...peers.keys()]) dropPeer(sid); clearInterval(levelTimer); releaseStream(); current = null; OC.toast('The host removed you from the room'); openRooms(); });
-  socket.on('disconnect', () => { if (current) { for (const sid of [...peers.keys()]) dropPeer(sid); clearInterval(levelTimer); releaseStream(); current = null; OC.toast('Connection lost. Please rejoin the room.'); openRooms(); } });
+  // a short drop keeps the room (the server holds our place); only a lost session ends it
+  OC.roomLost = () => { if (current) { for (const sid of [...peers.keys()]) dropPeer(sid); clearInterval(levelTimer); releaseStream(); current = null; OC.toast('Connection lost for too long. Please rejoin the room.'); openRooms(); } };
 
   // ---------- people + audio ----------
   async function connect(info, initiator) {
@@ -219,7 +238,38 @@
     updateCount(-1);
     renderPeople();
   });
-  socket.on('room-peer-state', ({ sid, muted: m }) => { const p = peers.get(sid); if (p) { p.info.muted = m; renderPeople(); } });
+  socket.on('room-peer-state', st => {
+    if (!current) return;
+    if (st.sid === myId) {
+      if ('hand' in st) handUp = !!st.hand;
+      if ('stage' in st && !!st.stage !== onStage) {
+        onStage = !!st.stage;
+        if (onStage) { sys('You are on stage. Unmute to talk.'); OC.toast('You are on stage'); }
+        else { muted = true; applyMute(); sys(st.by ? `${st.by} moved you back to the listeners.` : 'You left the stage.'); }
+      }
+      applyStage(); renderPeople();
+      return;
+    }
+    const p = peers.get(st.sid);
+    if (!p) return;
+    ['muted', 'stage', 'hand'].forEach(k => { if (k in st) p.info[k] = st[k]; });
+    if (st.hand && current.hostSid === myId) OC.toast(`${p.info.name} raised a hand`);
+    renderPeople();
+  });
+  // listeners raise a hand; the host invites them up
+  function applyStage() {
+    const host = current && current.hostSid === myId;
+    $('roomMute').disabled = !onStage;
+    $('roomMute').title = onStage ? '' : 'Listeners are muted. Raise your hand to ask to talk.';
+    $('roomHand').hidden = onStage;
+    $('roomHand').textContent = handUp ? 'Lower hand' : 'Raise hand';
+    $('roomHand').setAttribute('aria-pressed', String(handUp));
+    $('roomStepDown').hidden = !onStage || host;
+    if (stream) stream.getVideoTracks().forEach(t => { t.enabled = onStage && !camOff; });
+    $('roomCam').disabled = !onStage;
+  }
+  $('roomHand').onclick = () => { if (!current || onStage) return; socket.emit('room-hand', { up: !handUp }); };
+  $('roomStepDown').onclick = () => { if (current && onStage) socket.emit('room-stage', { sid: myId, on: false }); };
   socket.on('room-host', ({ sid }) => {
     if (!current) return;
     current.hostSid = sid;
@@ -266,7 +316,7 @@
     OC.setFace(f, info.avatar, info.gender);
     const ring = document.createElement('div'); ring.className = 'speak-ring';
     const wrap = document.createElement('div'); wrap.className = 'person-face'; wrap.append(ring, f);
-    if (kind === 'video') {
+    if (kind === 'video' && (info.stage || info.host)) {
       t.classList.add('has-video');
       const v = document.createElement('video');
       v.autoplay = true; v.muted = true; v.setAttribute('playsinline', '');
@@ -278,30 +328,55 @@
     const name = document.createElement('div'); name.className = 'person-name'; name.textContent = isMe ? `${info.name} (you)` : info.name;
     const meta = document.createElement('div'); meta.className = 'person-meta';
     if (info.host) { const h = document.createElement('span'); h.className = 'host-badge'; h.textContent = 'Host'; meta.appendChild(h); }
-    if (info.muted) { const m = document.createElement('span'); m.className = 'muted-badge'; m.textContent = 'Muted'; meta.appendChild(m); }
+    if (info.muted && info.stage) { const m = document.createElement('span'); m.className = 'muted-badge'; m.textContent = 'Muted'; meta.appendChild(m); }
+    if (info.hand && !info.stage) { const m = document.createElement('span'); m.className = 'hand-badge'; m.textContent = 'Hand up'; meta.appendChild(m); }
     t.append(wrap, name, meta);
     if (!isMe && current && current.hostSid === myId) {
+      const tools = document.createElement('div'); tools.className = 'host-tools';
+      const st = document.createElement('button');
+      st.type = 'button'; st.className = 'kick stage-btn';
+      st.textContent = info.stage ? 'Move to listeners' : 'Invite to stage';
+      st.onclick = () => socket.emit('room-stage', { sid: info.sid, on: !info.stage });
       const k = document.createElement('button');
       k.type = 'button'; k.className = 'kick'; k.textContent = 'Remove';
       k.onclick = () => { if (confirm(`Remove ${info.name} from the room?`)) socket.emit('room-kick', { sid: info.sid }); };
-      t.appendChild(k);
+      tools.append(st, k);
+      t.appendChild(tools);
     }
     return t;
   }
   function renderPeople() {
     if (!current) return;
-    const box = $('roomPeople');
-    box.innerHTML = '';
-    const me = { sid: myId, name: OC.myName(), avatar: OC.me.avatar, gender: OC.prefs.gender, muted, host: current.hostSid === myId };
-    const meTile = personTile(me, true);
-    meTile.dataset.sid = 'me';
-    box.appendChild(meTile);
-    peers.forEach(p => {
-      const t = personTile(p.info, false);
-      t.dataset.sid = p.info.sid;
-      p.el = t;
-      box.appendChild(t);
+    const box = $('roomPeople'), aud = $('audienceList'), wl = $('waitingList');
+    box.innerHTML = ''; aud.innerHTML = ''; wl.innerHTML = '';
+    const me = { sid: myId, name: OC.myName(), avatar: OC.me.avatar, gender: OC.prefs.gender, muted, host: current.hostSid === myId, stage: onStage, hand: handUp };
+    const all = [{ info: me, isMe: true }, ...[...peers.values()].map(p => ({ info: p.info, isMe: false, p }))];
+    let listeners = 0;
+    all.forEach(({ info, isMe, p }) => {
+      const t = personTile(info, isMe);
+      t.dataset.sid = isMe ? 'me' : info.sid;
+      if (p) p.el = t;
+      if (info.stage || info.host) box.appendChild(t);
+      else { t.classList.add('listener'); aud.appendChild(t); listeners++; }
     });
+    // waiting list: hands up, oldest first
+    const waiting = all.filter(x => x.info.hand && !x.info.stage);
+    waiting.forEach(({ info, isMe }) => {
+      const li = document.createElement('li');
+      const f = document.createElement('span'); f.className = 'face sm'; OC.setFace(f, info.avatar, info.gender);
+      const n = document.createElement('b'); n.textContent = isMe ? `${info.name} (you)` : info.name;
+      li.append(f, n);
+      if (!isMe && current.hostSid === myId) {
+        const inv = document.createElement('button'); inv.type = 'button'; inv.className = 'btn primary sm-btn'; inv.textContent = 'Invite to stage';
+        inv.onclick = () => socket.emit('room-stage', { sid: info.sid, on: true });
+        li.appendChild(inv);
+      }
+      wl.appendChild(li);
+    });
+    $('waitingBox').hidden = !waiting.length;
+    $('waitingCount').textContent = waiting.length ? `(${waiting.length})` : '';
+    $('audienceBox').hidden = !listeners;
+    $('audienceCount').textContent = listeners ? `(${listeners})` : '';
     renderHead();
   }
   const buf = new Uint8Array(512);
@@ -326,15 +401,15 @@
     $('roomMute').setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
   }
   $('roomMute').onclick = () => {
-    if (!current) return;
+    if (!current || !onStage) return;
     muted = !muted; applyMute();
     socket.emit('room-state', { muted });
     renderPeople();
   };
   $('roomCam').onclick = () => {
-    if (!stream) return;
+    if (!stream || !onStage) return;
     camOff = !camOff;
-    stream.getVideoTracks().forEach(t => { t.enabled = !camOff; });
+    stream.getVideoTracks().forEach(t => { t.enabled = !camOff && onStage; });
     $('roomCam').setAttribute('aria-pressed', String(camOff));
   };
   $('roomFlip').onclick = async () => {
