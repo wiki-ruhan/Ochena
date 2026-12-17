@@ -171,7 +171,7 @@ function fileStore(dir) {
   let nextId = 1;
   let social = { friends: [], dms: [], labels: {} };
   const statsFile = path.join(dir, 'stats.json');
-  let stats = { visitors: [], matches: 0 };
+  let stats = { visitors: [], matches: 0, chat_ms: 0, chats_ended: 0 };
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
   function save() { write(usersFile, users); }
   function saveSocial() { write(socialFile, social); }
@@ -185,12 +185,12 @@ function fileStore(dir) {
       if (fs.existsSync(socialFile)) social = { labels: {}, ...JSON.parse(fs.readFileSync(socialFile, 'utf8')) };
       if (fs.existsSync(statsFile)) stats = { visitors: [], matches: 0, ...JSON.parse(fs.readFileSync(statsFile, 'utf8')) };
     },
-    async getStats() { return { visitors: stats.visitors.length, matches: stats.matches }; },
+    async getStats() { return { visitors: stats.visitors.length, matches: stats.matches, chat_ms: stats.chat_ms || 0, chats_ended: stats.chats_ended || 0 }; },
     async addVisitor(hash) {
       if (stats.visitors.includes(hash)) return false;
       stats.visitors.push(hash); write(statsFile, stats); return true;
     },
-    async incStat(key, n) { if (key === 'matches') { stats.matches += n; write(statsFile, stats); } },
+    async incStat(key, n) { if (['matches', 'chat_ms', 'chats_ended'].includes(key)) { stats[key] = (stats[key] || 0) + n; write(statsFile, stats); } },
     async addFriend(a, b) { const k = pairKey(a, b); if (!social.friends.includes(k)) { social.friends.push(k); saveSocial(); } },
     async removeFriend(a, b) {
       const k = pairKey(a, b);

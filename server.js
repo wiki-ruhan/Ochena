@@ -18,12 +18,13 @@ const MAX_REQUESTS = 5;                   // permission (call, media, link) requ
 
 const AVATAR_COUNT = 12;
 const GENDERS = ['male', 'female', 'other'];
-const PURPOSES = ['adda', 'casual', 'bored', 'buddy'];
-const MATCH_WITH = ['anyone', 'male', 'female'];
+const PURPOSES = ['sweet', 'spicy', 'adda', 'casual', 'bored', 'vai', 'meye', 'chele', 'moja'];
+const OLD_PURPOSE = { buddy: 'vai' };
+const MATCH_WITH = ['anyone', 'male', 'female', 'strict-female'];
 // Interests are picked from this list only (no free text)
-const INTERESTS = ['movies', 'music', 'coding', 'engineering', 'cricket', 'football', 'gaming', 'anime', 'books', 'travel',
-  'food', 'photography', 'art', 'fitness', 'study', 'business', 'technology', 'fashion', 'languages', 'poetry',
-  'science', 'cars', 'nature', 'pets', 'memes', 'cooking', 'dance', 'history', 'startups', 'singing'];
+const INTERESTS = ['movies', 'music', 'engineering', 'cricket', 'football', 'gaming', 'anime', 'books', 'travel',
+  'food', 'photography', 'art', 'fitness', 'study', 'business', 'technology', 'fashion', 'poetry',
+  'cars', 'nature', 'memes', 'history', 'singing'];
 const CITIES = ['Dhaka', 'Chattogram', 'Sylhet', 'Rajshahi', 'Khulna', 'Barishal', 'Rangpur', 'Mymensingh', 'Cumilla', 'Gazipur',
   'Narayanganj', 'Bogura', 'Dinajpur', "Cox's Bazar", 'Jashore', 'Outside Bangladesh'];
 const LANGS = ['english', 'bangla', 'banglish'];
@@ -64,7 +65,7 @@ function cleanProfile(d = {}) {
     : [];
   return {
     gender: GENDERS.includes(d.gender) ? d.gender : null,
-    purpose: PURPOSES.includes(d.purpose) ? d.purpose : 'casual',
+    purpose: PURPOSES.includes(d.purpose) ? d.purpose : (OLD_PURPOSE[d.purpose] || 'casual'),
     matchWith: MATCH_WITH.includes(d.matchWith) ? d.matchWith : 'anyone',
     interests,
     age: cleanAge(d.age),
@@ -156,7 +157,11 @@ app.post('/api/profile', async (req, res) => {
 app.get('/healthz', (req, res) => res.send('ok'));
 
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024 });
+const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024, pingInterval: 25000, pingTimeout: 50000 });
+// When a phone puts Ochena in the background the connection can drop for a while.
+// We keep the person's chat, room and place for up to AWAY_MS and deliver what they missed when they come back.
+const AWAY_MS = 120000;
+const awayUsers = new Map(); // resume key -> user
 
 // ---------- live state ----------
 const users = new Map();   // socketId -> user
@@ -168,8 +173,28 @@ const userSockets = new Map(); // account id -> Set(socket), for friends + saved
 const crypto = require('crypto');
 const stats = { visitors: 0, matches: 0 }; // loaded from the database on start
 const STATS_SALT = process.env.SESSION_SECRET || 'ochena-local';
-const pubIndex = new Map(); // public id (shown in the online list) -> socket id
-const statsPayload = () => ({ online: users.size, visitors: stats.visitors, matches: stats.matches });
+const pubIndex = new Map(); // public id (shown in the online list) -> user id
+function statsPayload() {
+  const g = { male: 0, female: 0, unknown: 0 };
+  let avail = 0, availF = 0;
+  for (const x of users.values()) {
+    if (x.away) continue;
+    g[x.gender === 'male' || x.gender === 'female' ? x.gender : 'unknown']++;
+    if (!x.partner && !x.room) { avail++; if (x.gender === 'female') availF++; }
+  }
+  const ended = stats.chats_ended || 0;
+  return {
+    online: users.size, visitors: stats.visitors, matches: stats.matches, gender: g,
+    girlChance: avail ? Math.round((availF / avail) * 100) : null,
+    avgChatMs: ended ? Math.round((stats.chat_ms || 0) / ended) : null,
+  };
+}
+// average time two strangers spend together
+function recordChat(ms) {
+  if (!(ms > 3000) || ms > 6 * 3600 * 1000) return;
+  stats.chat_ms = (stats.chat_ms || 0) + ms; stats.chats_ended = (stats.chats_ended || 0) + 1;
+  db.incStat('chat_ms', Math.round(ms)).catch(() => {}); db.incStat('chats_ended', 1).catch(() => {});
+}
 function countMatch() {
   stats.matches++;
   db.incStat('matches', 1).catch(e => console.error('[stats]', e.message));
@@ -213,7 +238,14 @@ const ROOM_TOPICS = ['adda', 'music', 'study', 'language', 'games', 'casual'];
 const rooms = new Map();
 function peerCard(room, sid) {
   const x = users.get(sid), m = room.members.get(sid);
-  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, muted: m.muted, host: room.hostSid === sid };
+  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, muted: m.muted, host: room.hostSid === sid, stage: !!m.stage, hand: !!m.hand };
+}
+// names of rooms that have closed (never who hosted them)
+const roomHistory = [];
+function rememberRoom(r) {
+  if (r.private || !r.peak) return;
+  roomHistory.unshift({ title: r.title, topic: r.topic, kind: r.kind, peak: r.peak, openedAt: r.createdAt, closedAt: Date.now() });
+  roomHistory.length = Math.min(roomHistory.length, 20);
 }
 function roomPeers(room, except) { return [...room.members.keys()].filter(s => s !== except && users.has(s)).map(s => peerCard(room, s)); }
 function roomPublic(room) {
@@ -226,7 +258,7 @@ function roomEmit(room, ev, data, except) { for (const sid of room.members.keys(
 let roomsTimer = null;
 function broadcastRooms() {
   if (roomsTimer) return;
-  roomsTimer = setTimeout(() => { roomsTimer = null; io.emit('rooms-updated', { rooms: roomList() }); }, 400);
+  roomsTimer = setTimeout(() => { roomsTimer = null; io.emit('rooms-updated', { rooms: roomList(), history: roomHistory }); }, 400);
 }
 function leaveRoom(u) {
   const room = rooms.get(u.room);
@@ -234,10 +266,12 @@ function leaveRoom(u) {
   if (!room) return;
   room.members.delete(u.id);
   roomEmit(room, 'room-peer-left', { sid: u.id });
-  if (!room.members.size) rooms.delete(room.id);
+  if (!room.members.size) { rememberRoom(room); rooms.delete(room.id); }
   else if (room.hostSid === u.id) {
     room.hostSid = room.members.keys().next().value;
+    room.members.get(room.hostSid).stage = true; room.members.get(room.hostSid).hand = false;
     roomEmit(room, 'room-host', { sid: room.hostSid });
+    roomEmit(room, 'room-peer-state', { sid: room.hostSid, stage: true, hand: false });
   }
   broadcastRooms();
 }
@@ -293,6 +327,8 @@ function resetPairState(u) {
 }
 function endPair(u) {
   const p = partnerOf(u);
+  if (p && u.pairedAt) recordChat(Date.now() - u.pairedAt);
+  u.pairedAt = null; if (p) p.pairedAt = null;
   resetPairState(u);
   if (p && p.partner === u.id) {
     resetPairState(p);
@@ -303,10 +339,13 @@ function endPair(u) {
 // Gender is a preference, not a filter: we wait a few seconds for someone who fits,
 // then anyone can be matched. Purposes (Adda, Casual...) also mix freely; a shared one just ranks higher.
 const PREF_WAIT_MS = 6000;
-const genderOk = (a, b) => !a.matchWith || a.matchWith === 'anyone' || b.gender === a.matchWith;
+const genderOk = (a, b) => !a.matchWith || a.matchWith === 'anyone' || b.gender === (a.matchWith === 'strict-female' ? 'female' : a.matchWith);
 const patient = (a, now) => now - (a.findAt || 0) >= PREF_WAIT_MS;
+// "Strictly female" never falls back to anyone
+const strictMiss = (a, b) => a.matchWith === 'strict-female' && b.gender !== 'female';
 function canPair(u, o, now) {
   if (avoid(u, o)) return false;
+  if (strictMiss(u, o) || strictMiss(o, u)) return false;
   return (genderOk(u, o) || patient(u, now)) && (genderOk(o, u) || patient(o, now));
 }
 function pairScore(u, o, common) {
@@ -357,6 +396,7 @@ setInterval(() => {
 
 function pairUp(u, o, common, direct) {
   resetPairState(u); resetPairState(o);
+  u.pairedAt = o.pairedAt = Date.now();
   countMatch();
   u.partner = o.id; o.partner = u.id;
   u.lastPartner = o.id; o.lastPartner = u.id;
@@ -399,10 +439,37 @@ io.use(async (socket, next) => {
   } catch (e) { console.error(e); next(new Error('server')); }
 });
 
+function awaySocket(u, real) {
+  return { id: 'away', data: real.data, away: true, emit: (...a) => { if (u.buffer.length < 300) u.buffer.push(a); }, disconnect() {}, join() {}, leave() {} };
+}
+const cleanResume = k => (typeof k === 'string' && /^[a-z0-9]{24,48}$/i.test(k) ? k : null);
+
 io.on('connection', socket => {
   const acct = socket.data.user;
+  const resumeKey = cleanResume(socket.handshake.auth && socket.handshake.auth.resume);
+  const back = resumeKey && awayUsers.get(resumeKey);
+  if (back && (back.userId || null) === (acct ? acct.id : null)) {
+    awayUsers.delete(resumeKey);
+    clearTimeout(back.awayTimer);
+    back.socket = socket; back.away = false;
+    if (back.userId) {
+      if (!userSockets.has(back.userId)) userSockets.set(back.userId, new Set());
+      userSockets.get(back.userId).add(socket);
+    }
+    socket.emit('hello', { name: back.name, avatar: back.avatar, registered: !!acct, named: true });
+    socket.emit('online', users.size);
+    socket.emit('stats', statsPayload());
+    socket.emit('you-pub', back.pub);
+    const missed = back.buffer.splice(0);
+    socket.emit('resumed', { chatting: !!back.partner, partner: back.partner && users.get(back.partner) ? publicProfile(users.get(back.partner)) : null, room: back.room || null, missed: missed.length });
+    for (const a of missed) socket.emit(...a);
+    const p = partnerOf(back);
+    if (p) p.socket.emit('partner-back');
+    attach(socket, back);
+    return;
+  }
   const u = {
-    id: socket.id, socket, ip: socket.data.ip,
+    id: 'u' + crypto.randomBytes(8).toString('hex'), socket, ip: socket.data.ip, resume: resumeKey, buffer: [], away: false,
     userId: acct ? acct.id : null,
     name: acct ? acct.username : (socket.data.guestName || guestName()),
     avatar: acct ? acct.avatar : randomAvatar(),
@@ -416,7 +483,7 @@ io.on('connection', socket => {
   u.listed = false;          // shown in "Online now" only after the person's app says so (they can turn it off)
   u.outInvite = null;        // { to: pub, timer }
   u.inviteWindow = { start: Date.now(), count: 0 };
-  pubIndex.set(u.pub, socket.id);
+  pubIndex.set(u.pub, u.id);
   const dev = socket.handshake.auth && socket.handshake.auth.device;
   if (typeof dev === 'string' && /^[a-z0-9]{16,40}$/i.test(dev)) {
     const hash = crypto.createHash('sha256').update(STATS_SALT + ':' + dev).digest('hex').slice(0, 32);
@@ -424,7 +491,7 @@ io.on('connection', socket => {
     db.addVisitor(hash).then(isNew => { if (isNew) stats.visitors++; }, e => console.error('[stats]', e.message));
   }
   resetPairState(u);
-  users.set(socket.id, u);
+  users.set(u.id, u);
   if (u.userId) {
     const first = !userSockets.has(u.userId);
     if (first) userSockets.set(u.userId, new Set());
@@ -436,12 +503,30 @@ io.on('connection', socket => {
   socket.emit('online', users.size);
   socket.emit('stats', statsPayload());
   socket.emit('you-pub', u.pub);
+  attach(socket, u);
+  socket.emit('session-new');
+});
 
+function finishLeaving(u) {
+  // the full goodbye: used when someone closes Ochena, or stays away too long
+  for (const x of users.values()) if (x.outInvite && pubIndex.get(x.outInvite.to) === u.id) { clearTimeout(x.outInvite.timer); x.outInvite = null; x.socket.emit('direct-expired', { to: u.pub, name: u.name }); }
+  if (u.outInvite) { clearTimeout(u.outInvite.timer); const t = users.get(pubIndex.get(u.outInvite.to)); if (t) t.socket.emit('direct-cancelled', { from: u.pub }); u.outInvite = null; }
+  pubIndex.delete(u.pub);
+  endPair(u);
+  removeFromQueue(u.id);
+  if (u.room) leaveRoom(u);
+  if (u.userId && !userSockets.has(u.userId)) notifyFriends(u.userId, false);
+  users.delete(u.id);
+  if (![...users.values()].some(o => o.name === u.name)) onlineNames.delete(u.name);
+}
+
+function attach(socket, u) {
   // ----- "Online now" list + tap to connect -----
   socket.on('presence', (d = {}) => {
     u.listed = !!d.listed;
     if (d.gender === 'male' || d.gender === 'female' || d.gender === null) u.gender = d.gender;
-    if (['adda', 'casual', 'bored', 'buddy'].includes(d.purpose)) u.purpose = d.purpose;
+    if (PURPOSES.includes(d.purpose)) u.purpose = d.purpose;
+    if (validAvatar(d.avatar) && !u.userId) u.avatar = d.avatar;
     if ('mood' in d) u.mood = MOODS.includes(d.mood) ? d.mood : null;
     if ('city' in d) u.city = CITIES.includes(d.city) ? d.city : null;
     if ('age' in d) u.age = cleanAge(d.age);
@@ -453,15 +538,15 @@ io.on('connection', socket => {
     for (const x of users.values()) {
       const st = statusOf(x);
       counts[st]++;
-      if (x === u || !x.listed || people.length >= 80 || avoid(u, x)) continue;
+      if (x === u || x.away || !x.listed || people.length >= 80 || avoid(u, x)) continue;
       people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
     people.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     ack({ people, counts, ...statsPayload() });
   });
-  const available = x => x && !x.partner && !x.room;
-  const reachable = x => x && !x.room; // chatting people can still get a request and switch
+  const available = x => x && !x.partner && !x.room && !x.away;
+  const reachable = x => x && !x.room && !x.away; // chatting people can still get a request and switch
   const clearOut = (x, notify) => {
     if (!x.outInvite) return;
     clearTimeout(x.outInvite.timer);
@@ -546,7 +631,7 @@ io.on('connection', socket => {
     endPair(u);
     removeFromQueue(u.id);
     Object.assign(u, cleanProfile(data));
-    if (u.userId && validAvatar(data.avatar)) u.avatar = data.avatar; // only accounts choose avatars
+    if (validAvatar(data.avatar)) u.avatar = data.avatar; // everyone can choose an avatar
     u.perms = cleanPerms(data.perms);
     if (u.room) leaveRoom(u);
     u.findAt = Date.now();
@@ -911,7 +996,7 @@ io.on('connection', socket => {
   });
 
   // ----- voice rooms -----
-  socket.on('rooms-list', (_d, ack) => { if (typeof ack === 'function') ack({ rooms: roomList() }); });
+  socket.on('rooms-list', (_d, ack) => { if (typeof ack === 'function') ack({ rooms: roomList(), history: roomHistory }); });
   socket.on('room-create', (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const title = typeof d.title === 'string' ? d.title.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
@@ -935,7 +1020,10 @@ io.on('connection', socket => {
     endPair(u); removeFromQueue(u.id);
     if (u.room) leaveRoom(u);
     u.room = room.id;
-    room.members.set(u.id, { muted: false, joinedAt: Date.now() });
+    // the host is on stage; everyone else listens until the host invites them up
+    const host = room.hostSid === u.id;
+    room.members.set(u.id, { muted: !host, joinedAt: Date.now(), stage: host, hand: false });
+    room.peak = Math.max(room.peak || 0, room.members.size);
     for (const sid of room.members.keys()) {
       if (sid !== u.id) users.get(sid)?.socket.emit('room-peer-joined', { peer: peerCard(room, u.id) });
     }
@@ -950,8 +1038,32 @@ io.on('connection', socket => {
   socket.on('room-state', (d = {}) => {
     const room = u.room && rooms.get(u.room);
     if (!room) return;
-    room.members.get(u.id).muted = !!d.muted;
-    roomEmit(room, 'room-peer-state', { sid: u.id, muted: !!d.muted }, u.id);
+    const m = room.members.get(u.id);
+    m.muted = m.stage ? !!d.muted : true; // listeners stay muted
+    roomEmit(room, 'room-peer-state', { sid: u.id, muted: m.muted }, u.id);
+  });
+  // listeners raise a hand to join the waiting list
+  socket.on('room-hand', (d = {}) => {
+    const room = u.room && rooms.get(u.room);
+    if (!room) return;
+    const m = room.members.get(u.id);
+    if (m.stage) return;
+    m.hand = !!d.up;
+    if (m.hand) m.handAt = Date.now();
+    roomEmit(room, 'room-peer-state', { sid: u.id, hand: m.hand });
+  });
+  // the host invites someone to the stage or moves them back; anyone can step down themselves
+  socket.on('room-stage', (d = {}) => {
+    const room = u.room && rooms.get(u.room);
+    if (!room) return;
+    const sid = typeof d.sid === 'string' ? d.sid : u.id;
+    const m = room.members.get(sid);
+    if (!m || sid === room.hostSid) return;
+    const on = !!d.on;
+    if (room.hostSid !== u.id && !(sid === u.id && !on)) return;
+    m.stage = on; m.hand = false;
+    if (!on) m.muted = true;
+    roomEmit(room, 'room-peer-state', { sid, stage: on, hand: false, muted: m.muted, by: u.id === sid ? null : u.name });
   });
   socket.on('room-chat', (d = {}) => {
     const room = u.room && rooms.get(u.room);
@@ -991,20 +1103,27 @@ io.on('connection', socket => {
     }
   });
 
-  socket.on('disconnect', () => {
-    clearOut(u, true);
-    pubIndex.delete(u.pub);
-    endPair(u);
-    removeFromQueue(u.id);
-    if (u.room) leaveRoom(u);
+  socket.on('disconnect', reason => {
+    if (u.socket !== socket) return; // an older connection of someone who already came back
     if (u.userId) {
       const set = userSockets.get(u.userId);
-      if (set) { set.delete(socket); if (!set.size) { userSockets.delete(u.userId); notifyFriends(u.userId, false); } }
+      if (set) { set.delete(socket); if (!set.size) userSockets.delete(u.userId); }
     }
-    users.delete(u.id);
-    if (![...users.values()].some(o => o.name === u.name)) onlineNames.delete(u.name);
+    const meantToLeave = reason === 'client namespace disconnect' || reason === 'server namespace disconnect';
+    if (u.resume && !meantToLeave && !isBanned(u)) {
+      // keep their place; the chat partner is told they may be back in a moment
+      u.away = true;
+      u.socket = awaySocket(u, socket);
+      removeFromQueue(u.id);
+      awayUsers.set(u.resume, u);
+      const p = partnerOf(u);
+      if (p) p.socket.emit('partner-away');
+      u.awayTimer = setTimeout(() => { awayUsers.delete(u.resume); finishLeaving(u); }, AWAY_MS);
+      return;
+    }
+    finishLeaving(u);
   });
-});
+}
 
 setInterval(() => { io.emit('online', users.size); io.emit('stats', statsPayload()); }, 4000);
 
