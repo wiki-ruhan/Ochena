@@ -1,3 +1,9 @@
+@font-face{font-family:"Cormorant Garamond";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/cormorant-garamond-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Cormorant Garamond";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/cormorant-garamond-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/manrope-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/manrope-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/manrope-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Manrope";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/manrope-latin-700-normal.woff2) format("woff2")}
 /* ===== Ochena — porcelain, ink, bottle green and brass, with deep muted gradients ===== */
 :root{
   --paper:#F3F4F1; --surface:#FFFFFF; --surface-2:#F7F8F6;
@@ -1967,3 +1973,234 @@ html.ios .msg{animation:none!important}
 /* incoming video call keeps the normal card look */
 .call-panel[data-video="1"][data-call="incoming"] .call-controls{background:none;padding:0;margin-top:14px}
 .call-panel[data-video="1"][data-call="outgoing"] .call-min-btn{display:none}
+
+/* =====================================================================
+   v20: one design language everywhere
+   - one "selected" colour for every chip, tab and segment
+   - one button style: primary is the brand green on every card
+   - one pill size, one card radius, one empty state
+   - press feedback on everything you can tap
+   ===================================================================== */
+:root{--sel:var(--g-green);--sel-ink:#fff;--pill-h:38px;--card-r:18px;--ease:cubic-bezier(.2,.7,.2,1)}
+html[data-palette="ochena"]{--sel:linear-gradient(135deg,#B8863A,#D2A257);--sel-ink:#14100A}
+
+/* selected state: same everywhere (Meet keeps its own track colour) */
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"],.seg.topics button[aria-pressed="true"],
+html[data-theme="dark"] .seg button[aria-pressed="true"],html[data-palette="ochena"] .seg button[aria-pressed="true"],
+.friend-filters button[aria-pressed="true"],.game-tabs button[aria-selected="true"],.ep-cats button[aria-pressed="true"],
+.talk-topics button[aria-checked="true"],.ichip[aria-pressed="true"]{background:var(--sel);color:var(--sel-ink);border-color:transparent}
+#meet .seg button[aria-pressed="true"],#meet .seg button[aria-selected="true"],.meet-form .ichip[aria-pressed="true"]{background:var(--mt);color:#fff}
+
+/* pills: one height and size */
+.seg button,.friend-filters button,.game-tabs button,.ep-cats button{min-height:var(--pill-h);padding:0 16px;font-size:.92rem;font-weight:500;border-radius:999px;display:inline-flex;align-items:center;justify-content:center}
+.seg.small button{min-height:32px;padding:0 13px;font-size:.86rem}
+.talk-topics button{min-height:46px;font-weight:600}
+
+/* cards: one radius and one shadow */
+.panel-card,.space-card,.talk-me,.ch-card,.meet-card,.board,.who-here,.chithi-home,.meet-more,.empty,.empty-note{border-radius:var(--card-r)}
+
+/* buttons: brand green on every card; each card keeps only its thin colour line on top */
+.space-card .btn.primary,.sc-support .btn.primary,.sc-suvro .btn.primary,.sc-radio .btn.primary,.sc-adult .btn.primary,.sc-meet .btn.primary{background:var(--g-green);color:#fff}
+.btn{min-height:44px;border-radius:12px}
+.btn.sm{min-height:34px;border-radius:10px}
+.sc-actions .btn{flex:1 1 0}
+
+/* one empty state */
+.empty-note{display:block;text-align:left;margin:4px 0;padding:24px;border:1px dashed var(--line);background:rgba(255,255,255,.6);color:var(--slate)}
+html[data-theme="dark"] .empty-note,html[data-theme="dark"] .empty{background:rgba(255,255,255,.03)}
+
+/* page headers: same spacing on every tab */
+.page > .page-title{margin-top:4px}
+.page > .page-sub{margin-bottom:18px}
+
+/* footer only where there is room for it: Home, Spaces and How to use */
+#rooms.active ~ .foot,#friends.active ~ .foot{display:none}
+#spaces.active ~ .foot{display:block}
+
+/* tap feedback, gentle and quick */
+.btn,.seg button,.friend-filters button,.game-tabs button,.talk-topics button,.ichip,.qt,.bottom-nav button,.round,.space-card .btn,.tap-start,.down-link{transition:transform .14s var(--ease),background-color .2s,border-color .2s,color .2s,box-shadow .2s;-webkit-tap-highlight-color:transparent}
+.btn:active,.seg button:active,.friend-filters button:active,.game-tabs button:active,.talk-topics button:active,.ichip:active,.qt:active,.round:active,.tap-start:active,.down-link:active{transform:scale(.97)}
+.bottom-nav button:active svg{transform:scale(.9)}
+.bottom-nav button svg{transition:transform .14s var(--ease)}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+/* ---------- Home, rearranged ---------- */
+/* phone order: hero and quick picks, your name and Start, then Chithi and live numbers, then who is online */
+@media (max-width:899px){
+  #home > .home-grid > .intro{order:1}
+  #home > .home-grid > .forms{order:2}
+  #home > .home-grid > .home-more{order:3;width:100%}
+  #home > .board{order:4}
+  #home > footer,#home > .foot{order:5}
+}
+.home-more{display:grid;gap:22px}
+.home-stats{display:grid;gap:18px}
+@media (min-width:900px){
+  .home-more{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+}
+.quick-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 4px}
+.qt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--shadow)}
+.qt-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--green-tint);color:var(--green-ink);margin-bottom:6px}
+.qt-ic svg{width:19px;height:19px;fill:currentColor}
+.qt b{font-size:.98rem}
+.qt small{color:var(--slate);font-size:.78rem;line-height:1.3}
+.qt:hover{border-color:var(--slate)}
+.whats-new{display:flex;gap:12px;align-items:flex-start;margin:0 0 18px;padding:14px 14px 14px 16px;border-radius:16px;background:var(--green-tint);color:var(--green-ink)}
+.whats-new b{display:block;margin-bottom:2px}
+.whats-new span{font-size:.9rem;line-height:1.45}
+.wn-close{flex:0 0 auto;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer}
+.wn-close svg{width:18px;height:18px;fill:currentColor}
+.whats-new:not([hidden]){animation:upIn .45s var(--ease) both}
+html.ios .whats-new{animation:none}
+@media (prefers-reduced-motion:reduce){.btn,.seg button,.qt,.bottom-nav button svg{transition:none}.btn:active,.qt:active{transform:none}}
+/* one Start button on Home (plus Tap to start at the top) */
+#startBtn2{display:none}
+
+/* =====================================================================
+   v20 refresh: one quiet system.
+   Type: Cormorant Garamond for titles only, Manrope for everything else.
+   Surfaces: flat, hairline borders, one radius (18px) for cards, pills for actions.
+   Colour: bottle green does the work; brass and rose stay as small accents.
+   ===================================================================== */
+:root{
+  --serif:"Cormorant Garamond","Cormorant",Georgia,serif;
+  --sans:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r-card:18px; --r-field:12px;
+  --hair:var(--line-2);
+}
+body{background:var(--paper)!important;font-family:var(--sans);letter-spacing:-.005em;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.page-title{font-family:var(--serif);font-weight:600;letter-spacing:-.01em}
+
+/* bars */
+.topbar{background:var(--paper);border-bottom:1px solid var(--hair);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme="dark"] .topbar{background:var(--paper)}
+.brand-name{font-family:var(--serif);font-weight:700;font-size:1.5rem;letter-spacing:0}
+.online{background:transparent;border:0;color:var(--dim);font-size:.82rem;font-weight:500;padding:0 4px}
+.bottom-nav{background:var(--surface);border-top:1px solid var(--hair);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme="dark"] .bottom-nav{background:var(--surface)}
+.bottom-nav button{gap:3px;padding:8px 2px 6px;font-weight:600;letter-spacing:.01em}
+.bottom-nav button span{font-size:.66rem}
+.bottom-nav button[aria-current="page"]::before{top:auto;bottom:1px;left:calc(50% - 2px);right:auto;width:4px;height:4px;border-radius:50%;background:var(--green)}
+.bottom-nav button[aria-current="page"] svg{animation:none}
+
+/* cards: one look */
+.panel-card,.space-card,.who-here,.chithi-home,.board,.qt,.talk-me,.empty-note,.sys-card,.game-card{border:1px solid var(--hair)!important;border-radius:var(--r-card)!important;box-shadow:none!important;background:var(--surface)}
+.space-card::before,.chithi-home::before{display:none!important}
+.panel-card{padding:22px 20px}
+
+/* titles */
+.page-title{font-size:clamp(2.1rem,7vw,2.6rem);line-height:1.05}
+.page-sub{color:var(--dim);font-size:.92rem;margin-top:4px}
+.field-label,.mini-label{font-size:.78rem;font-weight:700;color:var(--slate);letter-spacing:.02em;margin-bottom:10px}
+
+/* actions */
+.btn{border-radius:999px;min-height:46px;padding:10px 20px;font-weight:700;letter-spacing:.005em;transition:background-color .2s,border-color .2s,transform .12s}
+.btn.sm{min-height:36px;padding:6px 14px;font-size:.86rem}
+.btn.primary{background:var(--green);color:#fff}
+.btn.primary::after{display:none}
+.btn.primary:hover:not(:disabled){box-shadow:none;transform:none;filter:none;background:var(--green-ink)}
+.btn.soft{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn:active{transform:scale(.98)}
+.btn.big{min-height:54px;font-size:1.02rem}
+
+/* inputs */
+.field{border-radius:var(--r-field);border:1px solid var(--hair);background:var(--surface-2);padding:12px 14px}
+.field:focus{border-color:var(--green);background:var(--surface)}
+.seg{gap:6px}
+.seg button{min-height:42px;border:1px solid var(--hair);background:var(--surface-2);font-weight:600;font-size:.9rem;transition:background-color .2s,color .2s,border-color .2s}
+.seg button[aria-pressed="true"],.seg button[aria-checked="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.seg-hint{color:var(--dim);font-size:.8rem}
+.tabs{gap:22px;border-bottom-color:var(--hair)}
+.tabs button{font-weight:600}
+
+/* home: hero */
+.intro h1,.hero-head h1{font-family:var(--serif);font-weight:600;font-size:clamp(2.7rem,11vw,4rem);line-height:.98;letter-spacing:-.02em;margin:0 0 18px}
+.tap-start{background:var(--green);box-shadow:none;padding:14px 26px 14px 20px;font-size:1.02rem;font-weight:700}
+.tap-start i{animation:none!important;box-shadow:none!important}
+.hero-help{width:46px;height:46px;justify-content:center}
+.hero-help small{display:none}
+.hero-logo .orbit{display:none}
+.hero-thread::after{animation:none}
+.down-link{border:0;background:none;padding:6px 0;margin:4px 0 6px;color:var(--rose);font-weight:600;font-size:.9rem;width:auto}
+.down-link svg{width:16px;height:16px}
+.quick-tiles{gap:8px;margin:10px 0 6px}
+.qt{flex-direction:row;align-items:center;justify-content:center;gap:8px;padding:12px 8px;min-height:52px}
+.qt b{font-size:.92rem;font-weight:700}
+.qt small{display:none}
+.qt-ic{width:auto;height:auto;background:none!important;color:var(--green)}
+.qt-ic svg{width:19px;height:19px}
+
+/* home: form */
+.more-opts{margin-top:16px;border-top:1px solid var(--hair);padding-top:4px}
+.more-opts summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:12px 2px;font-weight:600;font-size:.92rem;color:var(--slate)}
+.more-opts summary::-webkit-details-marker{display:none}
+.more-opts summary::after{content:"";width:8px;height:8px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .25s}
+.more-opts[open] summary::after{transform:rotate(-135deg) translate(-2px,0)}
+.more-opts[open] > :not(summary){animation:optIn .25s ease}
+@keyframes optIn{from{opacity:0;transform:translateY(-4px)}}
+
+/* home: chithi + today */
+.chithi-home{padding:16px 0 10px}
+.ch-home-head h2{font-size:1.5rem;margin:0}
+.today-title{font-size:1.35rem;margin:0;grid-column:1/-1}
+.who-here{gap:12px 20px;padding:18px 18px 16px}
+.who-here .stats{grid-column:1/-1;margin:6px 0 0;padding-top:14px;border-top:1px solid var(--hair)}
+.home-stats > .stats{display:none}
+.stats dt{font-size:.72rem;color:var(--dim);font-weight:600}
+.stats dd{font-family:var(--serif);font-weight:600;font-size:1.5rem}
+
+/* board */
+.board-toggle b{font-family:var(--serif);font-size:1.35rem;font-weight:600}
+
+/* spaces: calm list of cards */
+.space-grid{gap:10px}
+.space-card{padding:16px 16px 14px}
+.space-card h3{font-size:1.4rem;margin:0 0 2px}
+.space-card p{color:var(--dim);font-size:.88rem;margin:0 0 12px}
+.sc-actions{gap:8px}
+.sc-actions .btn{min-height:40px;flex:1}
+.age-chip{font-family:var(--sans);font-size:.62rem;vertical-align:middle}
+
+/* talk */
+.talk-me{padding:12px 14px;margin:16px 0 18px}
+.talk-me b{font-size:1rem}
+.talk-me small{font-size:.8rem;color:var(--dim)}
+.talk-topics button{min-height:44px;border-color:var(--hair);background:var(--surface-2);font-weight:600}
+.talk-topics button[aria-checked="true"]{background:var(--green)}
+.talk-go{width:164px;height:164px;background:var(--green);box-shadow:none}
+.talk-ring{border-color:rgba(31,78,70,.22)}
+.talk-rules{color:var(--dim);font-size:.85rem;text-align:center;padding:0;margin:6px 0 0}
+
+/* settings: rows */
+.set-row{font-size:.94rem}
+
+/* motion: one soft fade between screens */
+.screen.active{animation:screenFade .28s ease}
+@keyframes screenFade{from{opacity:0}}
+html.ios .screen.active{animation:none}
+
+/* footer */
+.foot{font-size:.74rem;line-height:1.6;color:var(--dim)}
+.foot p{margin:4px 0}
+.foot .credit b{font-weight:700;color:var(--slate)}
+@media (prefers-reduced-motion:reduce){.screen.active,.more-opts[open] > :not(summary){animation:none}}
+.foot .credit{display:block;margin-top:8px}
+.foot .credit b{display:inline}
+.ch-home-head{align-items:center}
+.today-title{text-align:left;justify-self:start}
+.topbar .round.ghost{background:transparent;border-color:transparent}
+/* lining figures: the display face's old-style numbers read as letters in stats */
+.stats dd,.ring-center b,.chances b,.page-title,h1,h2,h3{font-variant-numeric:lining-nums}
+.stats dd{font-family:var(--sans);font-weight:700;font-size:1.15rem}
+/* one strong button per screen: card buttons are quiet */
+.space-card .btn.primary{background:transparent;color:var(--green);border:1px solid var(--line)}
+.space-card .btn.primary:hover:not(:disabled){background:var(--green-tint)}
+html[data-theme="dark"] .space-card .btn.primary{color:#BFE3D7}
+/* desktop bar: one line, quiet */
+.top-nav button{white-space:nowrap;padding:8px 14px;font-weight:600;font-size:.92rem}
+.top-nav button[aria-current="page"]{background:var(--green);color:#fff}
+.help-btn{white-space:nowrap}
+.help-btn span,.help-btn b{display:none}
+/* dark: light green buttons need dark text */
+html[data-theme="dark"] .btn.primary,html[data-theme="dark"] .tap-start,html[data-theme="dark"] .talk-go,html[data-theme="dark"] .top-nav button[aria-current="page"],
+html[data-theme="dark"] .seg button[aria-pressed="true"],html[data-theme="dark"] .talk-topics button[aria-checked="true"]{color:#0E1C19}

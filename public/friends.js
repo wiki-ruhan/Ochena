@@ -40,7 +40,7 @@
     box.innerHTML = '';
     const e = document.createElement('div');
     e.className = 'empty';
-    e.innerHTML = '<b>Friends need an account</b><span>Create a free account, then add people you enjoy talking to. Your chats with friends are saved.</span>';
+    e.innerHTML = '<b>Friends need an account</b><span>Make a free account to add people and keep your chats.</span>';
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'btn primary'; btn.textContent = 'Create an account';
     btn.onclick = () => { OC.showScreen($('home')); const t = document.querySelector('[data-tab="signup"]'); if (t) t.click(); };

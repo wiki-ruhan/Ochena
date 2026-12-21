@@ -329,8 +329,8 @@
       else b.setAttribute('aria-pressed', String(on));
     }));
     $('matchHint').textContent = prefs.matchWith === 'strict-female'
-      ? 'Only girls. If no girl is free, you keep waiting until one is.'
-      : "If no one like that is online, you'll be matched with anyone after a few seconds.";
+      ? 'Only girls. You wait until one is free.'
+      : "No match? You'll meet anyone in a few seconds.";
   }
   SEGS.forEach(([id, key, allowEmpty]) => {
     $(id).querySelectorAll('button').forEach(b => {
@@ -1250,7 +1250,7 @@
       <circle cx="60" cy="54" r="46" fill="${col}"/><circle cx="60" cy="54" r="46" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>
       <g transform="translate(24 18) scale(3)" fill="#fff">${AVATARS[a]}</g>
       <rect x="${60 - w / 2}" y="96" width="${w}" height="30" rx="15" fill="#fff" stroke="${col}" stroke-width="2.5"/>
-      <text x="60" y="116.5" text-anchor="middle" font-family="Spectral, Georgia, serif" font-weight="600" font-size="16" fill="${col}">${label}</text></svg>`;
+      <text x="60" y="116.5" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-weight="600" font-size="16" fill="${col}">${label}</text></svg>`;
   }
   function renderStickerGrid() {
     const grid = $('stGrid'); grid.innerHTML = '';
@@ -1553,7 +1553,7 @@
   // draws the conversation as one tall image (split into parts if it is very long)
   async function saveChatImage(items, title, fileBase) {
     const W = 1080, PAD = 44, FS = 32, LH = 44, BP = 26, MAXW = Math.round(W * 0.7);
-    const sans = '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const sans = '"Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
     const ctx0 = document.createElement('canvas').getContext('2d');
     const wrap = (text, maxW, font) => {
       ctx0.font = font; const lines = [];
@@ -1806,6 +1806,13 @@
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
   window.addEventListener('appinstalled', () => { installEvt = null; toast('Ochena is on your home screen'); renderInstall(); $('installHelp').hidden = true; });
+  // "What's new" note on Home, once per update; it never covers anything
+  const NEWS_VER = '2.1';
+  if (store.get('ochena.news') !== NEWS_VER && (savedName || account)) $('whatsNew').hidden = false;
+  $('whatsNewClose').onclick = () => { $('whatsNew').hidden = true; store.set('ochena.news', NEWS_VER); };
+  $('whatsNew').addEventListener('click', e => { if (e.target.closest('.wn-close')) return; $('whatsNew').hidden = true; store.set('ochena.news', NEWS_VER); go('talk'); });
+  // home: extra options stay folded unless you opened them last time
+  if ($('moreOpts')) { $('moreOpts').open = !!prefs.moreOpen; $('moreOpts').addEventListener('toggle', () => { prefs.moreOpen = $('moreOpts').open; savePrefs(); }); }
   if ($('setHideIp')) { $('setHideIp').checked = !!prefs.hideIp; $('setHideIp').onchange = e => { prefs.hideIp = e.target.checked; savePrefs(); }; }
   $('getApp').onclick = async () => {
     const help = $('installHelp');
