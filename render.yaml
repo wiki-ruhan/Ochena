@@ -18,6 +18,10 @@ services:
         value: Ruhan,Founder
       - key: FOUNDER_PASSKEY    # set this in the dashboard, never in the code
         sync: false
+      - key: METERED_API_KEY
+        sync: false
+      - key: METERED_DOMAIN
+        sync: false
       - key: TURN_URL
         sync: false
       - key: TURN_USERNAME

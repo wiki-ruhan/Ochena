@@ -36,7 +36,7 @@ const cleanMood = m => {
   const t = m.replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
   return t.length >= 2 ? t : null;
 };
-const SPACES = ['liberal', 'adulting', 'suvro']; // separate chat pools and rooms
+const SPACES = ['liberal', 'adulting', 'suvro', 'voicematch']; // separate chat pools and rooms
 // Suvro zone: clean talk only. Vulgar words are hidden before they reach anyone.
 const VULGAR = ['fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bitch', 'slut', 'whore', 'nude', 'nudes', 'sex', 'sexy', 'sexting',
   'horny', 'dick', 'cock', 'pussy', 'boobs', 'boob', 'tits', 'porn', 'xxx', 'choda', 'chodi', 'chudi', 'chudbo', 'chodbo', 'chodachodi',
@@ -98,6 +98,7 @@ function cleanProfile(d = {}) {
     lang: LANGS.includes(d.lang) ? d.lang : null,
     mood: cleanMood(d.mood),
     space: SPACES.includes(d.space) ? d.space : null,
+    topic: ['talk', 'english', 'debate', 'adda'].includes(d.topic) ? d.topic : null, // voice talk topic
   };
 }
 const validAvatar = a => Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT;
@@ -131,16 +132,35 @@ function bearer(req) {
 }
 
 // ---------- account API ----------
-app.get('/api/ice', (req, res) => {
-  const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-  if (process.env.TURN_URL) {
-    iceServers.push({
-      urls: process.env.TURN_URL.split(',').map(s => s.trim()),
-      username: process.env.TURN_USERNAME || '',
-      credential: process.env.TURN_CREDENTIAL || '',
-    });
+// Call relay (TURN). Mobile networks in Bangladesh often block direct calls, so a relay is what makes calls connect.
+// Best: METERED_API_KEY (+ METERED_DOMAIN, e.g. ochena.metered.live) gives fresh relay servers on every port.
+// Else: TURN_URL / TURN_USERNAME / TURN_CREDENTIAL. Port 443 (TCP/TLS) is added so strict networks still get through.
+let iceCache = { at: 0, servers: null };
+async function iceServers() {
+  const stun = { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] };
+  const key = process.env.METERED_API_KEY, dom = process.env.METERED_DOMAIN;
+  if (key && dom) {
+    if (iceCache.servers && Date.now() - iceCache.at < 30 * 60000) return iceCache.servers;
+    try {
+      const r = await fetch(`https://${dom}/api/v1/turn/credentials?apiKey=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(4000) });
+      if (r.ok) {
+        const list = await r.json();
+        if (Array.isArray(list) && list.length) { iceCache = { at: Date.now(), servers: [stun, ...list] }; return iceCache.servers; }
+      }
+    } catch (e) { console.error('[ice]', e.message); }
   }
-  res.json({ iceServers });
+  const out = [stun];
+  if (process.env.TURN_URL) {
+    const urls = process.env.TURN_URL.split(',').map(s => s.trim()).filter(Boolean);
+    const host = (urls[0] || '').replace(/^turns?:/, '').split(/[:?]/)[0];
+    if (host && !urls.some(x => x.includes(':443'))) urls.push(`turn:${host}:443?transport=tcp`, `turns:${host}:443?transport=tcp`);
+    out.push({ urls, username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
+  }
+  return out;
+}
+app.get('/api/ice', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ iceServers: await iceServers(), hasRelay: !!(process.env.TURN_URL || process.env.METERED_API_KEY) });
 });
 
 app.get('/api/username-available', async (req, res) => {
@@ -353,7 +373,7 @@ function guestName() {
 }
 
 function publicProfile(u) {
-  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId, founder: isFounder(u),
+  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId, founder: isFounder(u), topic: u.space === 'voicematch' ? u.topic : null,
     age: u.age || null, city: u.city || null, lang: u.lang || null, mood: u.mood || null, interests: u.interests };
 }
 const PERM_TYPES = ['calls', 'video', 'media', 'links'];
@@ -448,7 +468,7 @@ function pairUp(u, o, common, direct, support) {
   const send = friend => {
     if (u.partner !== o.id) return; // they moved on while we checked
     // support: u asked for help, o answered
-    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct, support: support ? { level: support, role: 'asked' } : null, space: u.space || null });
+    u.socket.emit('matched', { partner: { ...publicProfile(o), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct, support: support ? { level: support, role: 'asked' } : null, space: u.space || null, caller: true });
     o.socket.emit('matched', { partner: { ...publicProfile(u), friend }, common: { purpose: samePurpose, interests: common }, direct: !!direct, support: support ? { level: support, role: 'helper' } : null, space: o.space || null });
   };
   if (u.userId && o.userId) db.areFriends(u.userId, o.userId).then(send, () => send(false));
@@ -799,6 +819,7 @@ function attach(socket, u) {
     Object.assign(u, cleanProfile(data));
     if (validAvatar(data.avatar)) u.avatar = data.avatar; // everyone can choose an avatar
     u.perms = cleanPerms(data.perms);
+    if (u.space === 'voicematch') u.perms = { ...u.perms, calls: true, video: false }; // voice talk: a call starts by itself
     if (u.room) leaveRoom(u);
     u.findAt = Date.now();
     if (u.sosId) closeSos(u.sosId, 'cancelled');

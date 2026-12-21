@@ -43,18 +43,17 @@ module.exports = function setupMeet({ db, emitToUser, cleanTalk }) {
     const gender = pick(d.gender, ['male', 'female', 'other']); if (!gender) return e('Choose your gender.');
     const interestedIn = pick(d.interestedIn, ['men', 'women', 'everyone']); if (!interestedIn) return e('Choose who you want to meet.');
     const city = str(d.city, 2, 30); if (!city) return e('Add your city.');
-    const passions = picks(d.passions, PASSIONS, 2); if (!passions.length) return e('Pick what your passion or profession aligns with.');
+    // Easy profile: only the basics and a short bio are needed. Passion questions and prompts are optional extras.
+    const passions = picks(d.passions, PASSIONS, 2);
     const passionAnswers = {};
     for (const p of passions) {
       const a = Array.isArray(d.passionAnswers && d.passionAnswers[p]) ? d.passionAnswers[p] : [];
-      const a1 = str(a[0], 15, 160), a2 = str(a[1], 15, 160);
-      if (!a1 || !a2) return e('Answer both questions about your passion, in a sentence or two each.');
-      passionAnswers[p] = [a1, a2];
+      const ans = [str(a[0], 2, 160), str(a[1], 2, 160)].filter(Boolean);
+      if (ans.length) passionAnswers[p] = ans;
     }
-    const about = str(d.about, 40, 500); if (!about) return e('Write a few lines about yourself (at least 40 characters).');
-    const prompts = (Array.isArray(d.prompts) ? d.prompts : []).map(x => ({ q: pick(x && x.q, PROMPTS), a: str(x && x.a, 5, 200) }))
+    const about = str(d.about, 10, 500); if (!about) return e('Write a line or two about yourself (at least 10 characters).');
+    const prompts = (Array.isArray(d.prompts) ? d.prompts : []).map(x => ({ q: pick(x && x.q, PROMPTS), a: str(x && x.a, 2, 200) }))
       .filter(x => x.q && x.a).slice(0, 3);
-    if (prompts.length < 2) return e('Answer at least 2 prompts.');
     const lookingFor = pick(d.lookingFor, LOOKING[track]); if (!lookingFor) return e('Choose what you are looking for.');
     let ageMin = int(d.ageMin, 18, 80) || 18, ageMax = int(d.ageMax, 18, 80) || 80;
     if (ageMin > ageMax) [ageMin, ageMax] = [ageMax, ageMin];

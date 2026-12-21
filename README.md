@@ -43,7 +43,8 @@ npm run start:env         # http://localhost:3000 (open two tabs to test)
 | `PUBLIC_HOST` | `ochenaa.com`. Visits to the old onrender.com address redirect here. |
 | `FOUNDER_USERNAMES` | `Ruhan,Founder` by default. |
 | `FOUNDER_PASSKEY` | The founder passkey. Set it only in the host dashboard. |
-| `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` | Metered TURN, so calls work on mobile data. |
+| `METERED_API_KEY`, `METERED_DOMAIN` | Best way to make calls connect on mobile data: the server asks Metered for fresh relay servers on every call. |
+| `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` | Fixed relay details, if you don't use the API key. Port 443 TCP/TLS is added automatically. |
 
 ## Put it on ochenaa.com (Render + Hostnin DNS)
 1. Render → your service → **Settings → Custom Domains → Add** `ochenaa.com` (Render adds `www` too).
