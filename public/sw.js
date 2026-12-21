@@ -1,8 +1,8 @@
 // Ochena service worker: lets phones install Ochena as an app.
 // Always asks the network first, so a new version shows up straight away;
 // the saved copy is only used when there is no connection.
-const CACHE = 'ochena-v17';
-const SHELL = ['/', '/style.css', '/app.js', '/rooms.js', '/games.js', '/spaces.js', '/radio.js', '/friends.js', '/logo-192.png', '/logo-96.png', '/hero-boy.jpg', '/manifest.webmanifest'];
+const CACHE = 'ochena-v18';
+const SHELL = ['/', '/style.css', '/app.js', '/rooms.js', '/games.js', '/spaces.js', '/radio.js', '/meet.js', '/friends.js', '/logo-192.png', '/logo-96.png', '/hero-boy.jpg', '/manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

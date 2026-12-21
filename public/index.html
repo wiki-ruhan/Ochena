@@ -703,6 +703,7 @@
         <button type="button" data-f="bestie" aria-pressed="false">Bestie</button>
         <button type="button" data-f="liked" aria-pressed="false">Liked</button>
         <button type="button" data-f="friend" aria-pressed="false">Friend</button>
+        <button type="button" data-f="meet" aria-pressed="false">Meet matches</button>
       </div>
       <div class="friend-list" id="friendList"></div>
     </div>
@@ -719,7 +720,7 @@
           <div class="p-tags"><span class="tag" id="dmStatus">Offline</span></div>
         </div>
         <button type="button" class="link-btn" id="dmExport">Export</button>
-        <select class="label-pick" id="dmLabel" aria-label="Category"><option value="bestfriend">Best friend</option><option value="bestie">Bestie</option><option value="liked">Liked</option><option value="friend">Friend</option></select>
+        <select class="label-pick" id="dmLabel" aria-label="Category"><option value="bestfriend">Best friend</option><option value="bestie">Bestie</option><option value="liked">Liked</option><option value="friend">Friend</option><option value="meet">Meet</option></select>
         <button type="button" class="link-btn danger-link" id="dmRemove">Remove</button>
       </section>
       <section class="chatbox">
@@ -757,6 +758,133 @@
     </div>
   </main>
 
+
+  <!-- ================= OCHENA MEET (dating) ================= -->
+  <main id="meet" class="screen">
+    <div class="page meet-page">
+      <div class="meet-head">
+        <div>
+          <h2 class="page-title">Ochena Meet</h2>
+          <p class="page-sub">Dating for people who like a real conversation first.</p>
+        </div>
+        <span class="meet-chip" id="meetTrackChip" hidden></span>
+      </div>
+
+      <section class="meet-locked" id="meetLocked" hidden>
+        <h3>Sign in to use Ochena Meet</h3>
+        <p>Every Meet profile belongs to a real account, so people know who they're talking to. Sign in with Google is coming soon; for now, use an Ochena account.</p>
+        <div class="meet-actions"><button type="button" class="btn primary" id="meetLogin">Log in or create account</button></div>
+      </section>
+
+      <section class="meet-choose" id="meetChoose" hidden aria-labelledby="meetChooseTitle">
+        <h3 id="meetChooseTitle">Which side are you on?</h3>
+        <p class="page-sub">People on one side never see the other. You can switch once a week.</p>
+        <div class="track-grid" role="radiogroup" aria-labelledby="meetChooseTitle">
+          <button type="button" role="radio" aria-checked="false" class="track-card tc-suvro" data-track="suvro">
+            <b>Suvro</b><span>For friendship, a serious relationship or marriage. Respectful, clean talk only. Looking for Lal? Go far away.</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" class="track-card tc-lal" data-track="lal">
+            <b>Lal <i class="age-chip">18+</i></b><span>For flirty chats and short-term meetups between consenting adults. Clear intentions, no pressure.</span>
+          </button>
+        </div>
+        <label class="meet-adult" id="meetAdultRow" hidden><input type="checkbox" id="meetAdult"> I'm 18 or older, I agree to consent first, and I won't send unwanted photos.</label>
+        <div class="meet-actions"><button type="button" class="btn primary" id="meetChooseGo" disabled>Continue</button></div>
+      </section>
+
+      <div class="seg meet-tabs" id="meetTabs" role="tablist" hidden>
+        <button type="button" role="tab" data-t="discover" aria-selected="true">Discover</button>
+        <button type="button" role="tab" data-t="matches" aria-selected="false">Matches <span class="nav-badge" id="meetMatchBadge" hidden></span></button>
+        <button type="button" role="tab" data-t="profile" aria-selected="false">My profile</button>
+      </div>
+
+      <section class="meet-discover" id="meetDiscover" hidden aria-live="polite">
+        <div id="meetCardBox"></div>
+        <div class="meet-act" id="meetActs" hidden>
+          <button type="button" class="meet-pass" id="meetPass" aria-label="Pass"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>
+          <button type="button" class="meet-like" id="meetLike" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg></button>
+        </div>
+        <p class="empty-note" id="meetEmpty" hidden></p>
+      </section>
+
+      <section class="meet-matches" id="meetMatches" hidden>
+        <div class="match-list" id="meetMatchList"></div>
+        <p class="empty-note" id="meetMatchEmpty" hidden>No matches yet. When you both like each other, they show up here.</p>
+      </section>
+
+      <form class="meet-form" id="meetForm" hidden novalidate>
+        <fieldset><legend>Photos</legend>
+          <p class="field-hint">Up to 4. Your face, clearly. No nudity, no group shots as the first photo.</p>
+          <div class="photo-grid" id="meetPhotos"></div>
+          <input type="file" id="meetPhotoInput" accept="image/*" hidden>
+        </fieldset>
+        <fieldset><legend>The basics</legend>
+          <div class="two-col">
+            <label class="mini-field"><span>First name</span><input class="field" id="mfName" maxlength="24" required></label>
+            <label class="mini-field"><span>Age</span><input class="field" id="mfAge" type="number" min="18" max="80" inputmode="numeric" required></label>
+          </div>
+          <div class="two-col">
+            <label class="mini-field"><span>I am</span><select class="field" id="mfGender"><option value="">Choose</option><option value="male">A man</option><option value="female">A woman</option><option value="other">Other</option></select></label>
+            <label class="mini-field"><span>I want to meet</span><select class="field" id="mfInto"><option value="">Choose</option><option value="women">Women</option><option value="men">Men</option><option value="everyone">Everyone</option></select></label>
+          </div>
+          <div class="two-col">
+            <label class="mini-field"><span>City</span><input class="field" id="mfCity" maxlength="30" list="mfCities" required><datalist id="mfCities"><option>Dhaka</option><option>Chattogram</option><option>Sylhet</option><option>Rajshahi</option><option>Khulna</option><option>Barishal</option><option>Rangpur</option><option>Mymensingh</option><option>Cumilla</option><option>Gazipur</option></datalist></label>
+            <label class="mini-field"><span>Height (cm)</span><input class="field" id="mfHeight" type="number" min="120" max="230" inputmode="numeric" placeholder="Optional"></label>
+          </div>
+          <div class="two-col">
+            <label class="mini-field"><span>Work or study</span><input class="field" id="mfWork" maxlength="40" placeholder="e.g. Engineer at TriChokro"></label>
+            <label class="mini-field"><span>Education</span><select class="field" id="mfEdu"><option value="">Prefer not to say</option><option value="ssc">SSC</option><option value="hsc">HSC</option><option value="diploma">Diploma</option><option value="bachelor">Bachelor's</option><option value="masters">Master's</option><option value="phd">PhD</option><option value="other">Other</option></select></label>
+          </div>
+        </fieldset>
+        <fieldset><legend>Your passion or profession aligns with</legend>
+          <p class="field-hint">Pick 1 or 2. Each one asks two short questions.</p>
+          <div class="ichips" id="mfPassions">
+            <button type="button" class="ichip" data-p="engineering" aria-pressed="false">Engineering</button>
+            <button type="button" class="ichip" data-p="medical" aria-pressed="false">Medical</button>
+            <button type="button" class="ichip" data-p="art" aria-pressed="false">Art</button>
+            <button type="button" class="ichip" data-p="literature" aria-pressed="false">Literature</button>
+            <button type="button" class="ichip" data-p="philosophy" aria-pressed="false">Philosophy</button>
+            <button type="button" class="ichip" data-p="psychology" aria-pressed="false">Psychology</button>
+            <button type="button" class="ichip" data-p="office" aria-pressed="false">9–5 office</button>
+            <button type="button" class="ichip" data-p="student" aria-pressed="false">Student doing chill</button>
+          </div>
+          <div id="mfPassionQs"></div>
+        </fieldset>
+        <fieldset><legend>About you</legend>
+          <label class="mini-field"><span>About me</span><textarea class="field" id="mfAbout" rows="4" maxlength="500" placeholder="A few honest lines: what you care about, what a good day looks like…"></textarea><small class="ch-count" id="mfAboutCount">0 / 500</small></label>
+          <p class="field-hint">Prompts: answer at least 2.</p>
+          <div id="mfPrompts"></div>
+          <span class="mini-label">Interests (up to 8)</span>
+          <div class="ichips" id="mfInterests"></div>
+        </fieldset>
+        <fieldset><legend>Lifestyle</legend>
+          <div class="two-col">
+            <label class="mini-field"><span>Smoking</span><select class="field" id="mfSmoke"><option value="">Prefer not to say</option><option value="no">No</option><option value="sometimes">Sometimes</option><option value="yes">Yes</option></select></label>
+            <label class="mini-field"><span>Drinking</span><select class="field" id="mfDrink"><option value="">Prefer not to say</option><option value="no">No</option><option value="sometimes">Socially</option><option value="yes">Yes</option></select></label>
+          </div>
+          <div class="two-col">
+            <label class="mini-field"><span>Religion</span><select class="field" id="mfReligion"><option value="">Prefer not to say</option><option value="islam">Islam</option><option value="hinduism">Hinduism</option><option value="buddhism">Buddhism</option><option value="christianity">Christianity</option><option value="spiritual">Spiritual</option><option value="none">None</option><option value="other">Other</option></select></label>
+            <label class="mini-field"><span>Languages</span><select class="field" id="mfLang" multiple size="3"><option value="bangla">Bangla</option><option value="english">English</option><option value="hindi">Hindi</option><option value="urdu">Urdu</option><option value="chinese">Chinese</option><option value="other">Other</option></select></label>
+          </div>
+        </fieldset>
+        <fieldset><legend>What you're looking for</legend>
+          <div class="seg" id="mfLooking"></div>
+          <div class="two-col">
+            <label class="mini-field"><span>Age from</span><input class="field" id="mfAgeMin" type="number" min="18" max="80" value="18"></label>
+            <label class="mini-field"><span>to</span><input class="field" id="mfAgeMax" type="number" min="18" max="80" value="40"></label>
+          </div>
+          <label class="switch set-row"><span>Only people in my city</span><input type="checkbox" id="mfSameCity"><span class="slider"></span></label>
+          <label class="switch set-row"><span>Pause my profile (hide me from Discover)</span><input type="checkbox" id="mfPaused"><span class="slider"></span></label>
+        </fieldset>
+        <p class="error" id="mfError" role="alert"></p>
+        <div class="meet-actions sticky-save">
+          <button type="button" class="btn soft" id="mfSwitch">Switch side</button>
+          <button type="submit" class="btn primary" id="mfSave">Save profile</button>
+        </div>
+        <button type="button" class="ch-act meet-delete" id="mfDelete">Delete my Meet profile</button>
+      </form>
+    </div>
+  </main>
+
   <!-- ================= SPACES ================= -->
   <main id="spaces" class="screen">
     <div class="page">
@@ -765,6 +893,11 @@
         <p class="page-sub">Separate corners of Ochena. Each has its own 1:1 chat and rooms.</p>
       </div></div>
       <div class="space-grid">
+        <article class="space-card sc-meet">
+          <h3>Ochena Meet <span class="age-chip">18+</span></h3>
+          <p>Dating with full profiles and unlimited matches. Suvro for something real, Lal for short-term and spicy.</p>
+          <div class="sc-actions"><button type="button" class="btn primary" data-nav="meet">Open Meet</button></div>
+        </article>
         <article class="space-card sc-support">
           <h3>Feeling down</h3>
           <p>Lonely, low, or don't know what to do? Ask, and someone online will talk with you.</p>
@@ -1144,6 +1277,39 @@
     </div>
   </div>
 
+  <!-- it's a match -->
+  <div class="sheet-backdrop" id="meetMatchSheet">
+    <div class="sheet match-sheet" role="dialog" aria-modal="true" aria-labelledby="matchTitle">
+      <div class="match-faces" id="matchFaces"></div>
+      <h3 id="matchTitle">It's a match</h3>
+      <p class="sheet-sub" id="matchSub">You both liked each other.</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn soft" id="matchLater">Keep looking</button>
+        <button type="button" class="btn primary" id="matchChat">Say hello</button>
+      </div>
+    </div>
+  </div>
+  <!-- let's meet -->
+  <div class="sheet-backdrop" id="meetProposeSheet">
+    <form class="sheet" id="meetProposeForm" role="dialog" aria-modal="true" aria-labelledby="proposeTitle">
+      <h3 id="proposeTitle">Let's meet</h3>
+      <p class="sheet-sub" id="proposeSub">Suggest a public place and a time. They can say yes or suggest another.</p>
+      <div class="seg" id="proposeKind">
+        <button type="button" data-v="coffee" aria-pressed="true">Coffee</button>
+        <button type="button" data-v="food" aria-pressed="false">Food</button>
+        <button type="button" data-v="walk" aria-pressed="false">A walk</button>
+        <button type="button" data-v="event" aria-pressed="false">An event</button>
+        <button type="button" data-v="call" aria-pressed="false">Video call first</button>
+      </div>
+      <label class="mini-field"><span>Where (a public place)</span><input class="field" id="proposePlace" maxlength="80" placeholder="e.g. North End Coffee, Dhanmondi"></label>
+      <label class="mini-field"><span>When</span><input class="field" id="proposeWhen" type="datetime-local"></label>
+      <label class="mini-field"><span>Note <span class="opt">(optional)</span></span><input class="field" id="proposeNote" maxlength="200" placeholder="I'll be in a blue shirt"></label>
+      <p class="ch-warn">Meet in a busy public place, tell a friend where you're going, and get there on your own.</p>
+      <p class="error" id="proposeError" role="alert"></p>
+      <div class="sheet-actions"><button type="button" class="btn soft" id="proposeCancel">Cancel</button><button type="submit" class="btn primary">Send</button></div>
+    </form>
+  </div>
+
   <!-- settings -->
   <div class="sheet-backdrop" id="settingsSheet">
     <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -1226,6 +1392,7 @@
   <script src="/games.js"></script>
   <script src="/spaces.js"></script>
   <script src="/radio.js"></script>
+  <script src="/meet.js"></script>
   <script src="/friends.js"></script>
 </body>
 </html>

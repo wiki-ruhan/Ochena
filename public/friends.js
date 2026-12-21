@@ -10,8 +10,8 @@
   const unread = new Map();   // friend id -> count
   let oldest = null, typingTimer = null, typingSent = false, theirTypingTimer = null;
   // Categories you give your friends (only you see them)
-  const LABELS = { bestfriend: 'Best friend', bestie: 'Bestie', liked: 'Liked', friend: 'Friend' };
-  const ORDER = { bestfriend: 0, bestie: 1, liked: 2, friend: 3 };
+  const LABELS = { bestfriend: 'Best friend', bestie: 'Bestie', liked: 'Liked', friend: 'Friend', meet: 'Meet match' };
+  const ORDER = { bestfriend: 0, bestie: 1, meet: 2, liked: 3, friend: 4 };
   let filter = 'all';
   document.querySelectorAll('#friendFilters [data-f]').forEach(b => {
     b.onclick = () => {
@@ -193,7 +193,27 @@
     d.className = 'msg ' + (mine ? 'me mine' : 'them');
     d.dataset.id = m.id;
     const body = document.createElement('span');
-    OC.renderRichText(body, m.body);
+    if (typeof m.body === 'string' && m.body.startsWith('[[meet]]')) {
+      // a "Let's meet" proposal from Ochena Meet
+      let x = {}; try { x = JSON.parse(m.body.slice(8)); } catch { /* shown as text below */ }
+      const KIND = { coffee: 'Coffee', food: 'Food', walk: 'A walk', event: 'An event', call: 'Video call first' };
+      d.classList.add('meet-proposal');
+      const t = document.createElement('b'); t.textContent = mine ? "You suggested meeting" : "Let's meet?";
+      const w = document.createElement('span'); w.className = 'mp-line'; w.textContent = `${KIND[x.kind] || 'Meet'} · ${x.when || ''}`;
+      const pl = document.createElement('span'); pl.className = 'mp-line'; pl.textContent = x.place || '';
+      body.append(t, w, pl);
+      if (x.note) { const n = document.createElement('span'); n.className = 'mp-note'; n.textContent = x.note; body.appendChild(n); }
+      const tip = document.createElement('small'); tip.className = 'mp-tip'; tip.textContent = 'Meet in public and tell a friend where you are going.';
+      body.appendChild(tip);
+      if (!mine) {
+        const row = document.createElement('span'); row.className = 'mp-actions';
+        const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn primary sm'; yes.textContent = 'Sounds good';
+        const other = document.createElement('button'); other.type = 'button'; other.className = 'btn soft sm'; other.textContent = 'Suggest another';
+        yes.onclick = () => { $('dmInput').value = `Sounds good! See you at ${x.place}, ${x.when}.`; $('dmComposer').requestSubmit(); };
+        other.onclick = () => { if (OC.openPropose && openWith) OC.openPropose(openWith.id); };
+        row.append(yes, other); body.appendChild(row);
+      }
+    } else OC.renderRichText(body, m.body);
     const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = timeOf(m.at);
     d.append(body, meta);
     if (mine) {
@@ -280,5 +300,10 @@
     socket.emit('friend-remove', { id: openWith.id }, () => {});
   };
 
-  Object.assign(OC, { openFriends });
+  // open the saved chat with one friend (used by Ochena Meet)
+  function openChatWith(id) {
+    OC.showScreen($('friends'));
+    load(() => { const f = friends.find(x => x.id === id); if (f) openChat(f); });
+  }
+  Object.assign(OC, { openFriends, openChatWith });
 })();

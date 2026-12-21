@@ -417,7 +417,7 @@
   });
 
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help',
-    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces' };
+    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', meet: 'spaces' };
   const navOf = el => {
     if (el.id === 'chat' && chatSpace) return 'spaces';
     if ((el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice') return OC.roomKind === 'video' ? 'vrooms' : 'spaces';
@@ -442,7 +442,7 @@
     const inRoom = OC.inRoom && OC.inRoom();
     if (where === 'help') { showScreen($('help')); return; }
     // pages you can open in the middle of a chat (it keeps going)
-    if (['chithi', 'spaces', 'games', 'support', 'radio'].includes(where)) {
+    if (['chithi', 'spaces', 'games', 'support', 'radio', 'meet'].includes(where)) {
       if (where === 'support' && chatState !== 'idle' && !(OC.sosWaiting && OC.sosWaiting())) {
         if (!confirm('Leave this chat to ask for support?')) return;
         leaveStranger();
@@ -451,6 +451,7 @@
       if (where === 'chithi' && OC.loadChithi) OC.loadChithi();
       if (where === 'games' && OC.openGames) OC.openGames();
       if (where === 'radio' && OC.openRadio) OC.openRadio();
+      if (where === 'meet' && OC.openMeet) OC.openMeet();
       return;
     }
     if (where === 'home') {
