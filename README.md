@@ -1,99 +1,67 @@
-# Ochena: chat with a stranger
+# Ochena — talk to someone new
 
-Ochena is a random stranger chat. You start with text. Voice calls, photos, videos and voice messages only work when the other person allows them.
+Random stranger chat for adults 18+: text first, then voice or video calls only with permission. Live at **https://ochenaa.com**.
 
-## Features
-**Meeting strangers**
-- **Accounts or guest:** sign up with a unique username and password, or go as a guest with a name you choose. Your name stays the same on your device.
-- **Matching:** gender (optional), purpose (Adda / Casual / Bored / Buddy Talking), "match me with" (Anyone / Male / Female) and up to 5 interests. A full-screen search screen shows while it looks.
-- **Text first:** every match starts as a text chat with a typing indicator. Tap your own message to **Unsend** it for both people.
-- **You control access:** "Calls", "Photos & media" and "Links" switches. Others can ask at most **2 times** per type.
-- **Voice and video calls:** a call arrives as a request card with Accept / Decline and a soft chime; the caller hears a quiet ringback. Video calls go full screen, with camera on/off and front/back camera switching.
-- **Photos, videos (up to 10 MB) and voice messages:** received media stays blurred until tapped, **view-once** photos disappear after one look, and nothing can be downloaded.
-- **Links:** shown as a card with the website name, and Ochena asks before opening one.
-- **Games and icebreakers:** Truth or Dare (take turns), Would You Rather (both pick, then compare) and icebreaker questions, all from the **+** menu.
-- **Add a friend:** two people with accounts can add each other during a chat.
-- **Safety:** an 18+ checkbox, rules, Report (3 reports from different people = 60-minute block), a spam guard, and a basic connection log (IP, device, network) described on `/privacy` and deleted after 90 days.
+Created by Rownak Shahriar Ruhan, Founder, TriChokro Automotives.
 
-**Voice rooms (like HelloTalk)**
-- Start a room with a name and topic (Adda, Music, Study, Language, Games, Casual) for up to 8 people, or browse and join open rooms.
-- See who is speaking, mute yourself, and use the room's text chat. The host can remove people, and if the host leaves another person takes over.
-- **Invite** shares a link (`/?room=…`) that opens straight into the room.
-
-**Friends and saved chats**
-- Friends list with online status and unread counts.
-- Chats with friends are **saved** (only these). Unsend deletes a message for both, and removing a friend deletes the whole chat for both.
-
-**Design:** porcelain, ink, bottle green and brass with deep muted gradients, Spectral headings and IBM Plex Sans text, dusty rose avatars for women, no emoji, smooth transitions, and a bottom tab bar on phones. English only.
-
-## Run locally
-```bash
-npm install
-npm start          # http://localhost:3000 — open 2 browser tabs to test
-```
-Without `DATABASE_URL`, accounts and logs are saved in the `./data` folder. Browsers only allow the mic on `https://` or `localhost`.
-
-## Launch step by step
-
-### 1. Put the code on GitHub
-1. Create a free account at github.com. Then create a **New repository** called `ochena`. Choose **Private** so nobody copies your code.
-2. Unzip this project. Use **Add file → Upload files** to drag in everything inside the `ochena` folder (`server.js`, `db.js`, `auth.js`, `package.json`, `package-lock.json`, `render.yaml`, `README.md`, `.gitignore` and the `public` folder). Press **Commit changes**.
-
-### 2. Create a free database (for accounts and logs)
-1. Sign up at neon.com, then create a project (choose a region near your users, for example Singapore).
-2. Copy the **connection string**. It looks like `postgresql://user:pass@ep-xxx.aws.neon.tech/neondb?sslmode=require`.
-3. The tables are created automatically the first time the server starts.
-
-### 3. Get a free TURN server (so calls work on mobile data)
-1. Sign up at metered.ca and open **TURN Server → Credentials**.
-2. Copy the TURN URLs, the username and the password exactly as shown.
-
-### 4. Deploy on Render
-1. Sign up at render.com with GitHub.
-2. Go to **New + → Web Service** and pick the `ochena` repo. Settings: Runtime **Node**, Build `npm install`, Start `npm start`.
-3. Add these **Environment Variables**:
-   | Key | Value |
-   |---|---|
-   | `DATABASE_URL` | the Neon connection string |
-   | `SESSION_SECRET` | any long random text (keeps people logged in) |
-   | `TURN_URL` | TURN URLs, comma-separated |
-   | `TURN_USERNAME` | TURN username |
-   | `TURN_CREDENTIAL` | TURN password |
-4. Press **Create Web Service**. After 2–3 minutes you'll get a link like `https://ochena.onrender.com`.
-5. Test it: open the link on your phone (mobile data) and on a laptop (Wi-Fi). Sign up on one, stay a guest on the other, then try chat, a call request, a call, a photo and a voice message.
-
-**Free-plan note:** Render puts the app to sleep after 15 minutes with no visitors, and the next visitor waits about a minute. The $7/month Starter plan removes this. Upgrade before you promote the site.
-
-### 5. (Optional) Your own domain
-Buy a domain and add it under Render **Settings → Custom Domains**. Then add the DNS record it shows (Cloudflare's free plan works well).
-
-### Updating later
-Edit or upload changed files on GitHub. Render redeploys automatically.
-
-## Environment variables
-| Var | Purpose | Default |
-|---|---|---|
-| `PORT` | Port | `3000` |
-| `DATABASE_URL` | Postgres for accounts + logs | uses `./data` files |
-| `SESSION_SECRET` | Signs login tokens | random (local: saved in `./data`) |
-| `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` | TURN relay for calls | none (STUN only) |
-| `REPORT_BAN_THRESHOLD` | Distinct reports before a block | `3` |
-| `BAN_MINUTES` | Block length | `60` |
-| `LOG_RETENTION_DAYS` | How long connection logs are kept | `90` |
+## What's inside
+| | |
+|---|---|
+| **Meeting people** | Guest or account, animal avatars, gender, purpose wheel, interests, personality, age and city. Online now list (folds open), tap anyone free to ask them. |
+| **Chat** | Messenger-style screen, auto "Hi" on connect, live typing (they see each letter), love/fire/like/angry reactions, replies, edit, unsend, vanish mode, polls, stickers, voice typing, chat themes, export as one long picture. |
+| **Calls** | Voice and video (720p, Opus with error correction, noise cancellation), shrink the call and keep texting, screen sharing on computers, ICE restart when the network changes. |
+| **Rooms** | Voice (8) and video (4) rooms with a stage, waiting list and host tools; private rooms by link; room history. |
+| **Chithi** | Open letters on the home page and their own tab; each stays 7 days; contact, report, delete. |
+| **Spaces** | Liberal++ (18+, consent rules), Suvro zone (clean talk, vulgar words hidden), Radio, Games, Feeling down (asks everyone online for a listener; crisis numbers shown). |
+| **Founder** | Accounts in `FOUNDER_USERNAMES` with the `FOUNDER_PASSKEY` get a golden ring and glow, and can't be skipped with Next or Dislike (people can always end the chat or report). |
+| **Safety** | Permissions per type, 5 reports = 15-minute ban, dislike = 5 minutes apart, rate limits, `/privacy`. |
+| **App** | Installable web app (service worker), dark/light switch, six themes, Android and iPhone tuned. |
 
 ## Files
 ```
-server.js           Matching, chat, permissions, calls, media relay, reports, account API
-db.js               Postgres (DATABASE_URL) or local JSON storage
-auth.js             Password hashing (scrypt) + login tokens
-public/index.html   Home (guest / log in / sign up + options) and chat screen
-public/style.css    Theme
-public/app.js       Stranger chat, permissions, voice + video calls, media, links, games
-public/rooms.js     Voice rooms (multi-person audio)
-public/friends.js   Friends list and saved chats
-public/privacy.html Privacy & rules page
-render.yaml         Optional one-click Render setup
+server.js      the server: matching, chat, calls (signalling), rooms, Chithi, Spaces
+db.js          Postgres (DATABASE_URL) or JSON files in ./data when there is no database
+auth.js        passwords (scrypt) and login tokens
+public/        the website: index.html, style.css, app.js, rooms.js, friends.js, spaces.js, games.js, radio.js, sw.js
+deploy/        nginx and pm2 files for a VPS
+.env.example   every setting, with notes
 ```
 
-## Scaling notes
-The live matching state is kept in memory, so run **one instance**. Media goes through the server (up to 10 MB each), so a busy site needs a plan with more bandwidth. To run several instances later, move the queue to Redis and use `@socket.io/redis-adapter`.
+## Run on your computer
+```bash
+npm install
+cp .env.example .env      # fill in what you need; all optional locally
+npm run start:env         # http://localhost:3000 (open two tabs to test)
+```
+
+## Settings
+| Name | What it does |
+|---|---|
+| `DATABASE_URL` | Neon Postgres. Without it, data goes to `./data` (lost on Render restarts). |
+| `SESSION_SECRET` | Signs login tokens. Long random text. |
+| `PUBLIC_HOST` | `ochenaa.com`. Visits to the old onrender.com address redirect here. |
+| `FOUNDER_USERNAMES` | `Ruhan,Founder` by default. |
+| `FOUNDER_PASSKEY` | The founder passkey. Set it only in the host dashboard. |
+| `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` | Metered TURN, so calls work on mobile data. |
+
+## Put it on ochenaa.com (Render + Hostnin DNS)
+1. Render → your service → **Settings → Custom Domains → Add** `ochenaa.com` (Render adds `www` too).
+2. Hostnin → **Domains → ochenaa.com → DNS management** (or cPanel **Zone Editor** if the domain uses Hostnin hosting):
+   - `A` record, host `@`, value `216.24.57.1`
+   - `CNAME` record, host `www`, value `ochena-g695.onrender.com`
+   - delete any other `A`, `AAAA` or `www` records for the domain
+3. Back in Render, press **Verify**. The free https certificate follows in a few minutes.
+4. Render → **Environment**: add `PUBLIC_HOST=ochenaa.com` and `FOUNDER_PASSKEY`.
+
+## Or run it on a VPS (Hostnin VPS, or any Ubuntu server)
+```bash
+sudo apt install -y nodejs npm nginx certbot python3-certbot-nginx && sudo npm i -g pm2
+git clone <your repo> ochena && cd ochena && npm install && cp .env.example .env && nano .env
+pm2 start deploy/ecosystem.config.cjs && pm2 save && pm2 startup
+sudo cp deploy/nginx-ochenaa.conf /etc/nginx/sites-available/ochenaa.conf
+sudo ln -s /etc/nginx/sites-available/ochenaa.conf /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d ochenaa.com -d www.ochenaa.com
+```
+Point the domain's `A` record at the VPS IP instead of Render's.
+
+Shared cPanel hosting is not recommended: live chat needs WebSockets that stay open, and shared plans often cut them.

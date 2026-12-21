@@ -50,6 +50,17 @@ const app = express();
 app.set('trust proxy', true);
 app.use(express.json({ limit: '10kb' }));
 // Browsers must re-check the page, styles and script on every visit, so updates show at once
+// ---------- your own domain ----------
+// With PUBLIC_HOST=ochenaa.com set, visits to the old *.onrender.com address move to the new one.
+const PUBLIC_HOST = (process.env.PUBLIC_HOST || '').trim().toLowerCase();
+if (PUBLIC_HOST) {
+  app.use((req, res, next) => {
+    const host = String(req.headers.host || '').toLowerCase();
+    if (host.endsWith('.onrender.com') && req.method === 'GET' && !req.path.startsWith('/socket.io')) return res.redirect(301, `https://${PUBLIC_HOST}${req.originalUrl}`);
+    next();
+  });
+}
+
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
   setHeaders: res => res.setHeader('Cache-Control', 'no-cache'),
@@ -91,9 +102,26 @@ function cleanProfile(d = {}) {
 }
 const validAvatar = a => Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT;
 const randomAvatar = () => Math.floor(Math.random() * AVATAR_COUNT);
+// Founder accounts: names from FOUNDER_USERNAMES, passkey only from the FOUNDER_PASSKEY setting (never in the code).
+// An account counts as a founder only if it was made with the passkey, so nobody else's account can be taken over.
+const FOUNDER_NAMES = (process.env.FOUNDER_USERNAMES || 'Ruhan,Founder').split(',').map(x => x.trim()).filter(Boolean);
+const founderIds = new Set();
+async function setupFounders() {
+  const key = process.env.FOUNDER_PASSKEY;
+  if (!key) { console.log('[founder] FOUNDER_PASSKEY is not set, so founder accounts are off'); return; }
+  for (const name of FOUNDER_NAMES) {
+    try {
+      let user = await db.findUserByName(name);
+      if (!user) user = await db.createUser({ username: name, passwordHash: await auth.hashPassword(key), avatar: randomAvatar() });
+      if (await auth.verifyPassword(key, user.passwordHash)) { founderIds.add(user.id); console.log(`[founder] ${user.username} ready`); }
+      else console.log(`[founder] ${name} already belongs to someone else; skipped`);
+    } catch (e) { console.error('[founder]', name, e.message); }
+  }
+}
+const isFounder = u => !!(u && u.userId && founderIds.has(u.userId));
 function publicAccount(user) {
   return {
-    id: user.id, username: user.username, avatar: user.avatar,
+    id: user.id, username: user.username, avatar: user.avatar, founder: founderIds.has(user.id),
     profile: { gender: user.gender, purpose: user.purpose, matchWith: user.matchWith, interests: user.interests },
   };
 }
@@ -253,7 +281,7 @@ const ROOM_TOPICS = ['adda', 'music', 'study', 'language', 'games', 'casual'];
 const rooms = new Map();
 function peerCard(room, sid) {
   const x = users.get(sid), m = room.members.get(sid);
-  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, muted: m.muted, host: room.hostSid === sid, stage: !!m.stage, hand: !!m.hand };
+  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), muted: m.muted, host: room.hostSid === sid, stage: !!m.stage, hand: !!m.hand };
 }
 // names of rooms that have closed (never who hosted them)
 const roomHistory = [];
@@ -325,7 +353,7 @@ function guestName() {
 }
 
 function publicProfile(u) {
-  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId,
+  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId, founder: isFounder(u),
     age: u.age || null, city: u.city || null, lang: u.lang || null, mood: u.mood || null, interests: u.interests };
 }
 const PERM_TYPES = ['calls', 'video', 'media', 'links'];
@@ -536,7 +564,7 @@ function closeSos(id, why) {
   io.emit('sos-closed', { id, why });
 }
 // Chithi: open letters kept for 72 hours
-const CHITHI_HOURS = 72;
+const CHITHI_HOURS = Number(process.env.CHITHI_HOURS) || 7 * 24; // a chithi stays up for 7 days
 const CHITHI_TYPES = ['letter', 'friends', 'confession', 'advice', 'thanks'];
 const chithiReports = new Map(); // id -> Set(reporter keys)
 const cleanLine = (t, max) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -609,7 +637,7 @@ function attach(socket, u) {
     if (typeof ack !== 'function') return;
     try {
       const k = myKey();
-      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, ...c }) => ({ ...c, mine: author === k, expiresAt: c.at + CHITHI_HOURS * 3600000 }));
+      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, ...c }) => ({ ...c, founder: author.startsWith('founder:'), mine: author.replace(/^founder:/, '') === k, expiresAt: c.at + CHITHI_HOURS * 3600000 }));
       ack({ ok: true, items });
     } catch (e) { console.error('[chithi]', e.message); ack({ ok: false, items: [] }); }
   });
@@ -621,14 +649,14 @@ function attach(socket, u) {
     if (now - (u.lastChithi || 0) < 60000) return reply({ ok: false, error: 'Please wait a minute before posting another chithi.' });
     try {
       const k = myKey();
-      const mineToday = (await db.listChithi(24)).filter(c => c.author === k).length;
-      if (mineToday >= 3) return reply({ ok: false, error: 'You can post 3 chithi a day.' });
+      const mineToday = (await db.listChithi(24)).filter(c => c.author.replace(/^founder:/, '') === k).length;
+      if (mineToday >= 3 && !isFounder(u)) return reply({ ok: false, error: 'You can post 3 chithi a day.' });
       const name = d.anonymous ? 'Anonymous' : (cleanLine(d.name, 20) || u.name || 'Anonymous');
       const c = { id: crypto.randomBytes(6).toString('hex'), name, body, contact: cleanLine(d.contact, 80) || null,
-        mood: CHITHI_TYPES.includes(d.type) ? d.type : 'letter', author: k };
+        mood: CHITHI_TYPES.includes(d.type) ? d.type : 'letter', author: (isFounder(u) && !d.anonymous ? 'founder:' : '') + k };
       await db.addChithi(c);
       u.lastChithi = now;
-      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, at: now, expiresAt: now + CHITHI_HOURS * 3600000 };
+      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, founder: isFounder(u) && !d.anonymous, at: now, expiresAt: now + CHITHI_HOURS * 3600000 };
       for (const x of users.values()) if (!x.away) x.socket.emit('chithi-new', { ...pub, mine: keyOf(x) === k });
       reply({ ok: true, id: c.id });
     } catch (e) { console.error('[chithi]', e.message); reply({ ok: false, error: 'Could not post. Try again.' }); }
@@ -636,7 +664,7 @@ function attach(socket, u) {
   socket.on('chithi-delete', async (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     try {
-      const ok = await db.deleteChithi(String(d.id || ''), myKey());
+      const ok = (await db.deleteChithi(String(d.id || ''), myKey())) || (await db.deleteChithi(String(d.id || ''), 'founder:' + myKey()));
       if (ok) io.emit('chithi-gone', { id: d.id });
       reply({ ok });
     } catch { reply({ ok: false }); }
@@ -673,10 +701,10 @@ function attach(socket, u) {
       const st = statusOf(x);
       counts[st]++;
       if (x === u || x.away || !x.listed || people.length >= 80 || avoid(u, x)) continue;
-      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null });
+      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
-    people.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
+    people.sort((a, b) => (b.founder - a.founder) || order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     ack({ people, counts, ...statsPayload() });
   });
   const available = x => x && !x.partner && !x.room && !x.away;
@@ -760,6 +788,8 @@ function attach(socket, u) {
   socket.on('find', (data = {}) => {
     const now = Date.now();
     if (now - u.lastFind < 600) return; // spam guard on Next
+    const fp = partnerOf(u);
+    if (fp && isFounder(fp) && !isFounder(u) && !data.leaving) { socket.emit('no-skip', { name: fp.name }); return; }
     u.lastFind = now;
     if (isBanned(u)) { socket.emit('banned'); socket.disconnect(true); return; }
     endPair(u);
@@ -789,6 +819,7 @@ function attach(socket, u) {
   socket.on('dislike', () => {
     const p = partnerOf(u);
     if (!p) return;
+    if (isFounder(p)) { socket.emit('no-skip', { name: p.name }); return; }
     const k = keyOf(u);
     if (!dislikes.has(k)) dislikes.set(k, new Map());
     dislikes.get(k).set(keyOf(p), Date.now() + DISLIKE_MS);
@@ -931,6 +962,16 @@ function attach(socket, u) {
     if (p && id) p.socket.emit('media-opened', { id });
   });
   socket.on('typing', on => { const p = partnerOf(u); if (p) p.socket.emit('typing', !!on); });
+  socket.on('draft', t => {
+    const p = partnerOf(u);
+    if (!p || typeof t !== 'string') return;
+    const now = Date.now();
+    if (now - (u.lastDraft || 0) < 60) return; // at most ~16 a second
+    u.lastDraft = now;
+    let text = t.slice(0, 500);
+    if (u.space === 'suvro' || p.space === 'suvro') text = cleanTalk(text);
+    p.socket.emit('draft', text);
+  });
 
   // ----- permissions -----
   socket.on('perms', (d = {}) => {
@@ -1274,6 +1315,7 @@ setInterval(purge, 24 * 3600 * 1000).unref();
 
 db.init().then(async () => {
   Object.assign(stats, await db.getStats());
+  await setupFounders();
   purge();
   server.listen(PORT, () => console.log(`Ochena running on http://localhost:${PORT} (storage: ${db.kind})`));
 }).catch(e => { console.error('Database setup failed:', e); process.exit(1); });
