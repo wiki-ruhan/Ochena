@@ -12,10 +12,11 @@
   // 12 geometric avatar marks (no emoji)
   const AVATARS = ["<path d=\"M5 4l4 4h6l4-4v9a7 7 0 0 1-14 0z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.2\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.2\"/><path class=\"e\" d=\"M11 15h2l-1 1.2z\"/>", "<ellipse cx=\"12\" cy=\"13\" rx=\"6.5\" ry=\"6.5\"/><path d=\"M4 6c2-2 4-1 4 1v5H5C3.5 12 3 8 4 6zM20 6c-2-2-4-1-4 1v5h3c1.5 0 2-4 1-6z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.2\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.2\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.5\" rx=\"1.6\" ry=\"1.1\"/>", "<path d=\"M3 4l6 5h6l6-5-2 9-7 7-7-7z\"/><circle class=\"e\" cx=\"9\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"15\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"12\" cy=\"17\" r=\"1\"/>", "<circle cx=\"6.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"17.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><circle class=\"e\" cx=\"9.3\" cy=\"11.5\" r=\"1.1\"/><circle class=\"e\" cx=\"14.7\" cy=\"11.5\" r=\"1.1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.2\" rx=\"1.7\" ry=\"1.2\"/>", "<ellipse cx=\"9\" cy=\"6\" rx=\"1.8\" ry=\"5\"/><ellipse cx=\"15\" cy=\"6\" rx=\"1.8\" ry=\"5\"/><circle cx=\"12\" cy=\"15\" r=\"6.5\"/><circle class=\"e\" cx=\"9.6\" cy=\"14\" r=\"1.1\"/><circle class=\"e\" cx=\"14.4\" cy=\"14\" r=\"1.1\"/><path class=\"e\" d=\"M11 17h2l-1 1.1z\"/>", "<path d=\"M5 5l3 2h8l3-2v10a7 7 0 0 1-14 0z\"/><circle class=\"e\" cx=\"9\" cy=\"11\" r=\"2.3\"/><circle class=\"e\" cx=\"15\" cy=\"11\" r=\"2.3\"/><path class=\"e\" d=\"M11 14h2l-1 2z\"/>", "<circle cx=\"6.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"17.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><ellipse class=\"e\" cx=\"9\" cy=\"12\" rx=\"2\" ry=\"2.5\"/><ellipse class=\"e\" cx=\"15\" cy=\"12\" rx=\"2\" ry=\"2.5\"/><ellipse class=\"e\" cx=\"12\" cy=\"16\" rx=\"1.5\" ry=\"1\"/>", "<circle cx=\"6\" cy=\"8\" r=\"4\"/><circle cx=\"18\" cy=\"8\" r=\"4\"/><circle cx=\"12\" cy=\"14\" r=\"6.5\"/><circle class=\"e\" cx=\"9.8\" cy=\"13\" r=\"1\"/><circle class=\"e\" cx=\"14.2\" cy=\"13\" r=\"1\"/><circle class=\"e\" cx=\"12\" cy=\"16.5\" r=\"1\"/>", "<circle cx=\"8\" cy=\"7.5\" r=\"3\"/><circle cx=\"16\" cy=\"7.5\" r=\"3\"/><ellipse cx=\"12\" cy=\"14\" rx=\"8\" ry=\"6\"/><circle class=\"e\" cx=\"8\" cy=\"7.5\" r=\"1.2\"/><circle class=\"e\" cx=\"16\" cy=\"7.5\" r=\"1.2\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.5\" rx=\"3.5\" ry=\".8\"/>", "<circle cx=\"12\" cy=\"13\" r=\"7.5\"/><path d=\"M5 4.5l4.5 3-3.5 2.5zM19 4.5l-4.5 3 3.5 2.5z\"/><circle class=\"e\" cx=\"9.3\" cy=\"11\" r=\"1\"/><circle class=\"e\" cx=\"14.7\" cy=\"11\" r=\"1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15\" rx=\"2.6\" ry=\"1.8\"/>", "<circle cx=\"12\" cy=\"13\" r=\"7\"/><path d=\"M11 3c1 0 2 1 1 3-1-1-2-1-1-3z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.1\"/><path class=\"e\" d=\"M10.5 14.5h3L12 16.5z\"/>", "<circle cx=\"5.5\" cy=\"9\" r=\"3.5\"/><circle cx=\"18.5\" cy=\"9\" r=\"3.5\"/><circle cx=\"12\" cy=\"13\" r=\"7\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15\" rx=\"1.6\" ry=\"2.2\"/>"];
   const AVATAR_NAMES = ['Cat', 'Dog', 'Fox', 'Bear', 'Rabbit', 'Owl', 'Panda', 'Mouse', 'Frog', 'Pig', 'Bird', 'Koala'];
-  function setFace(el, idx, gender) {
+  function setFace(el, idx, gender, founder) {
     if (Number.isInteger(idx) && AVATARS[idx]) el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${AVATARS[idx]}</svg>`;
     else el.textContent = '?';
     el.classList.toggle('female', gender === 'female'); // pink profile picture for women
+    el.classList.toggle('founder', !!founder);           // the founder's golden ring
   }
   const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { exploring: 'Exploring', shy: 'Shy', wild: 'Wild', calm: 'Calm', introvert: 'Introvert', outgoing: 'Outgoing' };
@@ -171,7 +172,7 @@
     if (!account && Number.isInteger(prefs.avatar)) me.avatar = prefs.avatar;
     sendPresence();
     const myName = account ? account.username : (savedName || me.name || '');
-    setFace($('meFace'), me.avatar, prefs.gender); $('meName').textContent = myName || 'You';
+    setFace($('meFace'), me.avatar, prefs.gender, account && account.founder); $('meName').textContent = myName || 'You';
     setFace($('guestFace'), me.avatar, prefs.gender);
     setFace($('youFace'), me.avatar, prefs.gender);
     setFace($('searchFace'), me.avatar, prefs.gender);
@@ -587,6 +588,11 @@
         ? 'This person said they may be thinking about suicide. Listen, stay calm and kind, and ask how they are. Gently share Kaan Pete Roi 09612-119911 (3 pm to 3 am) or 999 if they could be in danger.'
         : 'This person is having a hard time. Listen more than you talk, don\'t judge, and let them lead.', 'support');
     }
+    // say hi automatically
+    if (prefs.autoHi !== false) {
+      const pid = p.name;
+      setTimeout(() => { if (partner && partner.name === pid && chatState === 'chatting' && !messagesEl.querySelector('.msg.me')) sendText('Hi'); }, 650 + Math.random() * 500);
+    }
     if (chatSpace === 'suvro') addSys("You're in the Suvro zone. Keep it clean and kind; vulgar words are hidden.", 'common');
     else if (chatSpace) addSys(`You're in ${SPACE_LABEL[chatSpace]}. Keep it consensual, and use Report if anyone crosses a line.`, 'common');
     renderPartner();
@@ -609,11 +615,12 @@
 
   function renderPartner() {
     const on = !!partner;
-    if (on) setFace($('pFace'), partner.avatar, partner.gender); else { $('pFace').textContent = '?'; $('pFace').classList.remove('female'); }
+    if (on) setFace($('pFace'), partner.avatar, partner.gender, partner.founder); else { $('pFace').textContent = '?'; $('pFace').classList.remove('female', 'founder'); }
     $('pName').textContent = on ? partner.name : 'Looking for someone…';
     const tags = $('pTags');
     tags.innerHTML = '';
     if (on) {
+      if (partner.founder) addTag('Founder', false, 'founder-tag');
       if (partner.friend) addTag('Friend', true);
       if (partner.gender) addTag(GENDER_LABEL[partner.gender], false, 'g-' + partner.gender);
       if (partner.age) addTag(String(partner.age));
@@ -628,8 +635,12 @@
       const t = document.createElement('span');
       t.className = 'tag' + (hot ? ' hot' : '') + (extra ? ' ' + extra : ''); t.textContent = text; tags.appendChild(t);
     }
-    chatEl.classList.toggle('with-her', !!(on && partner.gender === 'female'));
-    chatEl.classList.toggle('with-him', !!(on && partner.gender === 'male'));
+    const founderChat = !!(on && partner.founder && !(account && account.founder));
+    chatEl.classList.toggle('with-founder', !!(on && partner.founder));
+    chatEl.classList.toggle('with-her', !!(on && partner.gender === 'female' && !partner.founder));
+    chatEl.classList.toggle('with-him', !!(on && partner.gender === 'male' && !partner.founder));
+    // people can't skip the founder: Next and Dislike are off (ending the chat and Report still work)
+    nextBtn.classList.toggle('no-skip', founderChat); $('nextMini').classList.toggle('no-skip', founderChat);
     keepAlive(on || chatState === 'searching');
     const callsOk = on && partner.perms.calls;
     const mediaOk = on && partner.perms.media;
@@ -664,9 +675,15 @@
     $('callName').textContent = on ? partner.name : 'Stranger';
   }
 
-  nextBtn.onclick = () => { if (chatState !== 'idle') find(); };
+  const noSkip = () => {
+    if (!(partner && partner.founder && !(account && account.founder))) return false;
+    toast(`${partner.name} is the founder of Ochena, so this chat can't be skipped. Tap back to end it.`);
+    buzz(30); return true;
+  };
+  nextBtn.onclick = () => { if (noSkip()) return; if (chatState !== 'idle') find(); };
   // Dislike: skip, and don't get matched with them again for 5 minutes
   $('dislikeBtn').onclick = () => {
+    if (noSkip()) return;
     if (!partner) return;
     const name = partner.name;
     socket.emit('dislike');
@@ -1430,7 +1447,7 @@
   // export the conversation as a text file, to keep the memory
   function chatTranscript(box, title) {
     const lines = [title, `Saved from Ochena on ${new Date().toLocaleString()}`, ''];
-    box.querySelectorAll('.msg, .poll-card, .game-card').forEach(el => {
+    box.querySelectorAll('.msg:not(.draft), .poll-card, .game-card').forEach(el => {
       if (el.classList.contains('poll-card')) {
         lines.push(`[Poll] ${el.querySelector('.poll-q')?.textContent || ''}`);
         el.querySelectorAll('.poll-opt-btn').forEach(o => lines.push(`   - ${o.querySelector('.plabel').textContent}${o.querySelector('.pwho').textContent ? ' (' + o.querySelector('.pwho').textContent + ')' : ''}`));
@@ -1457,7 +1474,7 @@
   // items for the picture, from what's on screen
   function chatItems(box, them) {
     const out = [];
-    box.querySelectorAll('.msg, .poll-card, .game-card').forEach(el => {
+    box.querySelectorAll('.msg:not(.draft), .poll-card, .game-card').forEach(el => {
       if (el.classList.contains('poll-card')) { out.push({ who: 'sys', text: `Poll: ${el.querySelector('.poll-q')?.textContent || ''}` }); return; }
       if (el.classList.contains('game-card')) { out.push({ who: 'sys', text: `${el.querySelector('.game-title')?.textContent || 'Game'}: ${el.querySelector('.game-body')?.textContent || ''}` }); return; }
       const who = el.classList.contains('me') ? 'me' : el.classList.contains('them') ? 'them' : 'sys';
@@ -1649,6 +1666,7 @@
     $('setSound').checked = !!prefs.sound; $('setNotify').checked = !!prefs.notify; $('setStarters').checked = !!prefs.starters;
     $('setListed').checked = prefs.listed !== false;
     $('setNoise').checked = prefs.noise !== false; $('setMirror').checked = prefs.mirrorSelf !== false;
+    $('setLiveType').checked = prefs.liveTyping !== false; $('setAutoHi').checked = prefs.autoHi !== false;
     applyChatTheme();
     $('themeToggle').setAttribute('aria-label', base === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   }
@@ -1677,6 +1695,8 @@
     applyNoise(localStream); if (OC.roomStream) applyNoise(OC.roomStream());
     toast(prefs.noise ? 'Noise cancellation on' : 'Noise cancellation off. Better for music.');
   };
+  $('setLiveType').onchange = () => { prefs.liveTyping = $('setLiveType').checked; savePrefs(); if (!prefs.liveTyping && lastDraft) { lastDraft = ''; socket.emit('draft', ''); } };
+  $('setAutoHi').onchange = () => { prefs.autoHi = $('setAutoHi').checked; savePrefs(); };
   $('setMirror').onchange = () => {
     prefs.mirrorSelf = $('setMirror').checked; savePrefs();
     $('localVideo').classList.toggle('mirror', prefs.mirrorSelf && facing === 'user');
@@ -1853,7 +1873,8 @@
       b.type = 'button'; b.className = 'person-tile'; b.dataset.status = x.status; b.disabled = !open;
       b.dataset.pub = x.pub; b.dataset.sig = sig; b.style.animationDelay = Math.min(idx, 12) * 40 + 'ms';
       const f = document.createElement('span'); f.className = 'face';
-      setFace(f, x.avatar, x.gender);
+      setFace(f, x.avatar, x.gender, x.founder);
+      if (x.founder) b.classList.add('is-founder');
       const dot = document.createElement('i'); dot.className = 'st-dot';
       const fw = document.createElement('span'); fw.className = 'tile-face'; fw.append(f, dot);
       const n = document.createElement('b'); n.textContent = x.name;
@@ -1963,6 +1984,7 @@
     if (!v || !partner) return;
     if (editing) { saveEdit(v); return; }
     if (sendText(v)) { msgInput.value = ''; fitInput(); closeEmoji(); }
+    clearTimeout(draftTimer); if (lastDraft) { lastDraft = ''; socket.emit('draft', ''); }
     sendTyping(false);
     scrollDown(true);
   });
@@ -1978,15 +2000,26 @@
   msgInput.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); }
   });
+  let draftTimer = null, lastDraft = '';
+  function sendDraft(now) {
+    if (!partner || prefs.liveTyping === false || editing) return;
+    const v = msgInput.value;
+    if (v === lastDraft) return;
+    clearTimeout(draftTimer);
+    const go = () => { lastDraft = msgInput.value; socket.emit('draft', lastDraft); };
+    if (now) go(); else draftTimer = setTimeout(go, 70);
+  }
   msgInput.addEventListener('input', () => {
     fitInput();
+    sendDraft();
     sendTyping(!!msgInput.value);
     clearTimeout(typingTimer);
     typingTimer = setTimeout(() => sendTyping(false), 2500);
   });
   function sendTyping(on) { if (on !== typingSent && partner) { typingSent = on; socket.emit('typing', on); } }
   socket.on('chat', m => {
-    if (messagesEl.querySelectorAll('.msg.me, .msg.them').length >= 2) hideStarters();
+    draftEl.remove();
+    if (messagesEl.querySelectorAll('.msg.me:not(.draft), .msg.them:not(.draft)').length >= 2) hideStarters();
     const d = addMsg(m.text, 'them');
     d.dataset.id = m.id;
     if (m.reply) addQuote(d, m.reply.text, m.reply.mine ? (partner ? partner.name : 'Them') : 'You', m.reply.id);
@@ -2048,7 +2081,19 @@
   document.addEventListener('click', ev => {
     if (!ev.target.closest('.msg.mine, .msg.them, .msg-actions')) messagesEl.querySelectorAll('.msg-actions.open').forEach(x => x.classList.remove('open'));
   });
-  socket.on('typing', on => showTyping(on));
+  socket.on('typing', on => { showTyping(on); if (!on) showDraft(''); });
+  // their words appear letter by letter before they send
+  const draftEl = document.createElement('div');
+  draftEl.className = 'msg them draft'; draftEl.setAttribute('aria-live', 'off');
+  function showDraft(t) {
+    if (!t || !partner) { draftEl.remove(); return; }
+    draftEl.textContent = t;
+    if (draftEl.parentNode !== messagesEl || messagesEl.lastElementChild !== draftEl) messagesEl.appendChild(draftEl);
+    showTyping(false);
+    scrollDown(false);
+  }
+  socket.on('draft', t => showDraft(typeof t === 'string' ? t : ''));
+  socket.on('no-skip', ({ name }) => toast(`${name} is the founder of Ochena, so this chat can't be skipped.`));
   function showTyping(on) { typingEl.classList.toggle('on', !!on); }
 
   // Keep reading older messages without being pulled down; show a "New messages" button instead

@@ -337,7 +337,8 @@
     const t = document.createElement('div');
     t.className = 'person' + (info.muted ? ' is-muted' : '');
     const f = document.createElement('div'); f.className = 'face';
-    OC.setFace(f, info.avatar, info.gender);
+    OC.setFace(f, info.avatar, info.gender, info.founder);
+    if (info.founder) t.classList.add('is-founder');
     const ring = document.createElement('div'); ring.className = 'speak-ring';
     const wrap = document.createElement('div'); wrap.className = 'person-face'; wrap.append(ring, f);
     if (kind === 'video' && (info.stage || info.host)) {

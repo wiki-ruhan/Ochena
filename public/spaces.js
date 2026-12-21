@@ -1,4 +1,4 @@
-// Chithi (open letters that last 72 hours) and "Feeling down" (ask everyone online for someone to talk to).
+// Chithi (open letters that last 7 days) and "Feeling down" (ask everyone online for someone to talk to).
 (() => {
   'use strict';
   const OC = window.OC;
@@ -27,9 +27,12 @@
     el.dataset.id = c.id;
     const head = document.createElement('header');
     const who = document.createElement('b'); who.textContent = c.name || 'Anonymous';
+    if (c.founder) { el.classList.add('by-founder'); }
     const type = document.createElement('span'); type.className = 'ch-type'; type.textContent = TYPE_LABEL[c.mood] || 'Letter';
     const when = document.createElement('small'); when.textContent = `${ago(c.at)} · ${left(c.expiresAt)}`;
-    head.append(who, type, when);
+    head.append(who);
+    if (c.founder) { const fb = document.createElement('span'); fb.className = 'ch-founder'; fb.textContent = 'Founder'; head.appendChild(fb); }
+    head.append(type, when);
     const body = document.createElement('p'); body.className = 'ch-body'; body.textContent = c.body;
     el.append(head, body);
     if (c.body.length > 280) {
@@ -72,7 +75,35 @@
     return el;
   }
 
+  // the newest few, on the home page
+  function renderHome() {
+    const row = $('chHomeRow');
+    row.innerHTML = '';
+    const show = items.slice(0, 8);
+    $('chithiHome').classList.toggle('empty', !show.length);
+    if (!show.length) {
+      const e = document.createElement('p'); e.className = 'ch-home-empty'; e.textContent = 'No chithi yet. Be the first to write one.';
+      row.appendChild(e); return;
+    }
+    show.forEach(c => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'ch-mini ct-' + (c.mood || 'letter') + (c.founder ? ' by-founder' : '');
+      const h = document.createElement('span'); h.className = 'ch-mini-head';
+      const n = document.createElement('b'); n.textContent = c.name || 'Anonymous';
+      const t = document.createElement('small'); t.textContent = c.founder ? 'Founder' : (TYPE_LABEL[c.mood] || 'Letter');
+      h.append(n, t);
+      const body = document.createElement('span'); body.className = 'ch-mini-body'; body.textContent = c.body;
+      const foot = document.createElement('small'); foot.className = 'ch-mini-foot'; foot.textContent = c.contact ? 'Left a contact · ' + ago(c.at) : ago(c.at);
+      b.append(h, body, foot);
+      b.onclick = () => OC.go('chithi');
+      row.appendChild(b);
+    });
+  }
+  $('chHomeWrite').onclick = () => $('chithiWrite').click();
+  socket.on('connect', () => { if (!loaded) load(); });
+
   function render() {
+    renderHome();
     const list = $('chithiList');
     list.innerHTML = '';
     const show = items.filter(c => filter === 'all' || c.mood === filter);
@@ -87,11 +118,11 @@
   socket.on('chithi-new', c => {
     if (!loaded) return;
     items = [c, ...items.filter(x => x.id !== c.id)];
-    if ($('chithi').classList.contains('active')) render();
+    render();
   });
   socket.on('chithi-gone', ({ id }) => {
     items = items.filter(x => x.id !== id);
-    if ($('chithi').classList.contains('active')) render();
+    render();
   });
   // drop the ones that ran out while the page is open
   setInterval(() => {
@@ -133,7 +164,7 @@
       if (!r.ok) { $('chError').textContent = r.error; return; }
       $('chBody').value = ''; $('chContact').value = ''; $('chCount').textContent = '0 / 1000';
       close();
-      OC.toast('Chithi posted. It stays up for 72 hours.');
+      OC.toast('Chithi posted. It stays up for 7 days.');
       if (!loaded) load();
     });
   });

@@ -1728,3 +1728,54 @@ body.radio-on .toast{bottom:calc(var(--nav-h) + 84px)}
   .hero-top{margin-left:10px}
 }
 @media (prefers-reduced-motion:reduce){ .hero-thread::after{animation:none} }
+
+/* =========================================================
+   v17: founder (golden ring + glow), Chithi on the home page,
+   live typing
+   ========================================================= */
+/* the founder's golden ring, wherever their face shows */
+.face.founder{position:relative;background:linear-gradient(135deg,#8A5A12,#C99A3E 55%,#F3D58A)!important;box-shadow:0 0 0 3px #E8C26A,0 0 0 6px rgba(232,194,106,.28),0 0 18px 4px rgba(232,180,80,.55);animation:founderGlow 2.8s ease-in-out infinite}
+.face.founder svg{fill:#fff}
+.face.founder svg .e{fill:rgba(70,45,8,.8)}
+@keyframes founderGlow{50%{box-shadow:0 0 0 3px #F3D58A,0 0 0 7px rgba(232,194,106,.35),0 0 28px 8px rgba(232,180,80,.7)}}
+@media (prefers-reduced-motion:reduce){ .face.founder{animation:none} }
+.tag.founder-tag{background:linear-gradient(135deg,#A06A18,#E0B65A);color:#fff;border-color:transparent;font-weight:700}
+.person-tile.is-founder{border-color:#E0B65A;box-shadow:0 0 0 1px #E0B65A,0 8px 24px rgba(224,182,90,.25)}
+.person.is-founder .person-face{filter:drop-shadow(0 0 10px rgba(232,180,80,.6))}
+/* golden glow for the whole chat with the founder */
+#chat.with-founder .chatbox{background:radial-gradient(120% 70% at 50% 0%,rgba(224,182,90,.22) 0%,rgba(224,182,90,.07) 45%,transparent 75%),var(--surface);border-color:rgba(224,182,90,.5)}
+#chat.with-founder .messages{background:transparent}
+#chat.with-founder .partner-bar{box-shadow:0 0 0 1px rgba(224,182,90,.5),0 10px 30px rgba(224,182,90,.2)}
+@media (max-width:899px){ #chat.with-founder .partner-bar{box-shadow:inset 0 -2px 0 rgba(224,182,90,.75)} }
+#chat.with-founder .p-avatar::after{content:"";position:absolute;inset:-4px;border-radius:50%;pointer-events:none;box-shadow:0 0 16px 3px rgba(232,180,80,.7);animation:glowRing 2.6s ease-in-out infinite}
+.no-skip{opacity:.4}
+/* their words as they type them */
+.msg.them.draft{opacity:.7;font-style:italic;background:transparent!important;border:1.5px dashed var(--line)!important;animation:none}
+.msg.them.draft::after{content:"";display:inline-block;width:2px;height:1em;margin-left:2px;vertical-align:-2px;background:currentColor;animation:caret 1s steps(2) infinite}
+@keyframes caret{50%{opacity:0}}
+/* founder chithi */
+.chithi-card.by-founder{border-color:#E0B65A;box-shadow:0 0 0 1px #E0B65A,0 10px 30px rgba(224,182,90,.2)}
+.chithi-card.by-founder::before{background:linear-gradient(#C99A3E,#F3D58A)}
+.ch-founder{font-size:.72rem;font-weight:700;color:#fff;background:linear-gradient(135deg,#A06A18,#E0B65A);border-radius:999px;padding:0 8px}
+
+/* Chithi on the home page */
+.chithi-home{margin:0 0 22px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 0 12px;position:relative;overflow:hidden}
+.chithi-home::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:linear-gradient(90deg,var(--green),var(--brass),var(--rose))}
+.ch-home-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:0 16px 12px}
+.ch-home-head h2{font-family:var(--serif);font-weight:600;font-size:1.45rem;margin:0}
+.ch-home-head p{margin:2px 0 0;color:var(--slate);font-size:.86rem;line-height:1.4}
+.ch-home-row{display:flex;gap:10px;overflow-x:auto;padding:2px 16px 6px;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ch-home-row::-webkit-scrollbar{display:none}
+.ch-mini{flex:0 0 min(78%,260px);scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:4px 14px 14px 14px;padding:12px 13px;border-left:3px solid var(--ct,var(--green));min-height:138px}
+.ch-mini.ct-friends{--ct:#2F6FB0}.ch-mini.ct-confession{--ct:var(--rose)}.ch-mini.ct-advice{--ct:var(--brass)}.ch-mini.ct-thanks{--ct:#2E8B74}
+.ch-mini.by-founder{--ct:#C99A3E;border-color:#E0B65A;box-shadow:0 0 14px rgba(224,182,90,.25)}
+.ch-mini-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.ch-mini-head b{font-family:var(--serif);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-mini-head small{flex:none;font-size:.7rem;font-weight:600;color:var(--ct,var(--green))}
+.ch-mini-body{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:.9rem;line-height:1.45;color:var(--ink)}
+.ch-mini-foot{margin-top:auto;font-size:.74rem;color:var(--dim)}
+.ch-home-empty{margin:0;padding:10px 0;color:var(--slate)}
+.ch-home-all{display:block;margin:6px auto 0;border:0;background:none;color:var(--green);font-weight:600;font-size:.9rem;padding:6px 10px}
+html[data-theme="dark"] .ch-home-all{color:var(--green-ink)}
+html[data-theme="dark"] .ch-mini{background:#16201E}
+#chHomeWrite{white-space:nowrap;flex:none}

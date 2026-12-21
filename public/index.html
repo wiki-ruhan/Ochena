@@ -15,9 +15,11 @@
   <meta name="apple-mobile-web-app-title" content="Ochena">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="format-detection" content="telephone=no">
+  <link rel="canonical" href="https://ochenaa.com/">
+  <meta property="og:url" content="https://ochenaa.com/">
   <meta property="og:title" content="Ochena — Talk to someone new">
   <meta property="og:description" content="Random stranger chat, voice and video rooms. Text first; calls and media only with permission.">
-  <meta property="og:image" content="/og.jpg">
+  <meta property="og:image" content="https://ochenaa.com/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,9 +34,9 @@
     </a>
     <nav class="top-nav" aria-label="Sections">
       <button type="button" data-nav="home" aria-current="page">Chat</button>
+      <button type="button" data-nav="chithi">Chithi</button>
       <button type="button" data-nav="rooms">Voice rooms</button>
       <button type="button" data-nav="vrooms">Video rooms</button>
-      <button type="button" data-nav="chithi">Chithi</button>
       <button type="button" data-nav="spaces">Spaces</button>
       <button type="button" data-nav="friends">Friends<span class="nav-badge" data-badge hidden></span></button>
     </nav>
@@ -70,6 +72,14 @@
           </div>
         </div>
         <button type="button" class="down-link" data-nav="support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg><span><b>Feeling low?</b> Someone here will listen.</span></button>
+        <section class="chithi-home" id="chithiHome" aria-labelledby="chHomeTitle">
+          <div class="ch-home-head">
+            <div><h2 id="chHomeTitle">Chithi</h2><p>Open letters from people on Ochena. Each one stays for 7 days.</p></div>
+            <button type="button" class="btn primary sm" id="chHomeWrite">Write one</button>
+          </div>
+          <div class="ch-home-row" id="chHomeRow"></div>
+          <button type="button" class="ch-home-all" data-nav="chithi">Read all chithi</button>
+        </section>
         <dl class="stats" aria-label="Ochena so far">
           <div><dt>Online now</dt><dd id="stOnline">—</dd></div>
           <div><dt>People so far</dt><dd id="stVisitors">—</dd></div>
@@ -317,6 +327,8 @@
           <li><b>Vanish mode:</b> tap <b>+</b>, then <b>Vanish mode</b>. New messages disappear for both of you 30 seconds after they're sent. Either of you can turn it off.</li>
           <li><b>Nudge:</b> gently shakes the other person's screen (and vibrates their phone) to get their attention. Once every few seconds at most.</li>
           <li><b>Voice typing:</b> speak and Ochena types it into the box for you. It works in Chrome and Edge, and listens in Bangla if you chose Bangla as your chat language.</li>
+          <li><b>Live typing:</b> the other person sees your words letter by letter as you type, and you see theirs. Turn it off in Settings if you'd rather they only see what you send.</li>
+          <li><b>Hi:</b> Ochena says hi for you as soon as you're connected. You can turn this off in Settings.</li>
           <li><b>Reactions:</b> tap a message to react with love, fire, like or angry. Double-tap for love.</li>
           <li><b>Export:</b> tap <b>⋮</b> (or <b>≡</b> on a computer), then <b>Export chat</b>. You get the whole conversation as one long picture; very long chats are split into parts.</li>
           <li><b>During a call:</b> tap <b>Text</b> at the top of the call to shrink it into a bar and keep chatting. Video keeps playing in a small window; tap it, or <b>Open</b>, to go back.</li>
@@ -381,11 +393,11 @@
       </details>
 
       <details>
-        <summary>Chithi: open letters for 72 hours</summary>
+        <summary>Chithi: open letters for 7 days</summary>
         <ul>
           <li>Open <b>Chithi</b> and tap <b>Write a chithi</b>. Pick what it is (a letter, looking for friends, a confession, asking for advice or a thank you), write it, and sign it or post anonymously.</li>
           <li>Leave a way to reach you if you want replies, such as an Instagram or Telegram handle. Anyone can see it, so avoid your phone number or address.</li>
-          <li>Every chithi disappears after 72 hours. You can delete yours sooner, and a chithi reported by 3 people is hidden.</li>
+          <li>Every chithi disappears after 7 days. You can delete yours sooner, and a chithi reported by 3 people is hidden.</li>
           <li>You can post up to 3 a day.</li>
         </ul>
       </details>
@@ -722,13 +734,13 @@
   </main>
 
 
-  <!-- ================= CHITHI: open letters for 72 hours ================= -->
+  <!-- ================= CHITHI: open letters for 7 days ================= -->
   <main id="chithi" class="screen">
     <div class="page">
       <div class="page-head">
         <div>
           <h2 class="page-title">Chithi</h2>
-          <p class="page-sub">Open letters to anyone reading. Leave a way to reach you if you want replies. Every chithi disappears after 72 hours.</p>
+          <p class="page-sub">Open letters to anyone reading. Leave a way to reach you if you want replies. Every chithi disappears after 7 days.</p>
         </div>
         <button type="button" class="btn primary" id="chithiWrite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.3V21h3.8L17.8 9.9l-3.7-3.7L3 17.3ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7L20.7 7Z"/></svg>Write a chithi</button>
       </div>
@@ -878,9 +890,9 @@
   <!-- mobile tab bar -->
   <nav class="bottom-nav" aria-label="Sections">
     <button type="button" data-nav="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Z"/></svg><span>Chat</span></button>
+    <button type="button" data-nav="chithi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm2 .4V18h14V6.4l-7 5.1-7-5.1ZM6.9 6 12 9.7 17.1 6H6.9Z"/></svg><span>Chithi</span></button>
     <button type="button" data-nav="rooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><span>Voice</span></button>
     <button type="button" data-nav="vrooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg><span>Video</span></button>
-    <button type="button" data-nav="chithi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm2 .4V18h14V6.4l-7 5.1-7-5.1ZM6.9 6 12 9.7 17.1 6H6.9Z"/></svg><span>Chithi</span></button>
     <button type="button" data-nav="spaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 3.5a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0Z"/></svg><span>Spaces</span></button>
     <button type="button" data-nav="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.3 0-7 1.7-7 4v2h14v-2c0-2.3-3.7-4-7-4Zm7.5-2a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm.9 2.1c1.7.6 3.6 1.7 3.6 3.9v2h-3v-2c0-1.6-.6-2.9-1.6-3.9h1Z"/></svg><span>Friends</span><span class="nav-badge" data-badge hidden></span></button>
   </nav>
@@ -1105,7 +1117,7 @@
   <div class="sheet-backdrop" id="chithiSheet">
     <form class="sheet chithi-sheet" id="chithiForm" role="dialog" aria-modal="true" aria-labelledby="chithiTitle" autocomplete="off">
       <h3 id="chithiTitle">Write a chithi</h3>
-      <p class="sheet-sub">Anyone on Ochena can read it for 72 hours. Then it's deleted.</p>
+      <p class="sheet-sub">Anyone on Ochena can read it for 7 days. Then it's deleted.</p>
       <label class="mini-field"><span>What is it?</span>
         <select class="field" id="chType"><option value="letter">A letter</option><option value="friends">Looking for friends</option><option value="confession">A confession</option><option value="advice">I need advice</option><option value="thanks">A thank you</option></select></label>
       <label class="mini-field"><span>Your chithi</span><textarea class="field" id="chBody" maxlength="1000" rows="6" placeholder="Write it like a letter to whoever reads it…" required></textarea><small class="ch-count" id="chCount">0 / 1000</small></label>
@@ -1152,6 +1164,8 @@
         <div class="sound-pick"><select class="field" id="setSoundStyle"><option value="soft">Soft</option><option value="pop">Pop</option><option value="chime">Chime</option><option value="bubble">Bubble</option></select>
         <button type="button" class="round sm ghost" id="soundPreview" aria-label="Play the message sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div></div>
       <div class="set-row"><label for="setRing">Call ringtone</label><select class="field" id="setRing"><option value="gentle">Gentle</option><option value="classic">Classic</option><option value="silent">Silent</option></select></div>
+      <label class="set-row switch"><span>Show my typing live (they see each letter)</span><input type="checkbox" id="setLiveType" checked><span class="slider"></span></label>
+      <label class="set-row switch"><span>Say hi automatically when connected</span><input type="checkbox" id="setAutoHi" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Noise cancellation on calls and rooms</span><input type="checkbox" id="setNoise" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Mirror my own camera preview</span><input type="checkbox" id="setMirror"><span class="slider"></span></label>
       <label class="set-row switch"><span>Vibration</span><input type="checkbox" id="setVibrate" checked><span class="slider"></span></label>
