@@ -63,7 +63,7 @@ if (PUBLIC_HOST) {
 
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
-  setHeaders: res => res.setHeader('Cache-Control', 'no-cache'),
+  setHeaders: (res, file) => res.setHeader('Cache-Control', /[\/]fonts[\/]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache'),
 }));
 
 // ---------- helpers ----------
