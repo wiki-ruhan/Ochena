@@ -10,6 +10,8 @@
   };
 
   // 12 geometric avatar marks (no emoji)
+  const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (IOS) document.documentElement.classList.add('ios');
   const AVATARS = ["<path d=\"M5 4l4 4h6l4-4v9a7 7 0 0 1-14 0z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.2\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.2\"/><path class=\"e\" d=\"M11 15h2l-1 1.2z\"/>", "<ellipse cx=\"12\" cy=\"13\" rx=\"6.5\" ry=\"6.5\"/><path d=\"M4 6c2-2 4-1 4 1v5H5C3.5 12 3 8 4 6zM20 6c-2-2-4-1-4 1v5h3c1.5 0 2-4 1-6z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.2\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.2\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.5\" rx=\"1.6\" ry=\"1.1\"/>", "<path d=\"M3 4l6 5h6l6-5-2 9-7 7-7-7z\"/><circle class=\"e\" cx=\"9\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"15\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"12\" cy=\"17\" r=\"1\"/>", "<circle cx=\"6.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"17.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><circle class=\"e\" cx=\"9.3\" cy=\"11.5\" r=\"1.1\"/><circle class=\"e\" cx=\"14.7\" cy=\"11.5\" r=\"1.1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.2\" rx=\"1.7\" ry=\"1.2\"/>", "<ellipse cx=\"9\" cy=\"6\" rx=\"1.8\" ry=\"5\"/><ellipse cx=\"15\" cy=\"6\" rx=\"1.8\" ry=\"5\"/><circle cx=\"12\" cy=\"15\" r=\"6.5\"/><circle class=\"e\" cx=\"9.6\" cy=\"14\" r=\"1.1\"/><circle class=\"e\" cx=\"14.4\" cy=\"14\" r=\"1.1\"/><path class=\"e\" d=\"M11 17h2l-1 1.1z\"/>", "<path d=\"M5 5l3 2h8l3-2v10a7 7 0 0 1-14 0z\"/><circle class=\"e\" cx=\"9\" cy=\"11\" r=\"2.3\"/><circle class=\"e\" cx=\"15\" cy=\"11\" r=\"2.3\"/><path class=\"e\" d=\"M11 14h2l-1 2z\"/>", "<circle cx=\"6.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"17.5\" cy=\"6.5\" r=\"3\"/><circle cx=\"12\" cy=\"13\" r=\"7.5\"/><ellipse class=\"e\" cx=\"9\" cy=\"12\" rx=\"2\" ry=\"2.5\"/><ellipse class=\"e\" cx=\"15\" cy=\"12\" rx=\"2\" ry=\"2.5\"/><ellipse class=\"e\" cx=\"12\" cy=\"16\" rx=\"1.5\" ry=\"1\"/>", "<circle cx=\"6\" cy=\"8\" r=\"4\"/><circle cx=\"18\" cy=\"8\" r=\"4\"/><circle cx=\"12\" cy=\"14\" r=\"6.5\"/><circle class=\"e\" cx=\"9.8\" cy=\"13\" r=\"1\"/><circle class=\"e\" cx=\"14.2\" cy=\"13\" r=\"1\"/><circle class=\"e\" cx=\"12\" cy=\"16.5\" r=\"1\"/>", "<circle cx=\"8\" cy=\"7.5\" r=\"3\"/><circle cx=\"16\" cy=\"7.5\" r=\"3\"/><ellipse cx=\"12\" cy=\"14\" rx=\"8\" ry=\"6\"/><circle class=\"e\" cx=\"8\" cy=\"7.5\" r=\"1.2\"/><circle class=\"e\" cx=\"16\" cy=\"7.5\" r=\"1.2\"/><ellipse class=\"e\" cx=\"12\" cy=\"15.5\" rx=\"3.5\" ry=\".8\"/>", "<circle cx=\"12\" cy=\"13\" r=\"7.5\"/><path d=\"M5 4.5l4.5 3-3.5 2.5zM19 4.5l-4.5 3 3.5 2.5z\"/><circle class=\"e\" cx=\"9.3\" cy=\"11\" r=\"1\"/><circle class=\"e\" cx=\"14.7\" cy=\"11\" r=\"1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15\" rx=\"2.6\" ry=\"1.8\"/>", "<circle cx=\"12\" cy=\"13\" r=\"7\"/><path d=\"M11 3c1 0 2 1 1 3-1-1-2-1-1-3z\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1.1\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1.1\"/><path class=\"e\" d=\"M10.5 14.5h3L12 16.5z\"/>", "<circle cx=\"5.5\" cy=\"9\" r=\"3.5\"/><circle cx=\"18.5\" cy=\"9\" r=\"3.5\"/><circle cx=\"12\" cy=\"13\" r=\"7\"/><circle class=\"e\" cx=\"9.5\" cy=\"12\" r=\"1\"/><circle class=\"e\" cx=\"14.5\" cy=\"12\" r=\"1\"/><ellipse class=\"e\" cx=\"12\" cy=\"15\" rx=\"1.6\" ry=\"2.2\"/>"];
   const AVATAR_NAMES = ['Cat', 'Dog', 'Fox', 'Bear', 'Rabbit', 'Owl', 'Panda', 'Mouse', 'Frog', 'Pig', 'Bird', 'Koala'];
   function setFace(el, idx, gender, founder) {
@@ -20,7 +22,8 @@
   }
   const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { exploring: 'Exploring', shy: 'Shy', wild: 'Wild', calm: 'Calm', introvert: 'Introvert', outgoing: 'Outgoing' };
-  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone' };
+  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone', voicematch: 'Talk' };
+  const TOPIC_LABEL = { talk: 'Just talk', english: 'English practice', debate: 'Debate', adda: 'Bangla adda' };
   const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
   const TYPE_LABEL = { calls: 'voice calls', video: 'video calls', media: 'photos & media', links: 'links' };
@@ -417,9 +420,9 @@
   });
 
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help',
-    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', meet: 'spaces' };
+    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', meet: 'meet', talk: 'talk' };
   const navOf = el => {
-    if (el.id === 'chat' && chatSpace) return 'spaces';
+    if (el.id === 'chat' && chatSpace) return chatSpace === 'voicematch' ? 'talk' : 'spaces';
     if ((el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice') return OC.roomKind === 'video' ? 'vrooms' : 'spaces';
     return NAV_OF[el.id];
   };
@@ -442,7 +445,7 @@
     const inRoom = OC.inRoom && OC.inRoom();
     if (where === 'help') { showScreen($('help')); return; }
     // pages you can open in the middle of a chat (it keeps going)
-    if (['chithi', 'spaces', 'games', 'support', 'radio', 'meet'].includes(where)) {
+    if (['chithi', 'spaces', 'games', 'support', 'radio', 'meet', 'talk'].includes(where)) {
       if (where === 'support' && chatState !== 'idle' && !(OC.sosWaiting && OC.sosWaiting())) {
         if (!confirm('Leave this chat to ask for support?')) return;
         leaveStranger();
@@ -452,6 +455,7 @@
       if (where === 'games' && OC.openGames) OC.openGames();
       if (where === 'radio' && OC.openRadio) OC.openRadio();
       if (where === 'meet' && OC.openMeet) OC.openMeet();
+      if (where === 'talk') renderTalk();
       return;
     }
     if (where === 'home') {
@@ -555,16 +559,63 @@
     gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
     avatar: account ? account.avatar : (Number.isInteger(prefs.avatar) ? prefs.avatar : undefined), perms: myPerms,
     age: prefs.age || null, city: prefs.city || null, lang: null, mood: prefs.mood || null, space: chatSpace,
+    topic: chatSpace === 'voicematch' ? (prefs.talkTopic || 'talk') : null,
   });
   function find() {
     prepareChat();
+    clearTimeout(busyTimer);
+    if (chatSpace === 'voicematch') busyTimer = setTimeout(() => {
+      if (chatState === 'searching' && chatSpace === 'voicematch') setSearchText('Lots of people are talking right now', 'Stay here and you will be connected soon, or try again in a minute.');
+    }, 30000);
     if (!socket.connected) return; // 'connect' will call find()
     socket.emit('find', findPayload());
+  }
+  var busyTimer = null;
+
+  // ---- Talk: random voice calls, 5 minutes each ----
+  function renderTalk() {
+    const av = account ? account.avatar : prefs.avatar;
+    setFace($('talkFaceIcon'), Number.isInteger(av) ? av : me.avatar, prefs.gender);
+    $('talkName').textContent = account ? account.username : (savedName || 'Add your name on the Chat page');
+    const t = prefs.talkTopic || 'talk';
+    $('talkTopic').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === t)));
+    $('talkHideIp').checked = !!prefs.hideIp;
+    $('talkOnline').textContent = $('onlineText').textContent ? `${$('onlineText').textContent} right now` : '';
+  }
+  $('talkTopic').addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    prefs.talkTopic = b.dataset.v; savePrefs(); renderTalk();
+  });
+  $('talkFace').onclick = () => { renderAvatarPick(); $('avatarSheet').classList.add('open'); };
+  $('avatarDone').addEventListener('click', () => { if (document.body.dataset.screen === 'talk') renderTalk(); });
+  $('talkHideIp').onchange = e => { prefs.hideIp = e.target.checked; savePrefs(); if ($('setHideIp')) $('setHideIp').checked = prefs.hideIp; };
+  $('talkGo').onclick = () => {
+    if (!ensureReady()) return;
+    if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
+    if (chatState !== 'idle') leaveStranger();
+    if (OC.pauseRadio) OC.pauseRadio();
+    chatSpace = 'voicematch';
+    showScreen(chatEl);
+    find();
+    setSearchText('Finding someone to talk to…', `Topic: ${TOPIC_LABEL[prefs.talkTopic || 'talk']}. The call starts by itself.`);
+  };
+  var talkTimers = [];
+  function clearTalkTimer() { talkTimers.forEach(clearTimeout); talkTimers = []; }
+  function startTalkTimer() {
+    clearTalkTimer();
+    talkTimers.push(setTimeout(() => { if (callState === 'active') addSys('30 seconds left. Tap Add friend if you want to keep talking later.', 'common'); }, 270000));
+    talkTimers.push(setTimeout(() => {
+      if (callState !== 'active') return;
+      socket.emit('call-end'); endCallLocal(null);
+      addSys("Time's up. Add them as a friend to talk again, or tap Next for someone new.", 'common');
+      playSound('match');
+    }, 300000));
   }
 
   socket.on('waiting', () => { if (chatState === 'searching') renderPartner(); });
 
-  socket.on('matched', ({ partner: p, common, direct, support, space }) => {
+  socket.on('matched', ({ partner: p, common, direct, support, space, caller }) => {
+    clearTimeout(busyTimer);
     if (support) { showScreen(chatEl); if (chatState === 'idle') prepareChat(); }
     if (support) chatSpace = null; else if (space !== undefined) chatSpace = space || null;
     if (OC.sosMatched) OC.sosMatched(support);
@@ -594,7 +645,10 @@
       const pid = p.name;
       setTimeout(() => { if (partner && partner.name === pid && chatState === 'chatting' && !messagesEl.querySelector('.msg.me')) sendText('Hi'); }, 650 + Math.random() * 500);
     }
-    if (chatSpace === 'suvro') addSys("You're in the Suvro zone. Keep it clean and kind; vulgar words are hidden.", 'common');
+    if (chatSpace === 'voicematch') {
+      addSys(`Voice talk${p.topic ? `: ${TOPIC_LABEL[p.topic]}` : ''}. The call is starting. You have 5 minutes.`, 'common');
+      if (caller) setTimeout(() => { if (partner === p && callState === 'none') startCall(false); }, 700);
+    } else if (chatSpace === 'suvro') addSys("You're in the Suvro zone. Keep it clean and kind; vulgar words are hidden.", 'common');
     else if (chatSpace) addSys(`You're in ${SPACE_LABEL[chatSpace]}. Keep it consensual, and use Report if anyone crosses a line.`, 'common');
     renderPartner();
     startChatTimer(); showStarters(); clearReply();
@@ -730,17 +784,26 @@
   }
 
   // Size the chat to the visible screen, so the typing box sits just above the phone keyboard
-  function fitViewport() {
+  // Safari on iPhone fires viewport events many times a second while scrolling or typing.
+  // Writing the height on every one made the page re-lay itself out and flicker, so: once per frame, and only when it really changed.
+  let lastAppH = 0, lastTopH = 0, fitQueued = false;
+  function fitViewportNow() {
+    fitQueued = false;
     const vv = window.visualViewport;
-    const h = vv ? vv.height : window.innerHeight;
-    document.documentElement.style.setProperty('--app-h', h + 'px');
+    const h = Math.round(vv ? vv.height : window.innerHeight);
+    if (Math.abs(h - lastAppH) > 1) { lastAppH = h; document.documentElement.style.setProperty('--app-h', h + 'px'); }
     const tb = document.querySelector('.topbar');
-    if (tb) document.documentElement.style.setProperty('--top-h', tb.offsetHeight + 'px');
-    if (['chat', 'dm'].includes(document.body.dataset.screen) && window.scrollY) window.scrollTo(0, 0);
+    const th = tb ? tb.offsetHeight : 0;
+    if (th !== lastTopH) { lastTopH = th; document.documentElement.style.setProperty('--top-h', th + 'px'); }
+    if (['chat', 'dm'].includes(document.body.dataset.screen) && window.scrollY > 0) window.scrollTo(0, 0);
   }
-  fitViewport();
-  window.addEventListener('resize', fitViewport);
-  if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+  function fitViewport() { if (!fitQueued) { fitQueued = true; requestAnimationFrame(fitViewportNow); } }
+  fitViewportNow();
+  window.addEventListener('resize', fitViewport, { passive: true });
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', fitViewport, { passive: true });
+    if (!IOS) visualViewport.addEventListener('scroll', fitViewport, { passive: true });
+  }
   msgInput.addEventListener('focus', () => setTimeout(() => { fitViewport(); scrollDown(true); }, 250));
 
   // =====================================================================
@@ -1743,6 +1806,7 @@
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
   window.addEventListener('appinstalled', () => { installEvt = null; toast('Ochena is on your home screen'); renderInstall(); $('installHelp').hidden = true; });
+  if ($('setHideIp')) { $('setHideIp').checked = !!prefs.hideIp; $('setHideIp').onchange = e => { prefs.hideIp = e.target.checked; savePrefs(); }; }
   $('getApp').onclick = async () => {
     const help = $('installHelp');
     if (installEvt) {
@@ -2343,9 +2407,8 @@
     if (localStream.getVideoTracks().length) { $('localVideo').srcObject = localStream; $('localVideo').classList.toggle('mirror', prefs.mirrorSelf !== false && facing === 'user'); $('localVideo').play().catch(() => {}); }
     muted = false; applyMute();
     setupAudioMeters();
-    if (!iceConfig) {
-      iceConfig = await fetch('/api/ice').then(r => r.json()).catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
-    }
+    // fetch the relay list fresh for every call: relay passwords can expire
+    iceConfig = await fetch('/api/ice', { cache: 'no-store' }).then(r => r.json()).catch(() => iceConfig || ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }));
     return true;
   }
   function releaseMic() {
@@ -2358,7 +2421,9 @@
     if (!(video ? partner.perms.video : partner.perms.calls)) { requestPerm(video ? 'video' : 'calls'); return; }
     callVideo = video;
     if (!(await getMic(video)) || !partner) { callVideo = false; return; }
-    setCall('outgoing', `${video ? 'Video calling' : 'Calling'} ${partner.name}…`);
+    isOfferer = true;
+    if (video) $('videoName').textContent = `Video calling ${partner.name}`;
+    setCall('outgoing', video ? 'Ringing…' : `Calling ${partner.name}…`);
     socket.emit('call-invite', { video });
     startRing('outgoing');
     clearTimeout(ringTimer);
@@ -2406,7 +2471,9 @@
   socket.on('call-incoming', (d = {}) => {
     if (!partner) return;
     callVideo = !!d.video;
+    isOfferer = false;
     setCall('incoming', `${partner.name} is ${callVideo ? 'video calling' : 'calling'} you`);
+    if (chatSpace === 'voicematch') { $('acceptBtn').click(); return; } // Talk: picks up by itself
     startRing('incoming');
   });
   $('acceptBtn').onclick = async () => {
@@ -2448,11 +2515,30 @@
     const s = Math.floor((Date.now() - startedAt) / 1000);
     return `Call ended (${fmt(s)})`;
   }
+  // Connecting takes too long: at 8 s try again, through the relay if there is one; give up at 30 s.
   function armFailTimer() {
     clearTimeout(failTimer);
+    const my = pc;
     failTimer = setTimeout(() => {
-      if (callState === 'connecting') { socket.emit('call-end'); endCallLocal("Call couldn't connect on this network."); }
-    }, 20000);
+      if (callState !== 'connecting' || my !== pc) return;
+      callStatus.textContent = 'Still connecting, trying another route…';
+      restartIce(my, true);
+      failTimer = setTimeout(() => {
+        if (callState === 'connecting' && my === pc) { socket.emit('call-end'); endCallLocal(iceConfig && iceConfig.hasRelay ? "Call couldn't connect. Check your internet and try again." : "Call couldn't connect on this network."); }
+      }, 22000);
+    }, 8000);
+  }
+  // Only the caller sends new offers, so both sides never offer at once.
+  function restartIce(my, viaRelay) {
+    if (!my || my !== pc || !isOfferer) return;
+    try {
+      if (viaRelay && iceConfig && iceConfig.hasRelay && my.setConfiguration) my.setConfiguration({ ...iceConfig, iceTransportPolicy: 'relay', iceCandidatePoolSize: 0 });
+    } catch { /* keep the old route */ }
+    if (my.restartIce) my.restartIce();
+    my.createOffer({ iceRestart: true })
+      .then(o => { if (my === pc) return my.setLocalDescription({ type: o.type, sdp: tuneSdp(o.sdp) }); })
+      .then(() => { if (my === pc) socket.emit('signal', { sdp: my.localDescription }); })
+      .catch(() => {});
   }
 
   function endCallLocal(msg) {
@@ -2460,7 +2546,7 @@
     if (screenTrack) { screenTrack.onended = null; screenTrack.stop(); screenTrack = null; shareUi(false); }
     camTrack = null;
     stopRing();
-    clearTimeout(ringTimer); clearTimeout(failTimer);
+    clearTimeout(ringTimer); clearTimeout(failTimer); clearTimeout(dropTimer); clearTalkTimer();
     stopTimer();
     if (pc) { const old = pc; pc = null; try { old.close(); } catch { /* ignore */ } }
     pending = [];
@@ -2473,9 +2559,13 @@
     if (msg) addSys(msg);
   }
 
+  var isOfferer = false, dropTimer = null, sigChain = Promise.resolve();
   function createPeer() {
-    const my = new RTCPeerConnection(iceConfig);
-    pc = my; pending = [];
+    const cfg = { ...(iceConfig || {}), iceCandidatePoolSize: 2 };
+    if (prefs.hideIp && iceConfig && iceConfig.hasRelay) cfg.iceTransportPolicy = 'relay'; // Hide my IP: relay only
+    delete cfg.hasRelay;
+    const my = new RTCPeerConnection(cfg);
+    pc = my; pending = []; sigChain = Promise.resolve();
     localStream.getTracks().forEach(t => my.addTrack(t, localStream));
     my.onicecandidate = e => { if (e.candidate && my === pc) socket.emit('signal', { candidate: e.candidate }); };
     my.ontrack = e => {
@@ -2494,27 +2584,38 @@
     const onState = () => {
       if (my !== pc) return;
       const s = my.connectionState || my.iceConnectionState;
-      if ((s === 'connected' || s === 'completed') && callState === 'connecting') {
+      if (s === 'connected' || s === 'completed') {
+        clearTimeout(dropTimer); dropTimer = null;
+        if (callState === 'connecting') {
+          clearTimeout(failTimer);
+          speakerOn = true; applySpeaker();
+          setCall('active', `On call with ${partner ? partner.name : 'stranger'}`);
+          startTimer();
+          tuneSenders(my);
+          if (chatSpace === 'voicematch') startTalkTimer();
+        } else if (callState === 'active') { clearTimeout(failTimer); callStatus.textContent = `On call with ${partner ? partner.name : 'stranger'}`; }
+      } else if ((s === 'disconnected' || s === 'failed') && callState === 'active') {
+        // the network changed (Wi-Fi to data, screen off, weak signal): reconnect instead of dropping
+        callStatus.textContent = 'Reconnecting…';
+        if (s === 'failed') restartIce(my, false);
+        else if (!dropTimer) dropTimer = setTimeout(() => { dropTimer = null; if (my === pc && ['disconnected', 'failed'].includes(my.iceConnectionState)) restartIce(my, false); }, 3000);
         clearTimeout(failTimer);
-        speakerOn = true; applySpeaker();
-        setCall('active', `On call with ${partner ? partner.name : 'stranger'}`);
-        startTimer();
-        tuneSenders(my);
-      } else if (s === 'failed' && callState === 'active' && my.restartIce) {
-        // the network changed (Wi-Fi to data, screen off): try to reconnect before giving up
-        my.restartIce();
-        my.createOffer({ iceRestart: true }).then(o => my.setLocalDescription({ type: o.type, sdp: tuneSdp(o.sdp) })).then(() => socket.emit('signal', { sdp: my.localDescription })).catch(() => {});
-        clearTimeout(failTimer);
-        failTimer = setTimeout(() => { if (my === pc && my.connectionState === 'failed') { socket.emit('call-end'); endCallLocal('The call dropped.'); } }, 15000);
-      } else if (s === 'failed') {
-        socket.emit('call-end'); endCallLocal("Call couldn't connect on this network.");
+        failTimer = setTimeout(() => {
+          if (my !== pc) return;
+          const st = my.connectionState || my.iceConnectionState;
+          if (st === 'failed' || st === 'disconnected') { restartIce(my, true); failTimer = setTimeout(() => { const s2 = my.connectionState || my.iceConnectionState; if (my === pc && (s2 === 'failed' || s2 === 'disconnected')) { socket.emit('call-end'); endCallLocal('The call dropped.'); } }, 15000); }
+        }, 12000);
+      } else if (s === 'failed' && callState === 'connecting') {
+        restartIce(my, true); // armFailTimer gives up if this does not work either
       }
     };
     my.onconnectionstatechange = onState;
     my.oniceconnectionstatechange = onState;
   }
 
-  socket.on('signal', async data => {
+  // handle signals one at a time, in order (an answer and its candidates can arrive together)
+  socket.on('signal', data => { sigChain = sigChain.then(() => handleSignal(data)).catch(() => {}); });
+  async function handleSignal(data) {
     const my = pc;
     if (!my) return;
     try {
@@ -2524,15 +2625,16 @@
         for (const c of pending.splice(0)) await my.addIceCandidate(c).catch(() => {});
         if (data.sdp.type === 'offer') {
           const answer = await my.createAnswer();
+          if (my !== pc) return;
           await my.setLocalDescription({ type: answer.type, sdp: tuneSdp(answer.sdp) });
           socket.emit('signal', { sdp: my.localDescription });
         }
       } else if (data.candidate) {
-        if (my.remoteDescription) await my.addIceCandidate(data.candidate).catch(() => {});
+        if (my.remoteDescription && my.remoteDescription.type) await my.addIceCandidate(data.candidate).catch(() => {});
         else pending.push(data.candidate);
       }
     } catch (e) { console.warn('signal error', e); }
-  });
+  }
 
   $('muteBtn').onclick = () => { muted = !muted; applyMute(); };
   function applyMute() {

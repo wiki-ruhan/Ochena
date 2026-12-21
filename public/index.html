@@ -25,6 +25,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
+  <script>if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))document.documentElement.classList.add('ios')</script>
 </head>
 <body>
   <header class="topbar">
@@ -34,6 +35,8 @@
     </a>
     <nav class="top-nav" aria-label="Sections">
       <button type="button" data-nav="home" aria-current="page">Chat</button>
+      <button type="button" data-nav="talk">Talk</button>
+      <button type="button" data-nav="meet">Meet</button>
       <button type="button" data-nav="chithi">Chithi</button>
       <button type="button" data-nav="rooms">Voice rooms</button>
       <button type="button" data-nav="vrooms">Video rooms</button>
@@ -759,6 +762,34 @@
   </main>
 
 
+
+  <!-- ================= TALK: random voice calls ================= -->
+  <main id="talk" class="screen">
+    <div class="page talk-page">
+      <h2 class="page-title">Talk</h2>
+      <p class="page-sub">A random voice call with someone new. Each call lasts up to 5 minutes. Nothing is recorded.</p>
+      <div class="talk-me">
+        <button type="button" class="talk-face" id="talkFace" aria-label="Choose your character"><span class="face" id="talkFaceIcon">?</span><small>Change</small></button>
+        <div><b id="talkName">You</b><small>Your character is all they see.</small></div>
+      </div>
+      <span class="mini-label">What do you want to talk about?</span>
+      <div class="talk-topics" id="talkTopic" role="radiogroup" aria-label="Topic">
+        <button type="button" role="radio" data-v="talk" aria-checked="true">Just talk</button>
+        <button type="button" role="radio" data-v="english" aria-checked="false">English practice</button>
+        <button type="button" role="radio" data-v="debate" aria-checked="false">Debate</button>
+        <button type="button" role="radio" data-v="adda" aria-checked="false">Bangla adda</button>
+      </div>
+      <button type="button" class="talk-go" id="talkGo"><span class="talk-ring" aria-hidden="true"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><b>Start talking</b></button>
+      <p class="talk-online" id="talkOnline"></p>
+      <label class="set-row switch talk-ip"><span>Hide my IP (calls go through our relay)</span><input type="checkbox" id="talkHideIp"><span class="slider"></span></label>
+      <ul class="talk-rules">
+        <li>Be kind. Report anyone who is rude or sexual.</li>
+        <li>Calls end by themselves after 5 minutes. Tap Next for someone new.</li>
+        <li>Liked the talk? Add them as a friend before time runs out.</li>
+      </ul>
+    </div>
+  </main>
+
   <!-- ================= OCHENA MEET (dating) ================= -->
   <main id="meet" class="screen">
     <div class="page meet-page">
@@ -835,8 +866,13 @@
             <label class="mini-field"><span>Education</span><select class="field" id="mfEdu"><option value="">Prefer not to say</option><option value="ssc">SSC</option><option value="hsc">HSC</option><option value="diploma">Diploma</option><option value="bachelor">Bachelor's</option><option value="masters">Master's</option><option value="phd">PhD</option><option value="other">Other</option></select></label>
           </div>
         </fieldset>
+        <fieldset><legend>About you</legend>
+          <label class="mini-field"><span>A few lines about you</span><textarea class="field" id="mfAbout" rows="3" maxlength="500" placeholder="What you like, what a good day looks like…"></textarea><small class="ch-count" id="mfAboutCount">0 / 500</small></label>
+        </fieldset>
+        <details class="meet-more">
+        <summary>Add more about you <span class="opt">(optional, gets better matches)</span></summary>
         <fieldset><legend>Your passion or profession aligns with</legend>
-          <p class="field-hint">Pick 1 or 2. Each one asks two short questions.</p>
+          <p class="field-hint">Pick 1 or 2 if you like. Each one asks two short questions.</p>
           <div class="ichips" id="mfPassions">
             <button type="button" class="ichip" data-p="engineering" aria-pressed="false">Engineering</button>
             <button type="button" class="ichip" data-p="medical" aria-pressed="false">Medical</button>
@@ -849,9 +885,8 @@
           </div>
           <div id="mfPassionQs"></div>
         </fieldset>
-        <fieldset><legend>About you</legend>
-          <label class="mini-field"><span>About me</span><textarea class="field" id="mfAbout" rows="4" maxlength="500" placeholder="A few honest lines: what you care about, what a good day looks like…"></textarea><small class="ch-count" id="mfAboutCount">0 / 500</small></label>
-          <p class="field-hint">Prompts: answer at least 2.</p>
+        <fieldset><legend>Prompts and interests</legend>
+          <p class="field-hint">Answer any you like.</p>
           <div id="mfPrompts"></div>
           <span class="mini-label">Interests (up to 8)</span>
           <div class="ichips" id="mfInterests"></div>
@@ -866,6 +901,7 @@
             <label class="mini-field"><span>Languages</span><select class="field" id="mfLang" multiple size="3"><option value="bangla">Bangla</option><option value="english">English</option><option value="hindi">Hindi</option><option value="urdu">Urdu</option><option value="chinese">Chinese</option><option value="other">Other</option></select></label>
           </div>
         </fieldset>
+        </details>
         <fieldset><legend>What you're looking for</legend>
           <div class="seg" id="mfLooking"></div>
           <div class="two-col">
@@ -893,6 +929,11 @@
         <p class="page-sub">Separate corners of Ochena. Each has its own 1:1 chat and rooms.</p>
       </div></div>
       <div class="space-grid">
+        <article class="space-card sc-rooms">
+          <h3>Rooms</h3>
+          <p>Voice rooms for up to 8 people and video rooms for up to 4. Join one or start your own.</p>
+          <div class="sc-actions"><button type="button" class="btn primary" data-nav="rooms">Voice rooms</button><button type="button" class="btn soft" data-nav="vrooms">Video rooms</button></div>
+        </article>
         <article class="space-card sc-meet">
           <h3>Ochena Meet <span class="age-chip">18+</span></h3>
           <p>Dating with full profiles and unlimited matches. Suvro for something real, Lal for short-term and spicy.</p>
@@ -1023,9 +1064,9 @@
   <!-- mobile tab bar -->
   <nav class="bottom-nav" aria-label="Sections">
     <button type="button" data-nav="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Z"/></svg><span>Chat</span></button>
+    <button type="button" data-nav="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><span>Talk</span></button>
+    <button type="button" data-nav="meet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg><span>Meet</span></button>
     <button type="button" data-nav="chithi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm2 .4V18h14V6.4l-7 5.1-7-5.1ZM6.9 6 12 9.7 17.1 6H6.9Z"/></svg><span>Chithi</span></button>
-    <button type="button" data-nav="rooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><span>Voice</span></button>
-    <button type="button" data-nav="vrooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg><span>Video</span></button>
     <button type="button" data-nav="spaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 3.5a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0Z"/></svg><span>Spaces</span></button>
     <button type="button" data-nav="friends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.3 0-7 1.7-7 4v2h14v-2c0-2.3-3.7-4-7-4Zm7.5-2a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm.9 2.1c1.7.6 3.6 1.7 3.6 3.9v2h-3v-2c0-1.6-.6-2.9-1.6-3.9h1Z"/></svg><span>Friends</span><span class="nav-badge" data-badge hidden></span></button>
   </nav>
@@ -1332,6 +1373,7 @@
       <div class="set-row"><label for="setRing">Call ringtone</label><select class="field" id="setRing"><option value="gentle">Gentle</option><option value="classic">Classic</option><option value="silent">Silent</option></select></div>
       <label class="set-row switch"><span>Show my typing live (they see each letter)</span><input type="checkbox" id="setLiveType" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Say hi automatically when connected</span><input type="checkbox" id="setAutoHi" checked><span class="slider"></span></label>
+      <label class="set-row switch"><span>Hide my IP on calls (uses our relay, a little slower)</span><input type="checkbox" id="setHideIp"><span class="slider"></span></label>
       <label class="set-row switch"><span>Noise cancellation on calls and rooms</span><input type="checkbox" id="setNoise" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Mirror my own camera preview</span><input type="checkbox" id="setMirror"><span class="slider"></span></label>
       <label class="set-row switch"><span>Vibration</span><input type="checkbox" id="setVibrate" checked><span class="slider"></span></label>
