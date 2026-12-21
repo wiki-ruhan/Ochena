@@ -53,6 +53,8 @@ function pgStore(url) {
           created_at timestamptz not null default now(),
           primary key (user_a, user_b)
         );
+        create table if not exists meet_profiles (user_id int primary key, track text not null, data jsonb not null, updated_at timestamptz not null default now());
+        create table if not exists meet_actions (from_id int not null, to_id int not null, kind text not null, created_at timestamptz not null default now(), primary key (from_id, to_id));
         create table if not exists friend_labels (owner int not null, friend int not null, label text not null, primary key (owner, friend));
         create table if not exists chithi (id text primary key, name text not null, body text not null, contact text, mood text, author text not null, reports int not null default 0, created_at timestamptz not null default now());
         create table if not exists site_stats (key text primary key, value bigint not null default 0);
@@ -176,6 +178,32 @@ function pgStore(url) {
       const r = await pool.query('update chithi set reports = reports + 1 where id=$1 returning reports', [id]);
       return r.rows[0] ? r.rows[0].reports : 0;
     },
+    // Ochena Meet: dating profiles, likes and passes
+    async getMeetProfile(uid) {
+      const r = await pool.query('select data, track, updated_at from meet_profiles where user_id=$1', [uid]);
+      return r.rows[0] ? { ...r.rows[0].data, track: r.rows[0].track, updatedAt: new Date(r.rows[0].updated_at).getTime() } : null;
+    },
+    async saveMeetProfile(uid, track, data) {
+      await pool.query(`insert into meet_profiles (user_id, track, data, updated_at) values ($1,$2,$3,now())
+        on conflict (user_id) do update set track=excluded.track, data=excluded.data, updated_at=now()`, [uid, track, data]);
+    },
+    async deleteMeetProfile(uid) { await pool.query('delete from meet_profiles where user_id=$1', [uid]); },
+    async listMeetProfiles(track) {
+      const r = await pool.query('select user_id, data, updated_at from meet_profiles where track=$1 order by updated_at desc limit 2000', [track]);
+      return r.rows.map(x => ({ ...x.data, userId: x.user_id, track, updatedAt: new Date(x.updated_at).getTime() }));
+    },
+    async setMeetAction(from, to, kind) {
+      await pool.query(`insert into meet_actions (from_id, to_id, kind) values ($1,$2,$3)
+        on conflict (from_id, to_id) do update set kind=excluded.kind, created_at=now()`, [from, to, kind]);
+    },
+    async meetActionsFrom(uid) {
+      const r = await pool.query('select to_id, kind from meet_actions where from_id=$1', [uid]);
+      return r.rows.map(x => ({ to: x.to_id, kind: x.kind }));
+    },
+    async meetLikesTo(uid) {
+      const r = await pool.query("select from_id from meet_actions where to_id=$1 and kind='like'", [uid]);
+      return r.rows.map(x => x.from_id);
+    },
     async purgeChithi(hours) {
       await pool.query(`delete from chithi where created_at < now() - ($1 || ' hours')::interval`, [String(hours)]);
     },
@@ -290,6 +318,13 @@ function fileStore(dir) {
       write(chithiFile, chithis); return chithis.length < n;
     },
     async reportChithi(id) { const c = chithis.find(x => x.id === id); if (!c) return 0; c.reports++; write(chithiFile, chithis); return c.reports; },
+    async getMeetProfile(uid) { const p = (social.meet || {})[uid]; return p ? { ...p } : null; },
+    async saveMeetProfile(uid, track, data) { social.meet = social.meet || {}; social.meet[uid] = { ...data, track, updatedAt: Date.now() }; saveSocial(); },
+    async deleteMeetProfile(uid) { if (social.meet) { delete social.meet[uid]; saveSocial(); } },
+    async listMeetProfiles(track) { return Object.entries(social.meet || {}).filter(([, p]) => p.track === track).map(([id, p]) => ({ ...p, userId: Number(id) })); },
+    async setMeetAction(from, to, kind) { social.meetActs = social.meetActs || {}; social.meetActs[`${from}>${to}`] = kind; saveSocial(); },
+    async meetActionsFrom(uid) { return Object.entries(social.meetActs || {}).filter(([k]) => k.startsWith(uid + '>')).map(([k, kind]) => ({ to: Number(k.split('>')[1]), kind })); },
+    async meetLikesTo(uid) { return Object.entries(social.meetActs || {}).filter(([k, kind]) => kind === 'like' && k.endsWith('>' + uid)).map(([k]) => Number(k.split('>')[0])); },
     async purgeChithi(hours) { const cut = Date.now() - hours * 3600000; chithis = chithis.filter(c => c.at > cut); write(chithiFile, chithis); },
   };
 }

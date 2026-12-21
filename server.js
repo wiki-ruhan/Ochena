@@ -43,7 +43,7 @@ const VULGAR = ['fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bitch', 's
   'magi', 'khanki', 'khankir', 'dhon', 'voda', 'bhoda', 'bokachoda', 'madarchod', 'madarchud', 'bhenchod', 'randi', 'haramjada', 'haramzada'];
 const VULGAR_RE = new RegExp('\\b(' + VULGAR.join('|') + ')\\b', 'gi');
 const cleanTalk = t => t.replace(VULGAR_RE, w => w[0] + '\u2022'.repeat(w.length - 1)); // dots, since * means bold in chat
-const FRIEND_LABELS = ['bestfriend', 'bestie', 'liked', 'friend'];
+const FRIEND_LABELS = ['bestfriend', 'bestie', 'liked', 'friend', 'meet'];
 const cleanAge = a => { const n = Number(a); return Number.isInteger(n) && n >= 18 && n <= 99 ? n : null; };
 
 const app = express();
@@ -583,7 +583,9 @@ function finishLeaving(u) {
   if (![...users.values()].some(o => o.name === u.name)) onlineNames.delete(u.name);
 }
 
+const meet = require('./meet')({ db, emitToUser: (...a) => emitToUser(...a), cleanTalk });
 function attach(socket, u) {
+  meet.attach(socket, u); // Ochena Meet (dating)
   // ----- "Feeling down": ask everyone online for someone to talk to -----
   socket.on('sos', (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};

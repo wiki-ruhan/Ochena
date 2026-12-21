@@ -13,6 +13,7 @@ Created by Rownak Shahriar Ruhan, Founder, TriChokro Automotives.
 | **Rooms** | Voice (8) and video (4) rooms with a stage, waiting list and host tools; private rooms by link; room history. |
 | **Chithi** | Open letters on the home page and their own tab; each stays 7 days; contact, report, delete. |
 | **Spaces** | Liberal++ (18+, consent rules), Suvro zone (clean talk, vulgar words hidden), Radio, Games, Feeling down (asks everyone online for a listener; crisis numbers shown). |
+| **Ochena Meet** | Dating with full profiles (photos, basics, passion + 2 questions, about, prompts, lifestyle, what you're looking for). Two sides that never see each other: **Suvro** (serious, clean words only) and **Lal** (18+, short-term). Unlimited Discover sorted by a match score, likes, matches (they become friends), and "Let's meet" proposals in the chat. Code: `meet.js` and `public/meet.js`. |
 | **Founder** | Accounts in `FOUNDER_USERNAMES` with the `FOUNDER_PASSKEY` get a golden ring and glow, and can't be skipped with Next or Dislike (people can always end the chat or report). |
 | **Safety** | Permissions per type, 5 reports = 15-minute ban, dislike = 5 minutes apart, rate limits, `/privacy`. |
 | **App** | Installable web app (service worker), dark/light switch, six themes, Android and iPhone tuned. |
@@ -65,3 +66,12 @@ sudo certbot --nginx -d ochenaa.com -d www.ochenaa.com
 Point the domain's `A` record at the VPS IP instead of Render's.
 
 Shared cPanel hosting is not recommended: live chat needs WebSockets that stay open, and shared plans often cut them.
+
+## Ochena Meet: still to connect
+| What | Why | What you need |
+|---|---|---|
+| Sign in with Google | Real accounts only for Meet | A Google Cloud OAuth Client ID for `www.ochenaa.com`, saved in Render as `GOOGLE_CLIENT_ID` |
+| Photo storage | Photos are now saved small (about 100 KB) inside the database | Later: Cloudflare R2, Google Cloud Storage or Cloudinary, for bigger photos and faster loading |
+| Photo checks | Stop nude or fake photos | Later: an image moderation service, or manual review |
+| Verified badge | Trust | Later: a selfie check or phone OTP |
+| Notifications | "You have a new match" when the app is closed | Later: web push (VAPID keys) |
