@@ -57,6 +57,7 @@ function pgStore(url) {
         create table if not exists meet_actions (from_id int not null, to_id int not null, kind text not null, created_at timestamptz not null default now(), primary key (from_id, to_id));
         create table if not exists friend_labels (owner int not null, friend int not null, label text not null, primary key (owner, friend));
         create table if not exists chithi (id text primary key, name text not null, body text not null, contact text, mood text, author text not null, reports int not null default 0, created_at timestamptz not null default now());
+        alter table chithi add column if not exists extra jsonb not null default '{}'::jsonb;
         create table if not exists site_stats (key text primary key, value bigint not null default 0);
         create table if not exists visitors (id text primary key, first_seen timestamptz not null default now());
         create table if not exists dm_messages (
@@ -166,10 +167,16 @@ function pgStore(url) {
       await pool.query('insert into chithi (id, name, body, contact, mood, author) values ($1,$2,$3,$4,$5,$6)', [c.id, c.name, c.body, c.contact, c.mood, c.author]);
     },
     async listChithi(hours) {
-      const r = await pool.query(`select id, name, body, contact, mood, author, reports, created_at from chithi
+      const r = await pool.query(`select id, name, body, contact, mood, author, reports, created_at, extra from chithi
         where created_at > now() - ($1 || ' hours')::interval and reports < 3 order by created_at desc limit 300`, [String(hours)]);
-      return r.rows.map(x => ({ id: x.id, name: x.name, body: x.body, contact: x.contact, mood: x.mood, author: x.author, at: new Date(x.created_at).getTime() }));
+      return r.rows.map(x => ({ id: x.id, name: x.name, body: x.body, contact: x.contact, mood: x.mood, author: x.author, at: new Date(x.created_at).getTime(), extra: x.extra || {} }));
     },
+    // reactions and replies live in one small JSON value per chithi
+    async getChithiExtra(id) {
+      const r = await pool.query('select extra from chithi where id=$1 and reports < 3', [id]);
+      return r.rows[0] ? (r.rows[0].extra || {}) : null;
+    },
+    async setChithiExtra(id, extra) { await pool.query('update chithi set extra=$2 where id=$1', [id, extra]); },
     async deleteChithi(id, author) {
       const r = await pool.query('delete from chithi where id=$1 and author=$2', [id, author]);
       return r.rowCount === 1;
@@ -317,6 +324,8 @@ function fileStore(dir) {
       const n = chithis.length; chithis = chithis.filter(c => !(c.id === id && c.author === author));
       write(chithiFile, chithis); return chithis.length < n;
     },
+    async getChithiExtra(id) { const c = chithis.find(x => x.id === id && x.reports < 3); return c ? (c.extra || {}) : null; },
+    async setChithiExtra(id, extra) { const c = chithis.find(x => x.id === id); if (c) { c.extra = extra; write(chithiFile, chithis); } },
     async reportChithi(id) { const c = chithis.find(x => x.id === id); if (!c) return 0; c.reports++; write(chithiFile, chithis); return c.reports; },
     async getMeetProfile(uid) { const p = (social.meet || {})[uid]; return p ? { ...p } : null; },
     async saveMeetProfile(uid, track, data) { social.meet = social.meet || {}; social.meet[uid] = { ...data, track, updatedAt: Date.now() }; saveSocial(); },

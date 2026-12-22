@@ -587,6 +587,15 @@ function closeSos(id, why) {
 const CHITHI_HOURS = Number(process.env.CHITHI_HOURS) || 7 * 24; // a chithi stays up for 7 days
 const CHITHI_TYPES = ['letter', 'friends', 'confession', 'advice', 'thanks'];
 const chithiReports = new Map(); // id -> Set(reporter keys)
+const CHITHI_REACTS = ['love', 'haha', 'hug', 'fire'];
+// what everyone may see of a chithi's reactions and replies (no account keys)
+function chithiSocial(extra, k) {
+  const r = (extra && extra.reacts) || {};
+  const reacts = {}, mineR = [];
+  for (const kind of CHITHI_REACTS) { const list = Array.isArray(r[kind]) ? r[kind] : []; reacts[kind] = list.length; if (k && list.includes(k)) mineR.push(kind); }
+  const replies = (Array.isArray(extra && extra.replies) ? extra.replies : []).map(x => ({ id: x.id, name: x.name, body: x.body, at: x.at, founder: !!x.founder, mine: !!k && x.author === k }));
+  return { reacts, myReacts: mineR, replies };
+}
 const cleanLine = (t, max) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 function finishLeaving(u) {
@@ -659,7 +668,7 @@ function attach(socket, u) {
     if (typeof ack !== 'function') return;
     try {
       const k = myKey();
-      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, ...c }) => ({ ...c, founder: author.startsWith('founder:'), mine: author.replace(/^founder:/, '') === k, expiresAt: c.at + CHITHI_HOURS * 3600000 }));
+      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, extra, ...c }) => ({ ...c, ...chithiSocial(extra, k), founder: author.startsWith('founder:'), mine: author.replace(/^founder:/, '') === k, expiresAt: c.at + CHITHI_HOURS * 3600000 }));
       ack({ ok: true, items });
     } catch (e) { console.error('[chithi]', e.message); ack({ ok: false, items: [] }); }
   });
@@ -678,7 +687,7 @@ function attach(socket, u) {
         mood: CHITHI_TYPES.includes(d.type) ? d.type : 'letter', author: (isFounder(u) && !d.anonymous ? 'founder:' : '') + k };
       await db.addChithi(c);
       u.lastChithi = now;
-      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, founder: isFounder(u) && !d.anonymous, at: now, expiresAt: now + CHITHI_HOURS * 3600000 };
+      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, founder: isFounder(u) && !d.anonymous, at: now, expiresAt: now + CHITHI_HOURS * 3600000, ...chithiSocial({}, null) };
       for (const x of users.values()) if (!x.away) x.socket.emit('chithi-new', { ...pub, mine: keyOf(x) === k });
       reply({ ok: true, id: c.id });
     } catch (e) { console.error('[chithi]', e.message); reply({ ok: false, error: 'Could not post. Try again.' }); }
@@ -690,6 +699,46 @@ function attach(socket, u) {
       if (ok) io.emit('chithi-gone', { id: d.id });
       reply({ ok });
     } catch { reply({ ok: false }); }
+  });
+  // react to a chithi (tap again to take it back)
+  socket.on('chithi-react', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = String(d.id || ''), kind = String(d.kind || '');
+    if (!CHITHI_REACTS.includes(kind)) return reply({ ok: false });
+    try {
+      const extra = await db.getChithiExtra(id);
+      if (!extra) return reply({ ok: false });
+      const k = myKey();
+      extra.reacts = extra.reacts || {};
+      const list = Array.isArray(extra.reacts[kind]) ? extra.reacts[kind] : [];
+      extra.reacts[kind] = list.includes(k) ? list.filter(x => x !== k) : [...list, k].slice(-5000);
+      await db.setChithiExtra(id, extra);
+      const soc = chithiSocial(extra, null);
+      io.emit('chithi-social', { id, reacts: soc.reacts });
+      reply({ ok: true, myReacts: chithiSocial(extra, k).myReacts, reacts: soc.reacts });
+    } catch (e) { console.error('[chithi react]', e.message); reply({ ok: false }); }
+  });
+  // reply under a chithi
+  socket.on('chithi-reply', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = String(d.id || '');
+    let body = typeof d.body === 'string' ? d.body.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
+    if (body.length < 1) return reply({ ok: false, error: 'Write something first.' });
+    const now = Date.now();
+    if (now - (u.lastChithiReply || 0) < 4000) return reply({ ok: false, error: 'Slow down a little.' });
+    try {
+      const extra = await db.getChithiExtra(id);
+      if (!extra) return reply({ ok: false, error: 'This chithi is gone.' });
+      extra.replies = Array.isArray(extra.replies) ? extra.replies : [];
+      if (extra.replies.length >= 100) return reply({ ok: false, error: 'This chithi has enough replies.' });
+      const r = { id: crypto.randomBytes(5).toString('hex'), name: d.anonymous ? 'Anonymous' : (u.name || 'Anonymous'), body, at: now, founder: isFounder(u) && !d.anonymous, author: myKey() };
+      extra.replies.push(r);
+      await db.setChithiExtra(id, extra);
+      u.lastChithiReply = now;
+      const { author, ...pubR } = r;
+      for (const x of users.values()) if (!x.away) x.socket.emit('chithi-replied', { id, reply: { ...pubR, mine: keyOf(x) === author } });
+      reply({ ok: true });
+    } catch (e) { console.error('[chithi reply]', e.message); reply({ ok: false, error: 'Could not send. Try again.' }); }
   });
   socket.on('chithi-report', async (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
@@ -851,6 +900,20 @@ function attach(socket, u) {
     socket.emit('disliked', { name: p.name, minutes: 5 });
   });
 
+  // Snooze: don't match me with this person again for 10 minutes
+  socket.on('snooze', () => {
+    const p = partnerOf(u);
+    if (!p) return;
+    if (isFounder(p)) { socket.emit('no-skip', { name: p.name }); return; }
+    const k = keyOf(u);
+    if (!dislikes.has(k)) dislikes.set(k, new Map());
+    const until = Date.now() + 10 * 60000;
+    dislikes.get(k).set(keyOf(p), Math.max(until, dislikes.get(k).get(keyOf(p)) || 0));
+    if (p.nextFor === u.pub) p.nextFor = null;
+    if (u.nextUp === p.pub) u.nextUp = null;
+    socket.emit('snoozed', { name: p.name, minutes: 10 });
+  });
+
   socket.on('leave', () => { endPair(u); removeFromQueue(u.id); });
 
   socket.on('set-name', async (name, ack) => {
@@ -884,7 +947,7 @@ function attach(socket, u) {
     reply({ ok: true, cleaned: clean !== msg });
   });
   // reactions and "seen" receipts (passed through live, never stored)
-  const REACTIONS = ['heart', 'fire', 'like', 'angry'];
+  const REACTIONS = ['heart', 'haha', 'fire', 'like', 'angry'];
   socket.on('react', (m = {}) => {
     const p = partnerOf(u);
     const id = cleanId(m && m.id);
