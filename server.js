@@ -136,6 +136,7 @@ function bearer(req) {
 // Best: METERED_API_KEY (+ METERED_DOMAIN, e.g. ochena.metered.live) gives fresh relay servers on every port.
 // Else: TURN_URL / TURN_USERNAME / TURN_CREDENTIAL. Port 443 (TCP/TLS) is added so strict networks still get through.
 let iceCache = { at: 0, servers: null };
+if (!process.env.METERED_API_KEY && !process.env.TURN_URL) console.warn('[calls] No relay (TURN) server set. Calls between phones on mobile data will often fail. Set METERED_API_KEY + METERED_DOMAIN, or TURN_URL / TURN_USERNAME / TURN_CREDENTIAL.');
 async function iceServers() {
   const stun = { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] };
   const key = process.env.METERED_API_KEY, dom = process.env.METERED_DOMAIN;
@@ -383,7 +384,7 @@ function removeFromQueue(id) { queue = queue.filter(q => q !== id); }
 const partnerOf = u => (u.partner ? users.get(u.partner) : null);
 
 function resetPairState(u) {
-  u.partner = null; u.call = null; u.callVideo = false;
+  u.partner = null; u.call = null; u.callVideo = false; u.callAsks = 0;
   u.req = { calls: 0, video: 0, media: 0, links: 0, friend: 0 };
   u.pendingReq = { calls: false, video: false, media: false, links: false, friend: false };
   u.heart = false;
@@ -1095,10 +1096,21 @@ function attach(socket, u) {
     const p = partnerOf(u);
     if (!p) return;
     const video = !!(d && d.video);
-    if (!(video ? p.perms.video : p.perms.calls)) return socket.emit('call-unavailable', { reason: 'not-allowed', video });
-    if (u.call || p.call) return socket.emit('call-unavailable', { reason: 'busy' });
+    if (u.call || p.call) {
+      // both tapped call at once: answer theirs instead
+      if (u.call === 'incoming' && p.call === 'outgoing') return socket.emit('call-incoming', { video: !!p.callVideo });
+      // the caller's app shows no call, so whatever is left from an earlier call between these two is dead
+      if (p.call) p.socket.emit('call-ended');
+      u.call = p.call = null;
+    }
+    // Calls not switched on by them? It still rings, as a request: they answer or decline. Twice per chat at most.
+    const allowed = video ? p.perms.video : p.perms.calls;
+    if (!allowed) {
+      if ((u.callAsks || 0) >= 2) return socket.emit('call-unavailable', { reason: 'limit', video });
+      u.callAsks = (u.callAsks || 0) + 1;
+    }
     u.call = 'outgoing'; p.call = 'incoming'; u.callVideo = p.callVideo = video;
-    p.socket.emit('call-incoming', { video });
+    p.socket.emit('call-incoming', { video, ask: !allowed });
   });
   socket.on('call-cancel', () => {
     const p = partnerOf(u);
@@ -1110,6 +1122,11 @@ function attach(socket, u) {
     const p = partnerOf(u);
     if (!p || u.call !== 'incoming') return;
     u.call = 'active'; p.call = 'active';
+    // answering is a yes for this chat
+    if (!(u.callVideo ? u.perms.video : u.perms.calls)) {
+      u.perms = { ...u.perms, calls: true, video: u.perms.video || !!u.callVideo };
+      p.socket.emit('partner-perms', u.perms);
+    }
     p.socket.emit('call-accepted');
   });
   socket.on('call-decline', () => {
