@@ -77,15 +77,11 @@
     const more = document.createElement('button'); more.type = 'button'; more.className = 'ch-dots'; more.setAttribute('aria-label', 'More');
     more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>';
     more.onclick = () => {
-      if (c.mine) {
-        if (!confirm('Delete your chithi?')) return;
-        socket.emit('chithi-delete', { id: c.id }, r => { if (r && r.ok) OC.toast('Chithi deleted'); });
-      } else {
-        if (!confirm('Report this chithi? It is hidden after a few reports.')) return;
-        socket.emit('chithi-report', { id: c.id }, r => OC.toast(r && r.ok ? 'Thanks. We\'ll take a look.' : 'Could not report. Try again.'));
-      }
+      if (!confirm('Delete your chithi?')) return;
+      socket.emit('chithi-delete', { id: c.id }, r => { if (r && r.ok) OC.toast('Chithi deleted'); });
     };
-    bar.append(reacts, replyBtn, more);
+    bar.append(reacts, replyBtn);
+    if (c.mine) bar.append(more); // only your own letters have a menu (delete); no report button
     el.appendChild(bar);
     // replies
     const thread = document.createElement('div'); thread.className = 'ch-thread'; thread.hidden = !openThreads.has(c.id);

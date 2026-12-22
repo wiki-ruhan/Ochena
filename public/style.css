@@ -2204,3 +2204,79 @@ html[data-theme="dark"] .space-card .btn.primary{color:#BFE3D7}
 /* dark: light green buttons need dark text */
 html[data-theme="dark"] .btn.primary,html[data-theme="dark"] .tap-start,html[data-theme="dark"] .talk-go,html[data-theme="dark"] .top-nav button[aria-current="page"],
 html[data-theme="dark"] .seg button[aria-pressed="true"],html[data-theme="dark"] .talk-topics button[aria-checked="true"]{color:#0E1C19}
+
+/* ===================== v21 ===================== */
+/* I am / Looking for: blue for male, pink for female, white for anyone */
+:root{--g-blue2:linear-gradient(135deg,#3D7CC9 0%,#6AA6E6 100%);--g-pink2:linear-gradient(135deg,#D4537F 0%,#F08DB0 100%)}
+#genderSeg button[data-v="male"][aria-pressed="true"],#matchSeg button[data-v="male"][aria-pressed="true"]{background:var(--g-blue2);border-color:transparent;color:#fff}
+#genderSeg button[data-v="female"][aria-pressed="true"],#matchSeg button[data-v="female"][aria-pressed="true"],#matchSeg button[data-v="strict-female"][aria-pressed="true"]{background:var(--g-pink2);border-color:transparent;color:#fff}
+#matchSeg button[data-v="anyone"][aria-pressed="true"]{background:#fff;border-color:#fff;color:#14201D}
+html:not([data-theme="dark"]) #matchSeg button[data-v="anyone"][aria-pressed="true"]{border-color:var(--ink)}
+/* Start chatting: pink gradient */
+#startBtn,html[data-theme="dark"] #startBtn{background:var(--g-pink2);color:#fff;border:0}
+#startBtn:hover:not(:disabled){background:var(--g-pink2);filter:brightness(1.05)}
+.seg-hint[hidden]{display:none}
+
+/* Chithi: filters fold away, reactions and replies */
+.ch-filter{margin:4px 0 14px}
+.ch-filter summary{list-style:none;display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:8px 14px;border:1px solid var(--hair);border-radius:999px;font-weight:600;font-size:.88rem;color:var(--slate)}
+.ch-filter summary::-webkit-details-marker{display:none}
+.ch-filter summary b{color:var(--ink)}
+.ch-filter summary::after{content:"";width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.ch-filter[open] summary::after{transform:rotate(-135deg)}
+.ch-filter .seg{margin-top:10px}
+.ch-bar{display:flex;align-items:center;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--hair)}
+.ch-reacts{display:flex;gap:4px;flex:1;min-width:0}
+.ch-react{display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 9px;border-radius:999px;border:1px solid transparent;background:var(--surface-2);font:inherit;font-size:.82rem;color:var(--slate);cursor:pointer}
+.ch-react span{font-size:15px;line-height:1}
+.ch-react small{font-weight:700;min-width:0}
+.ch-react small:empty{display:none}
+.ch-react[aria-pressed="true"]{border-color:var(--green);color:var(--ink);background:var(--green-tint)}
+html[data-theme="dark"] .ch-react[aria-pressed="true"]{background:rgba(120,190,170,.14)}
+.ch-reply-btn{border:0;background:none;font:inherit;font-weight:700;font-size:.85rem;color:var(--green);padding:6px 8px;cursor:pointer}
+html[data-theme="dark"] .ch-reply-btn{color:#BFE3D7}
+.ch-dots{border:0;background:none;width:32px;height:32px;border-radius:50%;color:var(--dim);display:grid;place-items:center;cursor:pointer}
+.ch-dots svg{width:18px;height:18px;fill:currentColor}
+.ch-thread{margin-top:10px}
+.ch-thread[hidden]{display:none}
+.ch-replies{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.ch-reply{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.9rem;padding:8px 12px;border-radius:14px;background:var(--surface-2)}
+.ch-reply b{font-weight:700}
+.ch-reply span{grid-column:1/-1;line-height:1.45}
+.ch-reply small{grid-row:1;grid-column:2;justify-self:end;color:var(--dim);font-size:.72rem}
+.ch-reply-form{display:flex;gap:8px}
+.ch-reply-form .field{flex:1;min-height:40px;padding:8px 14px;border-radius:999px}
+.chithi-card footer:empty{display:none}
+
+/* Talk: no hint line under the name */
+.talk-me div small:empty{display:none}
+
+/* Chat (phones): frosted bars that float over the messages, no empty band above the composer */
+@media (max-width:720px){
+  #chat{padding:0!important}
+  #chat .chat-shell{position:relative}
+  #chat .partner-bar{position:absolute;top:0;left:0;right:0;z-index:6;background:var(--surface);background:color-mix(in srgb,var(--surface) 70%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+  #chat .chatbox{position:relative;flex:1}
+  #chat .messages{padding-top:calc(var(--chead,64px) + 12px);padding-bottom:calc(var(--cdock,64px) + 12px)}
+  /* only the voice-call card that sits in the page moves under the bar; ringing cards and video stay full size */
+  #chat .call-panel:not([hidden]):is([data-call="active"],[data-call="connecting"]):not([data-video="1"]),#chat .call-mini:not([hidden]){margin-top:var(--chead,64px)}
+  #chat .call-panel:not([hidden]):is([data-call="active"],[data-call="connecting"]):not([data-video="1"]) ~ .chatbox .messages,#chat .call-mini:not([hidden]) ~ .chatbox .messages{padding-top:12px}
+  #chat .chat-dock{position:absolute;left:0;right:0;bottom:0;z-index:5;background:var(--surface);background:color-mix(in srgb,var(--surface) 70%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.5)!important;backdrop-filter:blur(18px) saturate(1.5)!important;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+  #chat .chat-dock > :not(.hi-chip){background:transparent!important}
+  #chat .chat-dock .typing{position:absolute;left:0;right:0;bottom:100%;padding:4px 14px;pointer-events:none}
+  #chat .chat-dock .quick-handle{height:10px}
+  #chat .chat-dock .quick{padding-top:6px}
+  #chat.quick-off .chat-dock .quick-handle{height:18px}
+  #chat .jump{bottom:calc(var(--cdock,64px) + 10px)}
+  /* the chips under the name scroll sideways */
+  #chat .p-tags{overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-right:16px}
+  #chat .p-tags::-webkit-scrollbar{display:none}
+}
+/* Hi, ready to send */
+.hi-chip{position:absolute;left:12px;bottom:calc(100% + 30px);z-index:2;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 16px;border-radius:999px;border:0;background:var(--g-pink2);color:#fff;font:inherit;font-weight:700;box-shadow:0 6px 18px rgba(212,83,127,.3);cursor:pointer;animation:hiIn .35s ease both}
+.hi-chip svg{width:16px;height:16px;fill:currentColor}
+.hi-chip[hidden]{display:none}
+@keyframes hiIn{from{opacity:0;transform:translateY(8px) scale(.96)}}
+.chat-dock{position:relative}
+@media (prefers-reduced-motion:reduce){.hi-chip{animation:none}}
+.chithi-card b,.ch-mini b{font-variant-numeric:lining-nums}

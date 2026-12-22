@@ -636,7 +636,10 @@
     partner = p;
     setChatState('chatting');
     clearMessages();
-    addSys(`You're now talking to ${p.name}.`);
+    { // who they are, in one line (the chips under the name can be cut off on small phones)
+      const who = [p.gender === 'female' ? 'Female' : p.gender === 'male' ? 'Male' : '', p.age ? String(p.age) : '', p.city || '', p.purpose && PURPOSE_LABEL[p.purpose] && !(common && common.purpose) ? `here for ${PURPOSE_LABEL[p.purpose]}` : ''].filter(Boolean);
+      addSys(`You're now talking to ${p.name}${who.length ? `: ${who.join(', ')}` : ''}.`);
+    }
     const bits = [];
     if (common && common.purpose) bits.push(`You're both here for ${PURPOSE_LABEL[common.purpose]}.`);
     if (common && common.interests && common.interests.length) bits.push(`Shared interests: ${common.interests.join(', ')}.`);
@@ -704,13 +707,13 @@
     const callsOk = on && partner.perms.calls;
     const mediaOk = on && partner.perms.media;
     callBtn.disabled = !on || callState !== 'none';
-    callBtn.classList.toggle('locked', on && !callsOk);
-    $('callBadge').hidden = !on || callsOk;
-    callBtn.setAttribute('aria-label', callsOk ? 'Voice call' : 'Ask to allow calls');
+    callBtn.classList.remove('locked');
+    $('callBadge').hidden = true; // calls always ring now; if they haven't switched calls on, it rings as a request
+    callBtn.setAttribute('aria-label', 'Voice call');
     videoBtn.disabled = !on || callState !== 'none';
     const videoOk = on && !!partner.perms.video;
-    videoBtn.classList.toggle('locked', on && !videoOk);
-    videoBtn.setAttribute('aria-label', videoOk ? 'Video call' : 'Ask to allow video calls');
+    videoBtn.classList.remove('locked');
+    videoBtn.setAttribute('aria-label', 'Video call');
     friendBtn.hidden = !on || !!partner.friend;
     $('quickBar').hidden = !on;
     $('tpVideo').classList.toggle('on', videoOk);
@@ -2446,7 +2449,6 @@
 
   async function startCall(video) {
     if (!partner || callState !== 'none') return;
-    if (!(video ? partner.perms.video : partner.perms.calls)) { requestPerm(video ? 'video' : 'calls'); return; }
     callVideo = video;
     if (!(await getMic(video)) || !partner) { callVideo = false; return; }
     isOfferer = true;
@@ -2494,7 +2496,8 @@
     } catch { toast('Could not switch camera'); facing = facing === 'user' ? 'environment' : 'user'; }
   };
   socket.on('call-unavailable', ({ reason, video }) => {
-    endCallLocal(reason === 'not-allowed' ? `${partner ? partner.name : 'They'} hasn't allowed ${video ? 'video' : 'voice'} calls.` : 'Call is not available right now.');
+    endCallLocal(reason === 'limit' ? `You've called ${partner ? partner.name : 'them'} twice without an answer. Wait for them to call you.`
+      : reason === 'not-allowed' ? `${partner ? partner.name : 'They'} hasn't allowed ${video ? 'video' : 'voice'} calls.` : 'Call is not available right now.', true);
   });
   socket.on('call-incoming', (d = {}) => {
     if (!partner) return;
@@ -2534,9 +2537,9 @@
     else if (callState === 'incoming') { socket.emit('call-decline'); endCallLocal('Call declined.'); }
     else if (callState !== 'none') { socket.emit('call-end'); endCallLocal(callEndedText()); }
   };
-  socket.on('call-cancelled', () => endCallLocal(`Missed call from ${partner ? partner.name : 'stranger'}.`));
-  socket.on('call-declined', () => endCallLocal(`${partner ? partner.name : 'They'} declined the call.`));
-  socket.on('call-ended', () => endCallLocal(callEndedText()));
+  socket.on('call-cancelled', () => endCallLocal(`Missed call from ${partner ? partner.name : 'stranger'}.`, true));
+  socket.on('call-declined', () => endCallLocal(`${partner ? partner.name : 'They'} declined the call.`, true));
+  socket.on('call-ended', () => endCallLocal(callEndedText(), true));
 
   function callEndedText() {
     if (!startedAt) return 'Call ended.';
@@ -2569,8 +2572,10 @@
       .catch(() => {});
   }
 
-  function endCallLocal(msg) {
+  function endCallLocal(msg, fromServer) {
     const wasInCall = callState !== 'none';
+    // always tell the server, so a call that died on this phone never leaves the line "busy"
+    if (wasInCall && !fromServer) socket.emit('call-end');
     if (screenTrack) { screenTrack.onended = null; screenTrack.stop(); screenTrack = null; shareUi(false); }
     camTrack = null;
     stopRing();
