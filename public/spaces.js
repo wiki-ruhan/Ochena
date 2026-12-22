@@ -52,27 +52,85 @@
         try { await navigator.clipboard.writeText(c.contact); OC.toast('Contact copied'); } catch { OC.toast(c.contact); }
       };
       foot.append(ct, copy);
-    } else {
-      const none = document.createElement('small'); none.className = 'ch-nocontact'; none.textContent = 'No contact left';
-      foot.appendChild(none);
+      el.appendChild(foot);
     }
-    const act = document.createElement('button'); act.type = 'button'; act.className = 'ch-act';
-    if (c.mine) {
-      act.textContent = 'Delete';
-      act.onclick = () => {
+    // reactions
+    const bar = document.createElement('div'); bar.className = 'ch-bar';
+    const reacts = document.createElement('div'); reacts.className = 'ch-reacts';
+    const mineR = new Set(c.myReacts || []);
+    CH_REACTS.forEach(k => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ch-react'; b.dataset.k = k;
+      b.setAttribute('aria-label', REACT_LABEL[k]); b.setAttribute('aria-pressed', String(mineR.has(k)));
+      const n = (c.reacts && c.reacts[k]) || 0;
+      b.innerHTML = `<span aria-hidden="true">${REACT_ICON[k]}</span><small>${n || ''}</small>`;
+      b.onclick = () => socket.emit('chithi-react', { id: c.id, kind: k }, r => {
+        if (!r || !r.ok) return;
+        c.myReacts = r.myReacts; c.reacts = r.reacts; paintReacts(el, c);
+      });
+      reacts.appendChild(b);
+    });
+    // reply
+    const replyBtn = document.createElement('button'); replyBtn.type = 'button'; replyBtn.className = 'ch-reply-btn';
+    const nRep = (c.replies || []).length;
+    replyBtn.textContent = nRep ? `Reply (${nRep})` : 'Reply';
+    // more: delete your own, or report
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'ch-dots'; more.setAttribute('aria-label', 'More');
+    more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>';
+    more.onclick = () => {
+      if (c.mine) {
         if (!confirm('Delete your chithi?')) return;
         socket.emit('chithi-delete', { id: c.id }, r => { if (r && r.ok) OC.toast('Chithi deleted'); });
-      };
-    } else {
-      act.textContent = 'Report';
-      act.onclick = () => {
+      } else {
         if (!confirm('Report this chithi? It is hidden after a few reports.')) return;
-        socket.emit('chithi-report', { id: c.id }, r => { OC.toast(r && r.ok ? 'Thanks. We\'ll take a look.' : 'Could not report. Try again.'); act.disabled = true; });
-      };
-    }
-    foot.appendChild(act);
-    el.appendChild(foot);
+        socket.emit('chithi-report', { id: c.id }, r => OC.toast(r && r.ok ? 'Thanks. We\'ll take a look.' : 'Could not report. Try again.'));
+      }
+    };
+    bar.append(reacts, replyBtn, more);
+    el.appendChild(bar);
+    // replies
+    const thread = document.createElement('div'); thread.className = 'ch-thread'; thread.hidden = !openThreads.has(c.id);
+    const list = document.createElement('div'); list.className = 'ch-replies';
+    (c.replies || []).forEach(r => list.appendChild(replyRow(r)));
+    const form = document.createElement('form'); form.className = 'ch-reply-form';
+    const inp = document.createElement('input'); inp.className = 'field'; inp.maxLength = 300; inp.placeholder = 'Write a reply'; inp.setAttribute('aria-label', 'Reply');
+    const send = document.createElement('button'); send.type = 'submit'; send.className = 'btn primary sm'; send.textContent = 'Send';
+    form.append(inp, send);
+    form.onsubmit = e => {
+      e.preventDefault();
+      const body = inp.value.trim(); if (!body) return;
+      send.disabled = true;
+      socket.emit('chithi-reply', { id: c.id, body }, r => {
+        send.disabled = false;
+        if (r && r.ok) inp.value = ''; else OC.toast((r && r.error) || 'Could not send.');
+      });
+    };
+    thread.append(list, form);
+    el.appendChild(thread);
+    replyBtn.onclick = () => {
+      thread.hidden = !thread.hidden;
+      if (thread.hidden) openThreads.delete(c.id); else { openThreads.add(c.id); inp.focus(); }
+    };
     return el;
+  }
+  const CH_REACTS = ['love', 'haha', 'hug', 'fire'];
+  const REACT_ICON = { love: '\u2764\uFE0F', haha: '\u{1F602}', hug: '\u{1F917}', fire: '\u{1F525}' };
+  const REACT_LABEL = { love: 'Love', haha: 'Haha', hug: 'Hug', fire: 'Fire' };
+  const openThreads = new Set();
+  function replyRow(r) {
+    const d = document.createElement('div'); d.className = 'ch-reply' + (r.founder ? ' by-founder' : '');
+    const n = document.createElement('b'); n.textContent = r.name || 'Anonymous';
+    const t = document.createElement('span'); t.textContent = r.body;
+    const w = document.createElement('small'); w.textContent = ago(r.at);
+    d.append(n, t, w);
+    return d;
+  }
+  function paintReacts(el, c) {
+    const mine = new Set(c.myReacts || []);
+    el.querySelectorAll('.ch-react').forEach(b => {
+      const k = b.dataset.k;
+      b.setAttribute('aria-pressed', String(mine.has(k)));
+      b.querySelector('small').textContent = (c.reacts && c.reacts[k]) || '';
+    });
   }
 
   // the newest few, on the home page
@@ -120,6 +178,18 @@
     items = [c, ...items.filter(x => x.id !== c.id)];
     render();
   });
+  socket.on('chithi-social', ({ id, reacts }) => {
+    const c = items.find(x => x.id === id); if (!c) return;
+    c.reacts = reacts;
+    const el = document.querySelector(`.chithi-card[data-id="${id}"]`); if (el) paintReacts(el, c);
+  });
+  socket.on('chithi-replied', ({ id, reply }) => {
+    const c = items.find(x => x.id === id); if (!c) return;
+    c.replies = [...(c.replies || []), reply];
+    const el = document.querySelector(`.chithi-card[data-id="${id}"]`); if (!el) return;
+    el.querySelector('.ch-replies').appendChild(replyRow(reply));
+    el.querySelector('.ch-reply-btn').textContent = `Reply (${c.replies.length})`;
+  });
   socket.on('chithi-gone', ({ id }) => {
     items = items.filter(x => x.id !== id);
     render();
@@ -134,6 +204,7 @@
     b.onclick = () => {
       filter = b.dataset.v;
       $('chithiFilter').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      $('chFilterNow').textContent = b.textContent; $('chFilterFold').open = false;
       render();
     };
   });

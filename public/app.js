@@ -23,7 +23,7 @@
   const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { exploring: 'Exploring', shy: 'Shy', wild: 'Wild', calm: 'Calm', introvert: 'Introvert', outgoing: 'Outgoing' };
   const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone', voicematch: 'Talk' };
-  const TOPIC_LABEL = { talk: 'Just talk', english: 'English practice', debate: 'Debate', adda: 'Bangla adda' };
+  const TOPIC_LABEL = { talk: 'Hudai adda', english: 'English practice', debate: 'Philosophy', adda: 'Deep talk' };
   const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
   const TYPE_LABEL = { calls: 'voice calls', video: 'video calls', media: 'photos & media', links: 'links' };
@@ -328,9 +328,8 @@
       if (b.getAttribute('role') === 'radio') { b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
       else b.setAttribute('aria-pressed', String(on));
     }));
-    $('matchHint').textContent = prefs.matchWith === 'strict-female'
-      ? 'Only girls. You wait until one is free.'
-      : "No match? You'll meet anyone in a few seconds.";
+    $('matchHint').textContent = prefs.matchWith === 'strict-female' ? 'Only girls. You wait until one is free.' : '';
+    $('matchHint').hidden = prefs.matchWith !== 'strict-female';
   }
   SEGS.forEach(([id, key, allowEmpty]) => {
     $(id).querySelectorAll('button').forEach(b => {
@@ -357,7 +356,7 @@
       c.disabled = full && !on;
     });
     $('iCount').textContent = `${prefs.interests.length} of 5`;
-    $('iPicked').textContent = prefs.interests.length ? prefs.interests.join(', ') : 'None picked';
+    $('iPicked').textContent = prefs.interests.length ? prefs.interests.join(', ') : '';
   }
   $('iToggle').onclick = () => {
     const open = $('iToggle').getAttribute('aria-expanded') !== 'true';
@@ -382,14 +381,10 @@
     chatSpace = null; // the home form is the everyday pool
     $('homeError').textContent = '';
     if (!account) {
-      const v = $('guestNameInput').value.trim();
-      if (v.length < 2) {
-        $('homeError').textContent = 'Add your name first so people know what to call you.';
-        $('guestNameInput').focus();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      const r = await setName(v);
+      let v = $('guestNameInput').value.trim();
+      if (v.length < 2) v = autoName();
+      let r = await setName(v);
+      if (!r.ok && v !== $('guestNameInput').value.trim()) r = await setName(autoName(true)); // the made-up name was taken: try another
       if (!r.ok) { $('homeError').textContent = r.error; $('guestNameInput').focus(); return; }
       savedName = r.name; store.set('ochena.name', savedName); me.name = r.name;
     }
@@ -433,13 +428,25 @@
     if (el === homeEl && typeof refreshWho === 'function') setTimeout(refreshWho, 50);
     window.scrollTo({ top: 0 });
   }
+  // No name typed? Use a friendly made-up one, so nobody is stopped at the door.
+  const NAME_A = ['Quiet', 'Sleepy', 'Brave', 'Lazy', 'Happy', 'Curious', 'Shy', 'Lucky', 'Calm', 'Wild', 'Moody', 'Kind'];
+  const NAME_B = ['Owl', 'Tiger', 'Koel', 'Panda', 'Fox', 'Doyel', 'Cat', 'Moyna', 'Bear', 'Rabbit', 'Deer', 'Shalik'];
+  function autoName(fresh) {
+    if (!fresh && me.name && !/^Guest\b/.test(me.name)) return me.name;
+    const pick = a => a[Math.floor(Math.random() * a.length)];
+    return `${pick(NAME_A)} ${pick(NAME_B)}${fresh ? ' ' + Math.floor(10 + Math.random() * 90) : ''}`.slice(0, 20);
+  }
   function ensureReady() {
-    const named = !!account || !!savedName;
-    const agreed = true;
-    if (named && agreed) return true;
-    showScreen(homeEl);
-    $('homeError').textContent = 'Add your name first so people know what to call you.';
-    return false;
+    if (account || savedName) return true;
+    const v = ($('guestNameInput').value || '').trim();
+    const name = v.length >= 2 ? v : autoName();
+    savedName = name; store.set('ochena.name', savedName); me.name = name;
+    setName(name).then(r => {
+      if (r && r.ok) { savedName = r.name; store.set('ochena.name', r.name); me.name = r.name; }
+      else setName(autoName(true)).then(r2 => { if (r2 && r2.ok) { savedName = r2.name; store.set('ochena.name', r2.name); me.name = r2.name; } });
+      renderIdentity();
+    });
+    return true;
   }
   function go(where) {
     const inRoom = OC.inRoom && OC.inRoom();
@@ -640,11 +647,8 @@
         ? 'This person said they may be thinking about suicide. Listen, stay calm and kind, and ask how they are. Gently share Kaan Pete Roi 09612-119911 (3 pm to 3 am) or 999 if they could be in danger.'
         : 'This person is having a hard time. Listen more than you talk, don\'t judge, and let them lead.', 'support');
     }
-    // say hi automatically
-    if (prefs.autoHi !== false) {
-      const pid = p.name;
-      setTimeout(() => { if (partner && partner.name === pid && chatState === 'chatting' && !messagesEl.querySelector('.msg.me')) sendText('Hi'); }, 650 + Math.random() * 500);
-    }
+    // "Hi" pops up, ready to send with one tap
+    $('hiChip').hidden = chatSpace === 'voicematch';
     if (chatSpace === 'voicematch') {
       addSys(`Voice talk${p.topic ? `: ${TOPIC_LABEL[p.topic]}` : ''}. The call is starting. You have 5 minutes.`, 'common');
       if (caller) setTimeout(() => { if (partner === p && callState === 'none') startCall(false); }, 700);
@@ -720,7 +724,8 @@
     if (!on) closeEmoji();
     if (!on) { msgInput.value = ''; showTyping(false); }
     reportBtn.disabled = !on;
-    $('dislikeBtn').disabled = !on; $('menuDislike').disabled = !on;
+    $('dislikeBtn').disabled = !on; $('menuDislike').disabled = !on; $('menuSnooze').disabled = !on;
+    if (!on) $('hiChip').hidden = true;
     $('theirPerms').hidden = !on;
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
@@ -750,6 +755,22 @@
   $('nextMini').onclick = () => nextBtn.click();
   $('menuMini').onclick = () => $('chatMenuBtn').click();
   $('menuDislike').onclick = () => { closeMenu(); $('dislikeBtn').click(); };
+  $('menuSnooze').onclick = () => {
+    closeMenu();
+    if (!partner || noSkip()) return;
+    socket.emit('snooze');
+    leaveStranger(); find();
+  };
+  socket.on('snoozed', ({ name, minutes }) => toast(`Snoozed ${name} for ${minutes} minutes`));
+  $('hiChip').onclick = () => { $('hiChip').hidden = true; sendText('Hi'); };
+  // the bars float over the messages, so the list needs room under and above them
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      chatEl.style.setProperty('--chead', $('partnerBar').offsetHeight + 'px');
+      chatEl.style.setProperty('--cdock', $('chatDock').offsetHeight + 'px');
+    });
+    ro.observe($('partnerBar')); ro.observe($('chatDock'));
+  }
   reportBtn.onclick = () => {
     if (!partner) return;
     if (!confirm(`Report ${partner.name} and skip to someone new?`)) return;
@@ -980,8 +1001,8 @@
   }
 
   // ----- reactions on their messages -----
-  const REACT_ICON = { heart: '\u2764\uFE0F', fire: '\u{1F525}', like: '\u{1F44D}', angry: '\u{1F621}' };
-  const REACT_NAME = { heart: 'Love', fire: 'Fire', like: 'Like', angry: 'Angry' };
+  const REACT_ICON = { heart: '\u2764\uFE0F', haha: '\u{1F602}', fire: '\u{1F525}', like: '\u{1F44D}', angry: '\u{1F621}' };
+  const REACT_NAME = { heart: 'Love', haha: 'Haha', fire: 'Fire', like: 'Like', angry: 'Angry' };
   function showReaction(d, r) {
     let badge = d.querySelector('.react');
     if (!r) { if (badge) badge.remove(); return; }
@@ -1730,7 +1751,7 @@
     $('setSound').checked = !!prefs.sound; $('setNotify').checked = !!prefs.notify; $('setStarters').checked = !!prefs.starters;
     $('setListed').checked = prefs.listed !== false;
     $('setNoise').checked = prefs.noise !== false; $('setMirror').checked = prefs.mirrorSelf !== false;
-    $('setLiveType').checked = prefs.liveTyping !== false; $('setAutoHi').checked = prefs.autoHi !== false;
+    $('setLiveType').checked = prefs.liveTyping !== false;
     applyChatTheme();
     $('themeToggle').setAttribute('aria-label', base === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   }
@@ -1760,7 +1781,6 @@
     toast(prefs.noise ? 'Noise cancellation on' : 'Noise cancellation off. Better for music.');
   };
   $('setLiveType').onchange = () => { prefs.liveTyping = $('setLiveType').checked; savePrefs(); if (!prefs.liveTyping && lastDraft) { lastDraft = ''; socket.emit('draft', ''); } };
-  $('setAutoHi').onchange = () => { prefs.autoHi = $('setAutoHi').checked; savePrefs(); };
   $('setMirror').onchange = () => {
     prefs.mirrorSelf = $('setMirror').checked; savePrefs();
     $('localVideo').classList.toggle('mirror', prefs.mirrorSelf && facing === 'user');
@@ -2028,6 +2048,7 @@
   // ---------- text messages ----------
   const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
   function sendText(v) {
+    $('hiChip').hidden = true;
     if (!v || !partner) return false;
     if (URL_RE.test(v) && !partner.perms.links) {
       requestPerm('links');
