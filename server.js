@@ -61,9 +61,15 @@ if (PUBLIC_HOST) {
   });
 }
 
+// Bandwidth: gzip every text response (pages, scripts, styles shrink to about a quarter)
+app.use(require('compression')({ threshold: 1024 }));
 app.use(express.static(path.join(__dirname, 'public'), {
   extensions: ['html'],
-  setHeaders: (res, file) => res.setHeader('Cache-Control', /[\/]fonts[\/]/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache'),
+  // fonts never change; pictures and icons are kept a week; pages, scripts and styles are checked each visit (a tiny "not changed" reply when nothing changed)
+  setHeaders: (res, file) => res.setHeader('Cache-Control',
+    /[\/]fonts[\/]/.test(file) ? 'public, max-age=31536000, immutable'
+      : /\.(png|jpe?g|webp|svg|ico|mp3|ogg|wav)$/i.test(file) ? 'public, max-age=604800'
+      : 'no-cache'),
 }));
 
 // ---------- helpers ----------
@@ -136,9 +142,24 @@ function bearer(req) {
 // Best: METERED_API_KEY (+ METERED_DOMAIN, e.g. ochena.metered.live) gives fresh relay servers on every port.
 // Else: TURN_URL / TURN_USERNAME / TURN_CREDENTIAL. Port 443 (TCP/TLS) is added so strict networks still get through.
 let iceCache = { at: 0, servers: null };
-if (!process.env.METERED_API_KEY && !process.env.TURN_URL) console.warn('[calls] No relay (TURN) server set. Calls between phones on mobile data will often fail. Set METERED_API_KEY + METERED_DOMAIN, or TURN_URL / TURN_USERNAME / TURN_CREDENTIAL.');
+if (!hasRelay()) console.warn('[calls] No relay (TURN) server set. Calls between phones on mobile data will often fail. Set METERED_API_KEY + METERED_DOMAIN, or TURN_URL / TURN_USERNAME / TURN_CREDENTIAL.');
+// Own call relay (coturn on this same server): free, and uses the server's own data allowance.
+// TURN_HOST = turn.ochenaa.com (DNS only, not proxied), TURN_SECRET = the coturn static-auth-secret.
+function ownTurn() {
+  const host = (process.env.TURN_HOST || '').trim(), secret = process.env.TURN_SECRET;
+  if (!host || !secret) return null;
+  const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:ochena`; // valid 12 hours
+  const credential = crypto.createHmac('sha1', secret).update(username).digest('base64');
+  return [
+    { urls: [`stun:${host}:3478`] },
+    { urls: [`turn:${host}:3478?transport=udp`, `turn:${host}:3478?transport=tcp`, `turns:${host}:5349?transport=tcp`], username, credential },
+  ];
+}
+function hasRelay() { return !!(process.env.TURN_SECRET || process.env.TURN_URL || process.env.METERED_API_KEY); }
 async function iceServers() {
   const stun = { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] };
+  const own = ownTurn();
+  if (own) return [...own, stun];
   const key = process.env.METERED_API_KEY, dom = process.env.METERED_DOMAIN;
   if (key && dom) {
     if (iceCache.servers && Date.now() - iceCache.at < 30 * 60000) return iceCache.servers;
@@ -161,7 +182,7 @@ async function iceServers() {
 }
 app.get('/api/ice', async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ iceServers: await iceServers(), hasRelay: !!(process.env.TURN_URL || process.env.METERED_API_KEY) });
+  res.json({ iceServers: await iceServers(), hasRelay: hasRelay() });
 });
 
 app.get('/api/username-available', async (req, res) => {
@@ -221,7 +242,7 @@ app.post('/api/profile', async (req, res) => {
 app.get('/healthz', (req, res) => res.send('ok'));
 
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024, pingInterval: 25000, pingTimeout: 60000 });
+const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024, pingInterval: 25000, pingTimeout: 60000, perMessageDeflate: { threshold: 1024 } });
 // When a phone puts Ochena in the background the connection can drop for a while.
 // We keep the person's chat, room and place for up to AWAY_MS and deliver what they missed when they come back.
 const AWAY_MS = Number(process.env.AWAY_MS) || 10 * 60000; // a dropped connection keeps its chat this long
@@ -232,9 +253,12 @@ const users = new Map();   // socketId -> user
 let queue = [];            // socketIds waiting for a partner
 const bans = new Map();    // 'ip:x' | 'user:id' -> bannedUntil
 const reports = new Map(); // target ip -> Set(reporter ips)
+const recentReports = [];  // for the founder's admin panel (memory only, last 200)
+let announcement = null;   // { text, at } shown to everyone until cleared
 const onlineNames = new Set();
 const userSockets = new Map(); // account id -> Set(socket), for friends + saved chats
 const crypto = require('crypto');
+const os = require('os');
 const stats = { visitors: 0, matches: 0 }; // loaded from the database on start
 const STATS_SALT = process.env.SESSION_SECRET || 'ochena-local';
 const pubIndex = new Map(); // public id (shown in the online list) -> user id
@@ -251,8 +275,13 @@ function statsPayload() {
     online: users.size, visitors: stats.visitors, matches: stats.matches, gender: g,
     girlChance: avail ? Math.round((availF / avail) * 100) : null,
     avgChatMs: ended ? Math.round((stats.chat_ms || 0) / ended) : null,
+    waitSec: waitSamples.length >= 3 ? Math.max(1, Math.round(waitSamples.reduce((a, b) => a + b, 0) / waitSamples.length / 1000)) : null,
   };
 }
+const waitSamples = []; // how long the last people waited for a match (ms)
+// Good vibes: after a chat each side can give a thumbs up or down; kept per account / device
+const vibes = new Map(); // key -> { up, down }
+const vibeUp = x => (vibes.get(keyOf(x)) || {}).up || 0;
 // average time two strangers spend together
 function recordChat(ms) {
   if (!(ms > 3000) || ms > 6 * 3600 * 1000) return;
@@ -375,7 +404,7 @@ function guestName() {
 
 function publicProfile(u) {
   return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId, founder: isFounder(u), topic: u.space === 'voicematch' ? u.topic : null,
-    age: u.age || null, city: u.city || null, lang: u.lang || null, mood: u.mood || null, interests: u.interests };
+    age: u.age || null, city: u.city || null, lang: u.lang || null, mood: u.mood || null, interests: u.interests, vibes: vibeUp(u) };
 }
 const PERM_TYPES = ['calls', 'video', 'media', 'links'];
 const cleanPerms = d => ({ calls: !!(d && d.calls), video: !!(d && d.video), media: !!(d && d.media), links: !!(d && d.links) });
@@ -438,7 +467,7 @@ function pickPartner(u, allowLast) {
 function tryMatch(u) {
   let { best, common } = pickPartner(u, false);
   if (best === -1) ({ best, common } = pickPartner(u, true));
-  if (best === -1) { queue.push(u.id); u.socket.emit('waiting'); return; }
+  if (best === -1) { queue.push(u.id); if (!u.findAt) u.findAt = Date.now(); u.socket.emit('waiting'); return; }
   const o = users.get(queue[best]);
   queue.splice(best, 1);
   pairUp(u, o, common);
@@ -462,6 +491,8 @@ setInterval(() => {
 function pairUp(u, o, common, direct, support) {
   resetPairState(u); resetPairState(o);
   u.pairedAt = o.pairedAt = Date.now();
+  for (const x of [u, o]) { if (x.findAt) { waitSamples.push(u.pairedAt - x.findAt); x.findAt = 0; } }
+  if (waitSamples.length > 40) waitSamples.splice(0, waitSamples.length - 40);
   countMatch();
   u.partner = o.id; o.partner = u.id;
   u.lastPartner = o.id; o.lastPartner = u.id;
@@ -566,6 +597,7 @@ io.on('connection', socket => {
   }
   onlineNames.add(u.name);
   socket.emit('hello', { name: u.name, avatar: u.avatar, registered: !!acct, named: !!(acct || socket.data.guestName) });
+  if (announcement) socket.emit('announce', announcement);
   socket.emit('online', users.size);
   socket.emit('stats', statsPayload());
   socket.emit('you-pub', u.pub);
@@ -765,19 +797,24 @@ function attach(socket, u) {
     if ('city' in d) u.city = CITIES.includes(d.city) ? d.city : null;
     if ('age' in d) u.age = cleanAge(d.age);
   });
-  socket.on('who', (_d, ack) => {
+  socket.on('who', (d, ack) => {
     if (typeof ack !== 'function') return;
+    const wantPeople = !(d && d.counts);
     const counts = { free: 0, searching: 0, chatting: 0, room: 0 };
     const people = [];
     for (const x of users.values()) {
       const st = statusOf(x);
       counts[st]++;
-      if (x === u || x.away || !x.listed || people.length >= 80 || avoid(u, x)) continue;
+      if (!wantPeople || x === u || x.away || !x.listed || people.length >= 60 || avoid(u, x)) continue;
       people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
     people.sort((a, b) => (b.founder - a.founder) || order[a.status] - order[b.status] || a.name.localeCompare(b.name));
-    ack({ people, counts, ...statsPayload() });
+    if (!wantPeople) return ack({ counts, ...statsPayload() });
+    // same list as last time? send a short "same" instead of the whole list
+    const ver = crypto.createHash('sha1').update(JSON.stringify(people)).digest('base64').slice(0, 12);
+    if (d && d.ver === ver) return ack({ same: true, ver, counts, ...statsPayload() });
+    ack({ people, ver, counts, ...statsPayload() });
   });
   const available = x => x && !x.partner && !x.room && !x.away;
   const reachable = x => x && !x.room && !x.away; // chatting people can still get a request and switch
@@ -1365,6 +1402,20 @@ function attach(socket, u) {
   });
   socket.on('room-leave', () => { if (u.room) leaveRoom(u); });
 
+  // ----- good vibes: rate the person you just talked to, once -----
+  socket.on('vibe', (d = {}) => {
+    const p = u.lastPartner ? users.get(u.lastPartner) : null;
+    if (!p || p === u) return;
+    const k = keyOf(p);
+    u.rated = u.rated || new Set();
+    if (u.rated.has(k)) return;
+    u.rated.add(k);
+    const v = vibes.get(k) || { up: 0, down: 0 };
+    if (d.up) v.up++; else v.down++;
+    vibes.set(k, v);
+    db.saveVibe(k, v.up, v.down).catch(() => {});
+  });
+
   // ----- reports -----
   socket.on('report', () => {
     const p = partnerOf(u);
@@ -1373,6 +1424,8 @@ function attach(socket, u) {
     const set = reports.get(p.ip);
     set.add(u.ip);
     console.log(`[report] ${p.name} (${p.ip}) reported by ${u.name} (${set.size}/${REPORT_BAN_THRESHOLD})`);
+    recentReports.unshift({ at: Date.now(), name: p.name, ip: p.ip, userId: p.userId || null, by: u.name, count: set.size });
+    if (recentReports.length > 200) recentReports.length = 200;
     endPair(u);
     if (set.size >= REPORT_BAN_THRESHOLD) {
       const until = Date.now() + BAN_MINUTES * 60000;
@@ -1384,6 +1437,40 @@ function attach(socket, u) {
       }
     }
   });
+
+  // ----- founder admin panel -----
+  const adminOnly = fn => (d, ack) => { const reply = typeof ack === 'function' ? ack : () => {}; if (!isFounder(u)) return reply({ ok: false, error: 'Founders only' }); fn(d || {}, reply); };
+  const maskIp = ip => String(ip || '').replace(/(\d+)\.(\d+)$/, 'x.x');
+  socket.on('admin-stats', adminOnly((_d, reply) => {
+    const list = [...users.values()];
+    const banList = [...bans.entries()].filter(([, t]) => t > Date.now()).map(([key, until]) => ({ key, until, label: key.startsWith('ip:') ? 'IP ' + maskIp(key.slice(3)) : 'Account #' + key.slice(5) }));
+    reply({
+      ok: true,
+      online: list.length, searching: queue.length, chatting: list.filter(x => x.partner).length,
+      inRooms: list.filter(x => x.room).length, inCalls: list.filter(x => x.call === 'active').length / 2,
+      rooms: rooms.size, uptimeMin: Math.round(process.uptime() / 60),
+      memMB: Math.round(process.memoryUsage().rss / 1048576), load: os.loadavg().map(n => +n.toFixed(2)), cpus: os.cpus().length,
+      totalMemMB: Math.round(os.totalmem() / 1048576), freeMemMB: Math.round(os.freemem() / 1048576),
+      relay: process.env.TURN_SECRET ? 'own' : (process.env.METERED_API_KEY ? 'metered' : (process.env.TURN_URL ? 'turn' : 'none')),
+      announcement, reports: recentReports.slice(0, 50).map(r => ({ ...r, ip: maskIp(r.ip), key: 'ip:' + r.ip })), bans: banList,
+    });
+  }));
+  socket.on('admin-ban', adminOnly((d, reply) => {
+    const key = String(d.key || ''); const minutes = Math.min(Math.max(Number(d.minutes) || 60, 5), 60 * 24 * 30);
+    if (!/^(ip|user):/.test(key)) return reply({ ok: false });
+    bans.set(key, Date.now() + minutes * 60000);
+    for (const o of users.values()) if ((key === 'ip:' + o.ip) || (o.userId && key === 'user:' + o.userId)) { o.socket.emit('banned'); o.socket.disconnect(true); }
+    console.log(`[admin] ${u.name} banned ${key} for ${minutes} min`);
+    reply({ ok: true });
+  }));
+  socket.on('admin-unban', adminOnly((d, reply) => { bans.delete(String(d.key || '')); reply({ ok: true }); }));
+  socket.on('admin-announce', adminOnly((d, reply) => {
+    const text = typeof d.text === 'string' ? d.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+    announcement = text ? { text, at: Date.now() } : null;
+    io.emit('announce', announcement);
+    console.log(`[admin] announcement: ${text || '(cleared)'}`);
+    reply({ ok: true });
+  }));
 
   socket.on('leaving', () => { u.leaving = true; }); // the tab is closing: don't hold their place
   socket.on('disconnect', reason => {
@@ -1408,7 +1495,7 @@ function attach(socket, u) {
   });
 }
 
-setInterval(() => { io.emit('online', users.size); io.emit('stats', statsPayload()); }, 4000);
+setInterval(() => { io.emit('online', users.size); io.emit('stats', statsPayload()); }, 15000);
 
 const purge = () => {
   db.purgeLogs(LOG_RETENTION_DAYS).catch(e => console.error('[purge]', e.message));
@@ -1418,6 +1505,7 @@ setInterval(purge, 24 * 3600 * 1000).unref();
 
 db.init().then(async () => {
   Object.assign(stats, await db.getStats());
+  try { for (const v of (await db.listVibes()) || []) vibes.set(v.key, { up: v.up, down: v.down }); } catch (e) { console.error('[vibes]', e.message); }
   await setupFounders();
   purge();
   server.listen(PORT, () => console.log(`Ochena running on http://localhost:${PORT} (storage: ${db.kind})`));

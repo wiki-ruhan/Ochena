@@ -1,3 +1,25 @@
+# Ochena (Oracle edition)
+
+Everything in one free Oracle Cloud server: the website, the database (PostgreSQL), the call relay (coturn),
+SSL, automatic restarts and daily database backups. Includes the founder panel (live numbers, reports,
+blocking, announcements).
+
+## Install on Oracle (Ubuntu 24.04, Ampere)
+```
+git clone https://github.com/wiki-ruhan/Ochena.git ochena
+cd ochena
+bash deploy/oracle-setup.sh
+```
+The script asks for your domain, an email and the founder passkey, then sets up everything.
+You still need to: allow the ports in Oracle's Security List, and add the DNS records it prints.
+
+## Update
+```
+bash deploy/update.sh
+```
+
+---
+
 # Ochena — talk to someone new
 
 Random stranger chat for adults 18+: text first, then voice or video calls only with permission. Live at **https://ochenaa.com**.

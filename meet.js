@@ -157,7 +157,7 @@ module.exports = function setupMeet({ db, emitToUser, cleanTalk }) {
           .filter(p => p.userId !== u.userId && !acted.has(p.userId) && !skip.has(p.userId) && !p.hidden && !p.paused && fits(me, p))
           .map(p => ({ ...card(p, me), likedYou: likedMe.has(p.userId) }))
           .sort((a, b) => b.score - a.score)
-          .slice(0, 20);
+          .slice(0, 6); // photos are heavy: a few at a time, the app asks for more when they run out
         ack(fn, { ok: true, people, track: me.track });
       } catch (e) { console.error('[meet]', e.message); ack(fn, { ok: false }); }
     });

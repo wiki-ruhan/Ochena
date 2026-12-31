@@ -23,7 +23,7 @@ function rowToUser(r) {
 // ---------------- Postgres ----------------
 function pgStore(url) {
   const { Pool } = require('pg');
-  const pool = new Pool({ connectionString: url, max: 5 });
+  const pool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL) || 10 });
   return {
     kind: 'postgres',
     async init() {
@@ -58,6 +58,7 @@ function pgStore(url) {
         create table if not exists friend_labels (owner int not null, friend int not null, label text not null, primary key (owner, friend));
         create table if not exists chithi (id text primary key, name text not null, body text not null, contact text, mood text, author text not null, reports int not null default 0, created_at timestamptz not null default now());
         alter table chithi add column if not exists extra jsonb not null default '{}'::jsonb;
+        create table if not exists vibes (key text primary key, up int not null default 0, down int not null default 0);
         create table if not exists site_stats (key text primary key, value bigint not null default 0);
         create table if not exists visitors (id text primary key, first_seen timestamptz not null default now());
         create table if not exists dm_messages (
@@ -150,6 +151,11 @@ function pgStore(url) {
       if (r.rowCount === 1) await this.incStat('visitors', 1);
       return r.rowCount === 1;
     },
+    // Good vibes: thumbs up/down people give each other after a chat
+    async listVibes() { const r = await pool.query('select key, up, down from vibes'); return r.rows; },
+    async saveVibe(key, up, down) {
+      await pool.query('insert into vibes (key, up, down) values ($1,$2,$3) on conflict (key) do update set up=excluded.up, down=excluded.down', [key, up, down]);
+    },
     async incStat(key, n) {
       await pool.query(`insert into site_stats (key, value) values ($1, $2)
         on conflict (key) do update set value = site_stats.value + excluded.value`, [key, n]);
@@ -229,6 +235,9 @@ function fileStore(dir) {
   const statsFile = path.join(dir, 'stats.json');
   let stats = { visitors: [], matches: 0, chat_ms: 0, chats_ended: 0 };
   const chithiFile = path.join(dir, 'chithi.json');
+  const vibesFile = path.join(dir, 'vibes.json');
+  let vibesObj = {};
+  try { if (fs.existsSync(vibesFile)) vibesObj = JSON.parse(fs.readFileSync(vibesFile, 'utf8')) || {}; } catch { vibesObj = {}; }
   let chithis = [];
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
   function save() { write(usersFile, users); }
@@ -326,6 +335,8 @@ function fileStore(dir) {
     },
     async getChithiExtra(id) { const c = chithis.find(x => x.id === id && x.reports < 3); return c ? (c.extra || {}) : null; },
     async setChithiExtra(id, extra) { const c = chithis.find(x => x.id === id); if (c) { c.extra = extra; write(chithiFile, chithis); } },
+    async listVibes() { return Object.entries(vibesObj).map(([key, v]) => ({ key, up: v.up, down: v.down })); },
+    async saveVibe(key, up, down) { vibesObj[key] = { up, down }; write(vibesFile, vibesObj); },
     async reportChithi(id) { const c = chithis.find(x => x.id === id); if (!c) return 0; c.reports++; write(chithiFile, chithis); return c.reports; },
     async getMeetProfile(uid) { const p = (social.meet || {})[uid]; return p ? { ...p } : null; },
     async saveMeetProfile(uid, track, data) { social.meet = social.meet || {}; social.meet[uid] = { ...data, track, updatedAt: Date.now() }; saveSocial(); },

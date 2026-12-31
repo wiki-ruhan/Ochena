@@ -1,6 +1,6 @@
 {
   "name": "ochena",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Ochena: talk to someone new. Random chat, calls, rooms, Chithi and Spaces.",
   "main": "server.js",
   "scripts": {
@@ -12,6 +12,7 @@
     "node": ">=18"
   },
   "dependencies": {
+    "compression": "^1.8.2",
     "express": "^4.21.0",
     "pg": "^8.23.1",
     "socket.io": "^4.8.0"
