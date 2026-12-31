@@ -3,6 +3,7 @@
 # Installs everything: Node, the database (PostgreSQL), the call relay (coturn), nginx, free SSL, pm2 and daily backups.
 # Run from the project folder:  bash deploy/oracle-setup.sh
 set -euo pipefail
+export NEEDRESTART_MODE=a DEBIAN_FRONTEND=noninteractive   # no purple question boxes in the middle of the install
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$APP_DIR"
@@ -14,22 +15,15 @@ if [ ! -f .env ]; then read -rsp "Founder passkey: " PASSKEY; echo; fi
 
 say "1/8 Installing packages"
 sudo apt-get update -y
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y curl git openssl nginx postgresql coturn certbot python3-certbot-nginx iptables-persistent
+sudo -E apt-get install -y curl git openssl nginx postgresql coturn certbot python3-certbot-nginx iptables-persistent
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-  sudo apt-get install -y nodejs
+  sudo -E apt-get install -y nodejs
 fi
 command -v pm2 >/dev/null || sudo npm install -g pm2
 
 say "2/8 Opening ports on this server (Oracle's Security List must allow them too)"
-for p in 80 443 3478 5349; do
-  sudo iptables -C INPUT -p tcp --dport "$p" -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 6 -p tcp --dport "$p" -j ACCEPT
-done
-for p in 3478 5349; do
-  sudo iptables -C INPUT -p udp --dport "$p" -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 6 -p udp --dport "$p" -j ACCEPT
-done
-sudo iptables -C INPUT -p udp --dport 50000:50999 -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 6 -p udp --dport 50000:50999 -j ACCEPT
-sudo netfilter-persistent save
+bash deploy/open-ports.sh
 
 say "3/8 Settings (.env)"
 if [ -f .env ]; then
@@ -43,6 +37,7 @@ else
   cat > .env <<EOF
 PORT=3000
 PUBLIC_HOST=www.$DOMAIN
+SESSION_SECRET=$(openssl rand -hex 32)
 FOUNDER_USERNAMES=Ruhan,Founder
 FOUNDER_PASSKEY=$PASSKEY
 DATABASE_URL=postgres://ochena:$DBPASS@127.0.0.1:5432/ochena
@@ -104,7 +99,7 @@ server {
     proxy_set_header Upgrade \$http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_set_header Host \$host;
-    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For \$remote_addr;
     proxy_set_header X-Forwarded-Proto \$scheme;
     proxy_read_timeout 3600s;
   }
@@ -121,10 +116,7 @@ pm2 start deploy/ecosystem.config.cjs
 pm2 save
 sudo env PATH="$PATH" pm2 startup systemd -u "$USER" --hp "$HOME" >/dev/null
 
-# daily database backup at 04:00, last 14 kept
-mkdir -p "$HOME/ochena-backups"
-( crontab -l 2>/dev/null | grep -v ochena-backups; \
-  echo "0 4 * * * pg_dump 'postgres://ochena:$DBPASS@127.0.0.1:5432/ochena' | gzip > \$HOME/ochena-backups/ochena-\$(date +\\%F).sql.gz && find \$HOME/ochena-backups -name '*.sql.gz' -mtime +14 -delete" ) | crontab -
+bash deploy/backup.sh --install
 
 say "8/8 Free SSL (needs the DNS records to point here already)"
 sudo mkdir -p /etc/letsencrypt/renewal-hooks/deploy
