@@ -1,7 +1,7 @@
 // Ochena service worker: lets phones install Ochena as an app.
 // Always asks the network first, so a new version shows up straight away;
 // the saved copy is only used when there is no connection.
-const CACHE = 'ochena-v22';
+const CACHE = 'ochena-oracle-v2';
 const SHELL = ['/', '/style.css', '/app.js', '/rooms.js', '/games.js', '/spaces.js', '/radio.js', '/meet.js', '/friends.js', '/logo-192.png', '/logo-96.png', '/hero-boy.jpg', '/manifest.webmanifest', '/fonts/manrope-latin-400-normal.woff2', '/fonts/manrope-latin-500-normal.woff2', '/fonts/manrope-latin-600-normal.woff2', '/fonts/manrope-latin-700-normal.woff2', '/fonts/cormorant-garamond-latin-600-normal.woff2', '/fonts/cormorant-garamond-latin-700-normal.woff2'];
 
 self.addEventListener('install', e => {

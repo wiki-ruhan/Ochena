@@ -51,6 +51,7 @@
 
   <!-- ================= HOME ================= -->
   <main id="home" class="screen active">
+    <div class="announce" id="announceBar" role="status" hidden><span id="announceText"></span><button type="button" id="announceClose" aria-label="Hide">&times;</button></div>
     <div class="home-grid">
       <section class="intro">
         <div class="hero-top">
@@ -113,7 +114,7 @@
 
           <form class="panel" data-panel="signup" id="signupForm" hidden autocomplete="on">
             <input class="field" id="signupUser" name="username" placeholder="Choose a username" autocomplete="username" maxlength="20" required>
-            <p class="field-hint" id="userHint">3–20 letters, numbers or _</p>
+            <p class="field-hint" id="userHint"></p>
             <input class="field" id="signupPass" name="password" type="password" placeholder="Password, at least 6 characters" autocomplete="new-password" maxlength="100" required>
             <button class="btn primary wide" type="submit">Create account</button>
             <p class="error" id="signupError" role="alert"></p>
@@ -584,6 +585,7 @@
           <button type="button" class="jump" id="jumpBtn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v12l5-5 1.4 1.4L12 19.8l-7.4-7.4L6 11l5 5z"/></svg>New messages</button>
         </div>
         <div class="chat-dock" id="chatDock">
+        <button type="button" class="topic-chip" id="topicChip" hidden></button>
         <button type="button" class="hi-chip" id="hiChip" hidden><span>Hi</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5V14l9-2-9-2V3.5L22 12 3 20.5Z"/></svg></button>
         <div class="typing" id="typing"><span class="dots"><i></i><i></i><i></i></span><span id="typingText">Typing…</span></div>
         <div class="vanish-bar" id="vanishBar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm1-13h-2v6l5 3 1-1.7-4-2.3Z"/></svg><span>Vanish mode: new messages disappear 30 seconds after they're sent</span><button type="button" class="link-btn" id="vanishOff">Turn off</button></div>
@@ -1083,7 +1085,13 @@
       <div class="pulse-core"><img src="/logo-192.png" alt="" class="search-logo"><span id="searchFace" hidden></span></div>
     </div>
     <h2 id="searchTitle">Looking for someone…</h2>
-    <p id="searchSub">Matching you by purpose and interests</p>
+    <p id="searchSub"></p>
+    <p class="wait-est" id="waitEst" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 3v5.4l3.6 2.1-1 1.7L11 13.6V7h2Z"/></svg><span id="waitSec"></span></p>
+    <div class="vibe-rate" id="vibeRate" hidden>
+      <span id="vibeName"></span>
+      <button type="button" data-vibe="1" aria-label="Good vibes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h4V9H2v12ZM23 10a2 2 0 0 0-2-2h-6.3l1-4.6v-.3c0-.4-.2-.8-.4-1.1L14.2 1 7.6 7.6C7.2 8 7 8.5 7 9v10a2 2 0 0 0 2 2h9c.8 0 1.5-.5 1.8-1.2l3-7.1c.1-.2.2-.5.2-.7v-2Z"/></svg></button>
+      <button type="button" data-vibe="0" aria-label="Not good"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3h-4v12h4V3ZM1 14a2 2 0 0 0 2 2h6.3l-1 4.6v.3c0 .4.2.8.4 1.1L9.8 23l6.6-6.6c.4-.4.6-.9.6-1.4V5a2 2 0 0 0-2-2H6c-.8 0-1.5.5-1.8 1.2l-3 7.1c-.1.2-.2.5-.2.7v2Z"/></svg></button>
+    </div>
     <p class="search-online"><i class="dot"></i><span id="searchOnline">—</span></p>
     <button type="button" class="btn ghost-btn" id="searchStop">Stop</button>
     <div class="search-board" id="searchBoard">
@@ -1205,7 +1213,7 @@
   <div class="sheet-backdrop" id="chatMenu">
     <div class="sheet chat-menu" role="dialog" aria-modal="true" aria-labelledby="chatMenuTitle">
       <h3 id="chatMenuTitle">Chat menu</h3>
-      <p class="sheet-sub">Choose what this person can send you.</p>
+      
       <section class="perm-bar in-menu">
         <label class="switch"><input type="checkbox" id="allowCalls"><span class="slider"></span><span>Allow voice calls</span></label>
         <label class="switch"><input type="checkbox" id="allowVideo"><span class="slider"></span><span>Allow video calls</span></label>
@@ -1358,6 +1366,24 @@
   </div>
 
   <!-- settings -->
+  <div class="sheet-backdrop" id="adminSheet">
+    <div class="sheet admin-sheet" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+      <h3 id="adminTitle">Founder panel</h3>
+      <div class="admin-grid" id="adminStats"></div>
+      <p class="admin-sys" id="adminSys"></p>
+      <form id="announceForm" class="admin-announce">
+        <label class="mini-label" for="announceInput">Announcement for everyone</label>
+        <div class="row"><input class="field" id="announceInput" maxlength="200" placeholder="e.g. New: Talk is live"><button class="btn primary sm" type="submit">Post</button></div>
+        <button type="button" class="link-btn" id="announceClear">Clear announcement</button>
+      </form>
+      <h4 class="admin-h">Recent reports</h4>
+      <div id="adminReports" class="admin-list"></div>
+      <h4 class="admin-h">Blocked</h4>
+      <div id="adminBans" class="admin-list"></div>
+      <button type="button" class="btn soft wide" id="adminClose">Close</button>
+    </div>
+  </div>
+
   <div class="sheet-backdrop" id="settingsSheet">
     <div class="sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <h3 id="settingsTitle">Settings</h3>
@@ -1385,6 +1411,7 @@
       <label class="set-row switch"><span>Alerts when Ochena is in the background</span><input type="checkbox" id="setNotify"><span class="slider"></span></label>
       <label class="set-row switch"><span>Conversation starters</span><input type="checkbox" id="setStarters" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Show me online</span><input type="checkbox" id="setListed" checked><span class="slider"></span></label>
+      <button type="button" class="btn soft wide" id="adminOpen" hidden>Founder panel</button>
       <button type="button" class="btn soft wide get-app" id="getApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 3v13h10V5H7Zm5 9.5-3.5-3.5 1.4-1.4 1.1 1.1V7h2v3.7l1.1-1.1 1.4 1.4-3.5 3.5Z"/></svg><span id="getAppLabel">Get the web app</span></button>
       <p class="install-help" id="installHelp" hidden></p>
       <button type="button" class="btn soft wide share-app" id="shareApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>Invite friends to Ochena</button>

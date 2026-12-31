@@ -540,14 +540,31 @@
     if (s !== 'searching') setSearchText();
   }
   function setSearchText(title, sub) {
-    if (!title && chatSpace) { title = `Looking for someone in ${SPACE_LABEL[chatSpace]}…`; sub = sub || 'Only people in this space are matched with you'; }
+    if (!title && chatSpace) { title = `Looking for someone in ${SPACE_LABEL[chatSpace]}…`; }
     $('searchTitle').textContent = title || 'Looking for someone…';
-    $('searchSub').textContent = sub || 'Matching you by purpose and interests';
+    $('searchSub').textContent = sub || '';
+    $('searchSub').hidden = !sub;
   }
   $('searchScreen').hidden = false;
   $('searchStop').onclick = () => goHome();
 
+  // ---- good vibes: thumbs up / down for the person you just talked to ----
+  let lastChat = null;
+  function noteChatEnd() {
+    if (partner && chatState === 'chatting' && chatStart && Date.now() - chatStart > 15000) lastChat = { name: partner.name };
+  }
+  function showVibe() {
+    $('vibeRate').hidden = !lastChat;
+    if (lastChat) $('vibeName').textContent = lastChat.name;
+  }
+  $('vibeRate').addEventListener('click', e => {
+    const b = e.target.closest('[data-vibe]'); if (!b || !lastChat) return;
+    socket.emit('vibe', { up: b.dataset.vibe === '1' });
+    b.classList.add('picked'); lastChat = null;
+    setTimeout(() => { $('vibeRate').hidden = true; b.classList.remove('picked'); }, 700);
+  });
   function prepareChat() {
+    noteChatEnd(); showVibe();
     clearTimeout(retryTimer);
     stopChatTimer(); hideStarters(); clearReply(); resetChatExtras();
     endCallLocal(null);
@@ -583,7 +600,7 @@
   function renderTalk() {
     const av = account ? account.avatar : prefs.avatar;
     setFace($('talkFaceIcon'), Number.isInteger(av) ? av : me.avatar, prefs.gender);
-    $('talkName').textContent = account ? account.username : (savedName || 'Add your name on the Chat page');
+    $('talkName').textContent = account ? account.username : (savedName || me.name || 'Guest');
     const t = prefs.talkTopic || 'talk';
     $('talkTopic').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === t)));
     $('talkHideIp').checked = !!prefs.hideIp;
@@ -650,8 +667,10 @@
         ? 'This person said they may be thinking about suicide. Listen, stay calm and kind, and ask how they are. Gently share Kaan Pete Roi 09612-119911 (3 pm to 3 am) or 999 if they could be in danger.'
         : 'This person is having a hard time. Listen more than you talk, don\'t judge, and let them lead.', 'support');
     }
-    // "Hi" pops up, ready to send with one tap
+    // "Hi" pops up, ready to send with one tap; next to it, today's question
     $('hiChip').hidden = chatSpace === 'voicematch';
+    $('topicChip').textContent = todayTopic();
+    $('topicChip').hidden = chatSpace === 'voicematch';
     if (chatSpace === 'voicematch') {
       addSys(`Voice talk${p.topic ? `: ${TOPIC_LABEL[p.topic]}` : ''}. The call is starting. You have 5 minutes.`, 'common');
       if (caller) setTimeout(() => { if (partner === p && callState === 'none') startCall(false); }, 700);
@@ -663,6 +682,7 @@
   });
 
   socket.on('partner-left', () => {
+    noteChatEnd(); showVibe();
     stopChatTimer(); hideStarters(); clearReply(); resetChatExtras();
     if (chatState === 'idle') return;
     const name = partner ? partner.name : 'Stranger';
@@ -671,8 +691,8 @@
     partner = null;
     setChatState('searching');
     renderPartner();
-    setSearchText(`${name} left the chat`, 'Finding someone new for you…');
-    retryTimer = setTimeout(() => { find(); setSearchText(`${name} left the chat`, 'Finding someone new for you…'); }, 1200);
+    setSearchText(`${name} left the chat`);
+    retryTimer = setTimeout(() => { find(); setSearchText(`${name} left the chat`); }, 1200);
   });
 
   function renderPartner() {
@@ -689,6 +709,7 @@
       if (partner.city) addTag(partner.city, partner.city === prefs.city);
       if (partner.purpose) addTag(PURPOSE_LABEL[partner.purpose], partner.purpose === prefs.purpose);
       if (partner.mood) addTag(MOOD_LABEL[partner.mood] || partner.mood);
+      if (partner.vibes >= 3) addTag(`\u2665 ${partner.vibes}`, false, 'vibe-tag');
       if (chatSpace) addTag(SPACE_LABEL[chatSpace], false, 'space-tag');
     } else {
       addTag(chatState === 'searching' ? 'Searching…' : 'Not connected');
@@ -728,7 +749,7 @@
     if (!on) { msgInput.value = ''; showTyping(false); }
     reportBtn.disabled = !on;
     $('dislikeBtn').disabled = !on; $('menuDislike').disabled = !on; $('menuSnooze').disabled = !on;
-    if (!on) $('hiChip').hidden = true;
+    if (!on) { $('hiChip').hidden = true; $('topicChip').hidden = true; }
     $('theirPerms').hidden = !on;
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
@@ -766,6 +787,12 @@
   };
   socket.on('snoozed', ({ name, minutes }) => toast(`Snoozed ${name} for ${minutes} minutes`));
   $('hiChip').onclick = () => { $('hiChip').hidden = true; sendText('Hi'); };
+  const TOPICS = ['What made you smile today?', 'Cha or coffee?', 'Best food in your city?', 'One place you want to visit?', 'Last song you played?',
+    'Morning person or night owl?', 'What are you learning these days?', 'Your comfort movie?', 'Rain or winter?', 'A small thing that makes your day?',
+    'If you could live anywhere?', 'Favourite street food?', 'Books or series?', 'What would you do with a free day?', 'Best advice you ever got?',
+    'Cricket or football?', 'Dream job as a kid?', 'Something you are proud of?', 'Your go-to adda spot?', 'One word for this week?'];
+  function todayTopic() { const d = new Date(); return TOPICS[(d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % TOPICS.length]; }
+  $('topicChip').onclick = () => { $('topicChip').hidden = true; sendText($('topicChip').textContent); };
   // the bars float over the messages, so the list needs room under and above them
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(() => {
@@ -1810,7 +1837,39 @@
     }
     prefs.notify = $('setNotify').checked; savePrefs();
   };
-  $('settingsBtn').onclick = () => { applySettings(); $('settingsSheet').classList.add('open'); };
+  $('settingsBtn').onclick = () => { applySettings(); $('adminOpen').hidden = !(account && account.founder); $('settingsSheet').classList.add('open'); };
+  // ---- founder panel: live numbers, reports, blocks, announcement ----
+  let adminTimer = null;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  function loadAdmin() {
+    socket.emit('admin-stats', null, r => {
+      if (!r || !r.ok) { $('adminStats').textContent = (r && r.error) || 'Could not load.'; return; }
+      const tiles = [['Online', r.online], ['Searching', r.searching], ['Chatting', r.chatting], ['In calls', Math.floor(r.inCalls)], ['In rooms', r.inRooms], ['Rooms', r.rooms]];
+      $('adminStats').innerHTML = tiles.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('');
+      $('adminSys').textContent = `Server: ${r.cpus} CPU, load ${r.load.join(' / ')}, app ${r.memMB} MB, free ${r.freeMemMB} of ${r.totalMemMB} MB. Up ${r.uptimeMin} min. Call relay: ${r.relay}.`;
+      $('adminReports').innerHTML = r.reports.length ? r.reports.map(x => `<div class="admin-row"><span><b>${esc(x.name)}</b><small>${esc(x.ip)} · reported by ${esc(x.by)} · ${x.count} report${x.count > 1 ? 's' : ''}</small></span><button type="button" class="btn soft sm" data-ban="${esc(x.key)}">Block 1 day</button></div>`).join('') : '<p class="admin-empty">No reports yet.</p>';
+      $('adminBans').innerHTML = r.bans.length ? r.bans.map(x => `<div class="admin-row"><span><b>${esc(x.label)}</b><small>until ${new Date(x.until).toLocaleString()}</small></span><button type="button" class="btn soft sm" data-unban="${esc(x.key)}">Unblock</button></div>`).join('') : '<p class="admin-empty">Nobody is blocked.</p>';
+      if (document.activeElement !== $('announceInput')) $('announceInput').value = r.announcement ? r.announcement.text : '';
+    });
+  }
+  $('adminOpen').onclick = () => { $('settingsSheet').classList.remove('open'); $('adminSheet').classList.add('open'); loadAdmin(); clearInterval(adminTimer); adminTimer = setInterval(loadAdmin, 5000); };
+  const closeAdmin = () => { $('adminSheet').classList.remove('open'); clearInterval(adminTimer); };
+  $('adminClose').onclick = closeAdmin;
+  $('adminSheet').addEventListener('click', e => {
+    if (e.target.id === 'adminSheet') return closeAdmin();
+    const b = e.target.closest('[data-ban],[data-unban]'); if (!b) return;
+    if (b.dataset.ban) { if (!confirm('Block this person for 1 day?')) return; socket.emit('admin-ban', { key: b.dataset.ban, minutes: 1440 }, () => { toast('Blocked'); loadAdmin(); }); }
+    else socket.emit('admin-unban', { key: b.dataset.unban }, () => { toast('Unblocked'); loadAdmin(); });
+  });
+  $('announceForm').onsubmit = e => { e.preventDefault(); socket.emit('admin-announce', { text: $('announceInput').value }, r => toast(r && r.ok ? 'Announcement posted' : 'Could not post')); };
+  $('announceClear').onclick = () => { $('announceInput').value = ''; socket.emit('admin-announce', { text: '' }, () => toast('Announcement cleared')); };
+  // everyone: show the announcement until they hide it
+  socket.on('announce', a => {
+    const hiddenAt = Number(store.get('ochena.annHidden') || 0);
+    $('announceBar').hidden = !a || hiddenAt === a.at;
+    if (a) { $('announceText').textContent = a.text; $('announceBar').dataset.at = a.at; }
+  });
+  $('announceClose').onclick = () => { store.set('ochena.annHidden', $('announceBar').dataset.at || '0'); $('announceBar').hidden = true; };
   $('settingsClose').onclick = () => $('settingsSheet').classList.remove('open');
   $('settingsSheet').addEventListener('click', e => { if (e.target.id === 'settingsSheet') $('settingsSheet').classList.remove('open'); });
   $('shareApp').onclick = async () => {
@@ -1881,6 +1940,7 @@
   }
   function showStats(st) {
     if (!st) return;
+    if ('waitSec' in st) { $('waitEst').hidden = !st.waitSec; if (st.waitSec) $('waitSec').textContent = st.waitSec < 60 ? `~${st.waitSec}s` : `~${Math.round(st.waitSec / 60)} min`; }
     tweenNum('stOnline', st.online); tweenNum('stVisitors', st.visitors); tweenNum('stMatches', st.matches);
     if (st.gender) {
       const { male = 0, female = 0, unknown = 0 } = st.gender;
@@ -1920,14 +1980,19 @@
   const searchOpen = () => $('searchScreen').classList.contains('open');
   function refreshWho() {
     clearTimeout(whoTimer);
-    whoTimer = setTimeout(refreshWho, searchOpen() ? 3000 : 5000);
+    // less often than before, and only the numbers when the people list isn't open: saves a lot of data
+    whoTimer = setTimeout(refreshWho, searchOpen() ? 5000 : 12000);
     if (!(homeEl.classList.contains('active') || searchOpen()) || document.hidden || !socket.connected) return;
-    socket.emit('who', null, renderBoard);
+    const wantPeople = searchOpen() || !$('boardBody').hidden;
+    socket.emit('who', wantPeople ? { ver: whoVer } : { counts: true }, renderBoard);
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWho(); });
+  var whoVer = null;
   function renderBoard(r) {
     if (!r) return;
     showStats(r);
+    if (r.ver) whoVer = r.ver;
+    if (r.same || !r.people) r.people = lastPeople; // nothing changed (or only numbers asked): keep what's on screen
     const c = r.counts, total = c.free + c.searching + c.chatting + c.room || 1;
     document.querySelectorAll('#boardBar i, #sBar i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
     document.querySelectorAll('[data-c]').forEach(b => { b.textContent = c[b.dataset.c]; });
@@ -1944,7 +2009,7 @@
     $('boardBody').hidden = !open;
     prefs.boardOpen = open; savePrefs();
   }
-  $('boardToggle').onclick = () => setBoardOpen($('boardBody').hidden);
+  $('boardToggle').onclick = () => { setBoardOpen($('boardBody').hidden); if (!$('boardBody').hidden) { whoVer = null; refreshWho(); } };
   setBoardOpen(!!prefs.boardOpen);
   const filterPeople = list => list.filter(x => boardFilter === 'all' || (boardFilter === 'free' ? x.status === 'free' || x.status === 'searching' : x.gender === boardFilter));
   document.querySelectorAll('#boardFilter [data-f]').forEach(b => {
@@ -2051,7 +2116,7 @@
   // ---------- text messages ----------
   const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
   function sendText(v) {
-    $('hiChip').hidden = true;
+    $('hiChip').hidden = true; $('topicChip').hidden = true;
     if (!v || !partner) return false;
     if (URL_RE.test(v) && !partner.perms.links) {
       requestPerm('links');
@@ -3338,7 +3403,7 @@
   }
 
   // ---------- shared with rooms.js and friends.js ----------
-  Object.assign(OC, {
+  Object.assign(OC, { refreshWho: () => refreshWho(),
     go,
     socket, $, setFace, AVATARS, PURPOSE_LABEL, genId, toast, showScreen, ensureReady, goHome, leaveStranger, renderRichText,
     myName: () => (account ? account.username : savedName || me.name),
