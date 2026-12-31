@@ -1,7 +1,7 @@
 {
   "name": "ochena",
-  "version": "2.1.0",
-  "description": "Ochena: talk to someone new. Random chat, calls, rooms, Chithi and Spaces.",
+  "version": "3.0.0",
+  "description": "Ochena: letters, voice and text with people you have never met.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

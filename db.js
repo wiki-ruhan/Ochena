@@ -20,6 +20,11 @@ function rowToUser(r) {
   };
 }
 
+function rowToLetter(x) {
+  const t = v => (v ? new Date(v).getTime() : null);
+  return { id: x.id, from: x.from_key, to: x.to_key, fromName: x.from_name, fromAvatar: x.from_avatar, toName: x.to_name, body: x.body, paper: x.paper, kind: x.kind, replyTo: x.reply_to, at: t(x.created_at), openAt: t(x.open_at), readAt: t(x.read_at) };
+}
+
 // ---------------- Postgres ----------------
 function pgStore(url) {
   const { Pool } = require('pg');
@@ -58,6 +63,16 @@ function pgStore(url) {
         create table if not exists friend_labels (owner int not null, friend int not null, label text not null, primary key (owner, friend));
         create table if not exists chithi (id text primary key, name text not null, body text not null, contact text, mood text, author text not null, reports int not null default 0, created_at timestamptz not null default now());
         alter table chithi add column if not exists extra jsonb not null default '{}'::jsonb;
+        alter table users add column if not exists recovery_hash text;
+        create table if not exists chithi_audio (id text primary key, mime text not null, data bytea not null, created_at timestamptz not null default now());
+        create table if not exists letters (id text primary key, from_key text not null, to_key text, from_name text, from_avatar int, to_name text,
+          body text not null, paper text, kind text, reply_to text, hidden_from boolean not null default false, hidden_to boolean not null default false,
+          created_at timestamptz not null default now(), open_at timestamptz not null default now(), read_at timestamptz);
+        create index if not exists letters_to_idx on letters (to_key, open_at);
+        create index if not exists letters_from_idx on letters (from_key, created_at);
+        create table if not exists blocks (owner text not null, target text not null, id text not null, name text, created_at timestamptz not null default now(), primary key (owner, target));
+        create table if not exists days_seen (key text primary key, n int not null default 0, last text);
+        create table if not exists feedback (id text primary key, name text, body text not null, created_at timestamptz not null default now());
         create table if not exists vibes (key text primary key, up int not null default 0, down int not null default 0);
         create table if not exists site_stats (key text primary key, value bigint not null default 0);
         create table if not exists visitors (id text primary key, first_seen timestamptz not null default now());
@@ -170,7 +185,52 @@ function pgStore(url) {
     },
     // Chithi: open letters that disappear after 72 hours
     async addChithi(c) {
-      await pool.query('insert into chithi (id, name, body, contact, mood, author) values ($1,$2,$3,$4,$5,$6)', [c.id, c.name, c.body, c.contact, c.mood, c.author]);
+      await pool.query('insert into chithi (id, name, body, contact, mood, author, extra) values ($1,$2,$3,$4,$5,$6,$7)', [c.id, c.name, c.body, c.contact, c.mood, c.author, c.extra || {}]);
+    },
+    async addChithiAudio(id, mime, data) { await pool.query('insert into chithi_audio (id, mime, data) values ($1,$2,$3)', [id, mime, data]); },
+    async getChithiAudio(id) { const r = await pool.query('select mime, data from chithi_audio where id=$1', [id]); return r.rows[0] || null; },
+    async deleteChithiAny(id) { await pool.query('delete from chithi_audio where id=$1', [id]); return (await pool.query('delete from chithi where id=$1', [id])).rowCount === 1; },
+    // private letters
+    async addLetter(l) {
+      await pool.query(`insert into letters (id, from_key, to_key, from_name, from_avatar, to_name, body, paper, kind, reply_to, created_at, open_at)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [l.id, l.from, l.to, l.fromName, l.fromAvatar, l.toName, l.body, l.paper, l.kind, l.replyTo, new Date(l.at), new Date(l.openAt)]);
+    },
+    async listLetters(k) {
+      const r = await pool.query('select * from letters where (to_key=$1 and not hidden_to) or (from_key=$1 and not hidden_from) order by created_at desc limit 200', [k]);
+      return r.rows.map(rowToLetter);
+    },
+    async getLetter(id) { const r = await pool.query('select * from letters where id=$1', [id]); return r.rows[0] ? rowToLetter(r.rows[0]) : null; },
+    async readLetter(id, k) { await pool.query('update letters set read_at=now() where id=$1 and to_key=$2 and read_at is null', [id, k]); },
+    async deleteLetter(id, k) {
+      const r = await pool.query('update letters set hidden_from = hidden_from or from_key=$2, hidden_to = hidden_to or to_key=$2 where id=$1 and (from_key=$2 or to_key=$2)', [id, k]);
+      await pool.query('delete from letters where id=$1 and hidden_from and (hidden_to or to_key is null)', [id]);
+      return r.rowCount === 1;
+    },
+    async lettersLooking() { const r = await pool.query('select * from letters where to_key is null and not hidden_from order by created_at limit 50'); return r.rows.map(rowToLetter); },
+    async claimLetter(id, k, name) { return (await pool.query('update letters set to_key=$2 where id=$1 and to_key is null', [id, k])).rowCount === 1; },
+    async lettersOpening(a, b) { const r = await pool.query('select * from letters where open_at > $1 and open_at <= $2 and open_at > created_at', [new Date(a), new Date(b)]); return r.rows.map(rowToLetter); },
+    async countLetters(k, kind, since) { const r = await pool.query("select count(*)::int as n from letters where from_key=$1 and created_at > $2 and ($3 = 'all' or kind=$3)", [k, new Date(since), kind]); return r.rows[0].n; },
+    async purgeLetters(d) { await pool.query("delete from letters where created_at < now() - ($1 || ' days')::interval", [String(d)]); },
+    async listBlocks() { const r = await pool.query('select * from blocks'); return r.rows.map(x => ({ owner: x.owner, target: x.target, id: x.id, name: x.name, at: new Date(x.created_at).getTime() })); },
+    async addBlock(b) { await pool.query('insert into blocks (owner, target, id, name) values ($1,$2,$3,$4) on conflict do nothing', [b.owner, b.target, b.id, b.name]); },
+    async removeBlock(owner, target) { await pool.query('delete from blocks where owner=$1 and target=$2', [owner, target]); },
+    async listDays() { return (await pool.query('select key, n, last from days_seen')).rows; },
+    async saveDay(key, n, last) { await pool.query('insert into days_seen (key, n, last) values ($1,$2,$3) on conflict (key) do update set n=excluded.n, last=excluded.last', [key, n, last]); },
+    async addFeedback(f) { await pool.query('insert into feedback (id, name, body) values ($1,$2,$3)', [f.id, f.name, f.body]); },
+    async listFeedback() { const r = await pool.query('select id, name, body, created_at from feedback order by created_at desc limit 50'); return r.rows.map(x => ({ id: x.id, name: x.name, body: x.body, at: new Date(x.created_at).getTime() })); },
+    async deleteFeedback(id) { await pool.query('delete from feedback where id=$1', [id]); },
+    // account recovery and deletion
+    async setRecovery(id, hash) { await pool.query('update users set recovery_hash=$2 where id=$1', [id, hash]); },
+    async getRecovery(id) { const r = await pool.query('select recovery_hash from users where id=$1', [id]); return r.rows[0] ? r.rows[0].recovery_hash : null; },
+    async setPassword(id, hash) { await pool.query('update users set password_hash=$2 where id=$1', [id, hash]); },
+    async deleteUser(id) {
+      const k = 'u:' + id;
+      for (const q of ['delete from friends where user_a=$1 or user_b=$1', 'delete from dm_messages where from_id=$1 or to_id=$1', 'delete from friend_labels where owner=$1 or friend=$1',
+        'delete from meet_actions where from_id=$1 or to_id=$1', 'delete from meet_profiles where user_id=$1']) await pool.query(q, [id]);
+      await pool.query('delete from chithi_audio where id in (select id from chithi where author=$1 or author=$2)', [k, 'founder:' + k]);
+      await pool.query('delete from chithi where author=$1 or author=$2', [k, 'founder:' + k]);
+      for (const q of ['delete from letters where from_key=$1 or to_key=$1', 'delete from blocks where owner=$1', 'delete from days_seen where key=$1', 'delete from vibes where key=$1']) await pool.query(q, [k]);
+      await pool.query('delete from users where id=$1', [id]);
     },
     async listChithi(hours) {
       const r = await pool.query(`select id, name, body, contact, mood, author, reports, created_at, extra from chithi
@@ -185,6 +245,7 @@ function pgStore(url) {
     async setChithiExtra(id, extra) { await pool.query('update chithi set extra=$2 where id=$1', [id, extra]); },
     async deleteChithi(id, author) {
       const r = await pool.query('delete from chithi where id=$1 and author=$2', [id, author]);
+      if (r.rowCount) await pool.query('delete from chithi_audio where id=$1', [id]);
       return r.rowCount === 1;
     },
     async reportChithi(id) {
@@ -219,6 +280,7 @@ function pgStore(url) {
     },
     async purgeChithi(hours) {
       await pool.query(`delete from chithi where created_at < now() - ($1 || ' hours')::interval`, [String(hours)]);
+      await pool.query(`delete from chithi_audio where created_at < now() - ($1 || ' hours')::interval`, [String(hours)]);
     },
   };
 }
@@ -239,6 +301,10 @@ function fileStore(dir) {
   let vibesObj = {};
   try { if (fs.existsSync(vibesFile)) vibesObj = JSON.parse(fs.readFileSync(vibesFile, 'utf8')) || {}; } catch { vibesObj = {}; }
   let chithis = [];
+  const plusFile = path.join(dir, 'letters.json');
+  let plus = { letters: [], blocks: [], days: {}, feedback: [], audio: {} };
+  try { if (fs.existsSync(plusFile)) plus = { ...plus, ...JSON.parse(fs.readFileSync(plusFile, 'utf8')) }; } catch { /* start fresh */ }
+  const savePlus = () => write(plusFile, plus);
   const write = (f, data) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1)); fs.renameSync(tmp, f); };
   function save() { write(usersFile, users); }
   function saveSocial() { write(socialFile, social); }
@@ -323,6 +389,42 @@ function fileStore(dir) {
         try { return Date.parse(JSON.parse(l).createdAt) >= cutoff; } catch { return false; }
       });
       fs.writeFileSync(logFile, keep.length ? keep.join('\n') + '\n' : '');
+    },
+    async addChithiAudio(id, mime, data) { plus.audio[id] = { mime, b64: data.toString('base64') }; savePlus(); },
+    async getChithiAudio(id) { const a = plus.audio[id]; return a ? { mime: a.mime, data: Buffer.from(a.b64, 'base64') } : null; },
+    async deleteChithiAny(id) { const n = chithis.length; chithis = chithis.filter(c => c.id !== id); write(chithiFile, chithis); delete plus.audio[id]; savePlus(); return chithis.length < n; },
+    async addLetter(l) { plus.letters.unshift({ ...l }); savePlus(); },
+    async listLetters(k) { return plus.letters.filter(l => (l.to === k && !l.hiddenTo) || (l.from === k && !l.hiddenFrom)).slice(0, 200); },
+    async getLetter(id) { return plus.letters.find(l => l.id === id) || null; },
+    async readLetter(id, k) { const l = plus.letters.find(x => x.id === id && x.to === k); if (l && !l.readAt) { l.readAt = Date.now(); savePlus(); } },
+    async deleteLetter(id, k) { const l = plus.letters.find(x => x.id === id && (x.to === k || x.from === k)); if (!l) return false; if (l.to === k) l.hiddenTo = true; if (l.from === k) l.hiddenFrom = true; plus.letters = plus.letters.filter(x => !(x.hiddenFrom && (x.hiddenTo || !x.to))); savePlus(); return true; },
+    async lettersLooking() { return plus.letters.filter(l => !l.to && !l.hiddenFrom).reverse(); },
+    async claimLetter(id, k) { const l = plus.letters.find(x => x.id === id && !x.to); if (!l) return false; l.to = k; savePlus(); return true; },
+    async lettersOpening(a, b) { return plus.letters.filter(l => l.openAt > a && l.openAt <= b && l.openAt > l.at); },
+    async countLetters(k, kind, since) { return plus.letters.filter(l => l.from === k && l.at > since && (kind === 'all' || l.kind === kind)).length; },
+    async purgeLetters(d) { const cut = Date.now() - d * 86400000; plus.letters = plus.letters.filter(l => l.at > cut); savePlus(); },
+    async listBlocks() { return plus.blocks; },
+    async addBlock(b) { plus.blocks.push(b); savePlus(); },
+    async removeBlock(owner, target) { plus.blocks = plus.blocks.filter(b => !(b.owner === owner && b.target === target)); savePlus(); },
+    async listDays() { return Object.entries(plus.days).map(([key, d]) => ({ key, ...d })); },
+    async saveDay(key, n, last) { plus.days[key] = { n, last }; savePlus(); },
+    async addFeedback(f) { plus.feedback.unshift({ ...f, at: Date.now() }); savePlus(); },
+    async listFeedback() { return plus.feedback.slice(0, 50); },
+    async deleteFeedback(id) { plus.feedback = plus.feedback.filter(f => f.id !== id); savePlus(); },
+    async setRecovery(id, hash) { const u = users.find(x => x.id === id); if (u) { u.recoveryHash = hash; save(); } },
+    async getRecovery(id) { const u = users.find(x => x.id === id); return u ? u.recoveryHash || null : null; },
+    async setPassword(id, hash) { const u = users.find(x => x.id === id); if (u) { u.passwordHash = hash; save(); } },
+    async deleteUser(id) {
+      const k = 'u:' + id;
+      users = users.filter(x => x.id !== id); save();
+      social.friends = social.friends.filter(p => !p.split(':').map(Number).includes(id));
+      social.dms = social.dms.filter(m => m.from !== id && m.to !== id);
+      for (const l of Object.keys(social.labels)) if (l.split('>').map(Number).includes(id)) delete social.labels[l];
+      if (social.meet) delete social.meet[id];
+      for (const a of Object.keys(social.meetActs || {})) if (a.split('>').map(Number).includes(id)) delete social.meetActs[a];
+      saveSocial();
+      chithis = chithis.filter(c => c.author.replace(/^founder:/, '') !== k); write(chithiFile, chithis);
+      plus.letters = plus.letters.filter(l => l.from !== k && l.to !== k); plus.blocks = plus.blocks.filter(b => b.owner !== k); delete plus.days[k]; savePlus();
     },
     async addChithi(c) { chithis.unshift({ ...c, reports: 0, at: Date.now() }); write(chithiFile, chithis); },
     async listChithi(hours) {
