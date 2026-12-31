@@ -180,12 +180,14 @@
       renderHead();
       renderPeople();
       sys(`You joined ${current.title}.`);
+      paintSong(null); socket.emit('room-song', { get: true }, x => { if (x && x.ok && current) paintSong(x.song); });
       for (const peer of r.peers) await connect(peer, true); // newcomer calls everyone already inside
       levelTimer = setInterval(updateLevels, 160);
     });
   }
 
   function releaseStream() {
+    paintSong(null);
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     if (ctx) { ctx.close().catch(() => {}); ctx = null; myAnalyser = null; }
   }
@@ -461,7 +463,8 @@
   function addLine(who, text, mine) {
     const d = document.createElement('div');
     d.className = 'msg ' + (mine ? 'me' : 'them') + ' room-line';
-    if (!mine) { const n = document.createElement('b'); n.className = 'line-name'; n.textContent = who; d.appendChild(n); }
+    if (!mine) { const n = document.createElement('b'); n.className = 'line-name'; n.textContent = who; n.onclick = () => { const i = $('roomInput'); i.value = `${i.value}@${who} `; i.focus(); }; d.appendChild(n); }
+    if (!mine && text.toLowerCase().includes('@' + String(OC.myName()).toLowerCase())) { d.classList.add('mention'); OC.playSound('match'); }
     const tx = document.createElement('span'); tx.textContent = text; d.appendChild(tx);
     $('roomMessages').appendChild(d);
     $('roomMessages').scrollTop = $('roomMessages').scrollHeight;
@@ -482,6 +485,26 @@
     $('roomInput').value = '';
   });
   socket.on('room-chat', m => { if (current) addLine(m.name, m.text, false); });
+  // ---------- one song for the room ----------
+  let song = null;
+  function paintSong(next) {
+    if (!next || !song || next.id !== song.id || next.at !== song.at) { $('rsPlayer').replaceChildren(); $('rsPlayer').hidden = true; }
+    song = next;
+    $('rsNow').hidden = !song; $('rsAdd').hidden = !!song;
+    if (!song) return;
+    $('rsBy').textContent = `${song.by}'s song`;
+    $('rsSkips').textContent = song.skips ? `${song.skips} of ${song.need} want to skip` : 'Plays from YouTube';
+    $('rsListen').hidden = !$('rsPlayer').hidden;
+  }
+  $('rsListen').onclick = () => {
+    const f = document.createElement('iframe');
+    f.allow = 'autoplay; encrypted-media'; f.title = 'Song'; f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.src = `https://www.youtube-nocookie.com/embed/${song.id}?autoplay=1&playsinline=1&start=${Math.max(0, Math.round((Date.now() - song.at) / 1000))}`;
+    $('rsPlayer').replaceChildren(f); $('rsPlayer').hidden = false; $('rsListen').hidden = true;
+  };
+  $('rsSkip').onclick = () => socket.emit('room-song', { skip: true });
+  $('rsAdd').onsubmit = e => { e.preventDefault(); socket.emit('room-song', { url: $('rsUrl').value }, r => { if (r && r.ok) $('rsUrl').value = ''; else OC.toast((r && r.error) || 'That did not work'); }); };
+  socket.on('room-song', d => { if (current) paintSong(d.song); });
   socket.on('room-notice', m => OC.toast(m.text));
 
   Object.assign(OC, { openRooms, joinRoom: join, leaveRoom: () => leave(true), inRoom: () => !!current });

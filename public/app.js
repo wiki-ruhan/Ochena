@@ -22,8 +22,9 @@
   }
   const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { exploring: 'Exploring', shy: 'Shy', wild: 'Wild', calm: 'Calm', introvert: 'Introvert', outgoing: 'Outgoing' };
-  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone', voicematch: 'Talk' };
-  const TOPIC_LABEL = { talk: 'Hudai adda', english: 'English practice', debate: 'Philosophy', adda: 'Deep talk' };
+  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone', voicematch: 'Voice', subject: 'By subject' };
+  const SUBJECTS = window.TOPICS; // topics.js: subjects, colours and questions
+  const subjectOf = id => SUBJECTS.find(t => t.id === id) || SUBJECTS[0];
   const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
   const GENDER_LABEL = { male: 'Male', female: 'Female', other: 'Other' };
   const TYPE_LABEL = { calls: 'voice calls', video: 'video calls', media: 'photos & media', links: 'links' };
@@ -32,11 +33,11 @@
   const MAX_REQUESTS = 5;
 
   // ---------- saved preferences ----------
-  const DEFAULT_PREFS = { gender: null, purpose: 'casual', matchWith: 'anyone', interests: [], allowCalls: false, allowMedia: false };
+  const DEFAULT_PREFS = { gender: null, matchWith: 'anyone', interests: [], allowCalls: false, allowMedia: false };
   let prefs = { ...DEFAULT_PREFS };
   try { prefs = { ...DEFAULT_PREFS, ...JSON.parse(store.get('ochena.prefs') || '{}') }; } catch { /* defaults */ }
   if (!Array.isArray(prefs.interests)) prefs.interests = [];
-  if (!PURPOSE_LABEL[prefs.purpose]) prefs.purpose = 'casual';
+  prefs.purpose = null; // the old "I'm here for" choice is no longer asked
   // older versions had moods and a chat language; personality replaced both
   if (['chatty', 'bored', 'curious', 'chill', 'need-advice', 'night-owl', 'just-listening'].includes(prefs.mood)) prefs.mood = null;
   prefs.lang = null;
@@ -210,7 +211,6 @@
     if (acc && acc.profile) {
       const p = acc.profile;
       prefs.gender = p.gender || null;
-      prefs.purpose = p.purpose || prefs.purpose;
       prefs.matchWith = p.matchWith || prefs.matchWith;
       if (Array.isArray(p.interests) && p.interests.length) prefs.interests = p.interests.filter(x => ALLOWED_INTERESTS.includes(x)).slice(0, 5);
       savePrefs();
@@ -247,6 +247,7 @@
       applyAccount(r.account);
       saveProfileNow(); // keep the options they already picked
       reconnectSocket();
+      showCode(r.code);
     } catch (err) { $('signupError').textContent = err.message; }
   });
 
@@ -261,6 +262,55 @@
       reconnectSocket();
     } catch (err) { $('loginError').textContent = err.message; }
   });
+
+  // ---------- one small form, used for a few things ----------
+  let askDo = null;
+  OC.ask = ({ title, note, go, fields, run }) => {
+    $('askTitle').textContent = title; $('askNote').textContent = note || ''; $('askNote').hidden = !note; $('askGo').textContent = go; $('askError').textContent = '';
+    const box = $('askFields'); box.innerHTML = '';
+    for (const f of fields) {
+      const el = document.createElement(f.area ? 'textarea' : 'input');
+      el.className = 'field'; el.name = f.name; el.placeholder = f.label; el.setAttribute('aria-label', f.label); el.required = true; el.maxLength = f.max || 100;
+      if (f.area) el.rows = 5; else el.type = f.type || 'text';
+      el.autocomplete = f.auto || 'off';
+      box.appendChild(el);
+    }
+    askDo = run; $('askSheet').classList.add('open');
+    setTimeout(() => box.firstChild && box.firstChild.focus(), 200);
+  };
+  $('askForm').onsubmit = async e => {
+    e.preventDefault();
+    $('askError').textContent = ''; $('askGo').disabled = true;
+    const v = Object.fromEntries([...$('askFields').children].map(x => [x.name, x.type === 'password' ? x.value : x.value.trim()]));
+    try { await askDo(v); $('askSheet').classList.remove('open'); $('askFields').innerHTML = ''; } catch (err) { $('askError').textContent = err.message; }
+    $('askGo').disabled = false;
+  };
+  for (const id of ['askSheet', 'codeSheet', 'blockSheet', 'reportSheet']) $(id).addEventListener('click', e => { if ((id !== 'codeSheet' && e.target.id === id) || e.target.closest('[data-close]')) $(id).classList.remove('open'); });
+  // ask the server over the socket, as a promise
+  OC.request = (ev, d) => new Promise((ok, no) => socket.timeout(10000).emit(ev, d, (err, r) => (err ? no(new Error('Check your connection and try again.')) : r && r.ok ? ok(r) : no(new Error((r && r.error) || 'That did not work. Try again.')))));
+  function showCode(code) { if (!code) return; $('codeText').textContent = code; $('codeSheet').classList.add('open'); }
+  $('codeCopy').onclick = async () => { try { await navigator.clipboard.writeText($('codeText').textContent); toast('Copied'); } catch { toast('Write it down'); } };
+  $('forgotBtn').onclick = () => OC.ask({ title: 'Reset your password', go: 'Reset',
+    fields: [{ name: 'username', label: 'Username', max: 20 }, { name: 'code', label: 'Recovery code', max: 30 }, { name: 'password', label: 'New password', type: 'password', auto: 'new-password' }],
+    run: async v => { const r = await api('/api/recover', v); token = r.token; store.set('ochena.token', token); applyAccount(r.account); reconnectSocket(); showCode(r.code); } });
+  const shutSettings = () => $('settingsSheet').classList.remove('open');
+  $('setCode').onclick = () => { shutSettings(); OC.ask({ title: 'New recovery code', note: 'Your old code stops working.', go: 'Get code', fields: [{ name: 'password', label: 'Your password', type: 'password', auto: 'current-password' }], run: async v => showCode((await api('/api/recovery-code', v)).code) }); };
+  $('setDelete').onclick = () => { shutSettings(); OC.ask({ title: 'Delete my account', note: 'Your friends, saved chats, letters and Meet profile are deleted now. This cannot be undone.', go: 'Delete for good', fields: [{ name: 'password', label: 'Your password', type: 'password', auto: 'current-password' }], run: async v => { await api('/api/delete-account', v); $('logoutBtn').click(); toast('Your account is deleted'); } }); };
+  $('setFeedback').onclick = $('footFeedback').onclick = () => { shutSettings(); OC.ask({ title: 'Feedback', go: 'Send', fields: [{ name: 'text', label: 'What should we change?', area: true, max: 1000 }], run: async v => { await OC.request('feedback', v); toast('Thank you'); } }); };
+  $('setBlocked').onclick = async () => {
+    shutSettings(); $('blockSheet').classList.add('open');
+    const paint = people => {
+      $('blockList').innerHTML = people.length ? '' : '<p class="admin-empty">Nobody.</p>';
+      people.forEach(b => {
+        const row = document.createElement('div'); row.className = 'admin-row';
+        const n = document.createElement('span'); n.textContent = b.name;
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'btn soft sm'; x.textContent = 'Unblock';
+        x.onclick = () => socket.emit('unblock', { id: b.id }, () => paint(people.filter(y => y !== b)));
+        row.append(n, x); $('blockList').appendChild(row);
+      });
+    };
+    try { paint((await OC.request('blocks', {})).people); } catch (e) { $('blockList').textContent = e.message; }
+  };
 
   $('logoutBtn').onclick = () => {
     token = null; account = null; store.del('ochena.token');
@@ -321,7 +371,7 @@
     });
   }
 
-  const SEGS = [['genderSeg', 'gender', true], ['purposeSeg', 'purpose', false], ['matchSeg', 'matchWith', false]];
+  const SEGS = [['genderSeg', 'gender', true], ['matchSeg', 'matchWith', false], ['placeSeg', 'place', true]];
   function renderSegs() {
     SEGS.forEach(([id, key]) => $(id).querySelectorAll('button').forEach(b => {
       const on = prefs[key] === b.dataset.v;
@@ -338,12 +388,11 @@
         if (allowEmpty && prefs[key] === v) v = null;
         prefs[key] = v; savePrefs(); renderSegs(); profileChanged(); sendPresence();
         if (key === 'gender') renderIdentity();
-        if (key === 'purpose') centerWheel(true);
+        if (key === 'place' && v === 'city' && !prefs.city) { toast('Choose your city first'); $('cityInput').focus(); }
       };
     });
   });
 
-  if (prefs.purpose === 'buddy') { prefs.purpose = 'vai'; savePrefs(); }
   // Interests: tap to pick from the list (up to 5); no free typing
   const ICHIPS = [...document.querySelectorAll('#ichips .ichip')];
   const ALLOWED_INTERESTS = ICHIPS.map(c => c.dataset.i);
@@ -417,7 +466,7 @@
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help',
     chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', meet: 'meet', talk: 'talk' };
   const navOf = el => {
-    if (el.id === 'chat' && chatSpace) return chatSpace === 'voicematch' ? 'talk' : 'spaces';
+    if (el.id === 'chat' && chatSpace) return chatSpace === 'voicematch' || chatSpace === 'subject' ? 'talk' : 'spaces';
     if ((el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice') return OC.roomKind === 'video' ? 'vrooms' : 'spaces';
     return NAV_OF[el.id];
   };
@@ -468,12 +517,12 @@
     if (where === 'home') {
       if (chatState !== 'idle' && !chatEl.classList.contains('active')) { showScreen(chatEl); setChatState(chatState); return; }
       if (chatState === 'searching') { goHome(); return; }
-      if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; goHome(); return; }
+      if (chatState !== 'idle') { if (chatState !== 'ended' && !confirm('Leave this chat?')) return; goHome(); return; }
       showScreen(homeEl); return;
     }
     if (!ensureReady()) return;
     if (chatState === 'searching') leaveStranger();
-    else if (chatState !== 'idle') { if (!confirm('Leave this chat?')) return; leaveStranger(); }
+    else if (chatState !== 'idle') { if (chatState !== 'ended' && !confirm('Leave this chat?')) return; leaveStranger(); }
     if (where === 'rooms') OC.openRooms('voice'); else if (where === 'vrooms') OC.openRooms('video');
     else if (where === 'spicy') OC.openRooms('spicy'); else if (where === 'adulting') OC.openRooms('adulting');
     else if (where === 'suvro') OC.openRooms('suvro'); else OC.openFriends();
@@ -540,7 +589,8 @@
     if (s !== 'searching') setSearchText();
   }
   function setSearchText(title, sub) {
-    if (!title && chatSpace) { title = `Looking for someone in ${SPACE_LABEL[chatSpace]}…`; }
+    if (!title && bySubject()) title = subjectOf(prefs.talkTopic).title;
+    else if (!title && chatSpace) { title = `Looking for someone in ${SPACE_LABEL[chatSpace]}…`; }
     $('searchTitle').textContent = title || 'Looking for someone…';
     $('searchSub').textContent = sub || '';
     $('searchSub').hidden = !sub;
@@ -579,66 +629,133 @@
     setChatState('searching');
     renderPartner();
   }
+  const bySubject = () => chatSpace === 'voicematch' || chatSpace === 'subject';
   const findPayload = () => ({
     gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
     avatar: account ? account.avatar : (Number.isInteger(prefs.avatar) ? prefs.avatar : undefined), perms: myPerms,
     age: prefs.age || null, city: prefs.city || null, lang: null, mood: prefs.mood || null, space: chatSpace,
-    topic: chatSpace === 'voicematch' ? (prefs.talkTopic || 'talk') : null,
+    topic: bySubject() ? subjectOf(prefs.talkTopic).id : null, role: bySubject() ? prefs.talkRole || 'both' : null,
+    place: prefs.place || null, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   function find() {
     prepareChat();
     clearTimeout(busyTimer);
-    if (chatSpace === 'voicematch') busyTimer = setTimeout(() => {
-      if (chatState === 'searching' && chatSpace === 'voicematch') setSearchText('Lots of people are talking right now', 'Stay here and you will be connected soon, or try again in a minute.');
-    }, 30000);
+    if (bySubject()) { clearTalkTimer(); busyTimer = setTimeout(() => { if (chatState === 'searching' && bySubject()) setSearchText('Anyone who is here now'); }, 12000); }
     if (!socket.connected) return; // 'connect' will call find()
     socket.emit('find', findPayload());
   }
   var busyTimer = null;
 
-  // ---- Talk: random voice calls, 5 minutes each ----
+  // ---- Voice: pick a subject, say whether you want to share or listen, and talk ----
+  let voiceScene = null, homeScene = null, callScene = null;
+  function paintStage(el, t) {
+    const c = t.colors;
+    for (const [k, v] of [['--s-bg', c.bg], ['--s-panel', c.panel], ['--s-ink', c.ink], ['--s-soft', c.soft], ['--s-accent', c.accent], ['--s-on', c.onAccent]]) el.style.setProperty(k, v);
+  }
+  // a quiet, made-up conversation, so the picture breathes before anyone speaks
+  const idleLevels = () => { const n = performance.now() / 1000; return [Math.max(0, Math.sin(n * 1.1)) * .4, Math.max(0, Math.sin(n * 1.1 + Math.PI)) * .4]; };
+  SUBJECTS.forEach(t => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = t.id;
+    b.style.setProperty('--dot', t.colors.bg); b.style.setProperty('--dot2', t.colors.accent);
+    const i = document.createElement('i'), n = document.createElement('b'), c = document.createElement('small');
+    n.textContent = t.title;
+    b.append(i, n, c);
+    $('talkTopic').appendChild(b);
+  });
   function renderTalk() {
     const av = account ? account.avatar : prefs.avatar;
     setFace($('talkFaceIcon'), Number.isInteger(av) ? av : me.avatar, prefs.gender);
     $('talkName').textContent = account ? account.username : (savedName || me.name || 'Guest');
-    const t = prefs.talkTopic || 'talk';
-    $('talkTopic').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === t)));
+    const t = subjectOf(prefs.talkTopic);
+    $('talkTopic').querySelectorAll('button').forEach(b => { const on = b.dataset.v === t.id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; if (on) { const box = $('talkTopic'); if (box.scrollWidth > box.clientWidth) box.scrollTo({ left: b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } });
+    $('roleSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === (prefs.talkRole || 'both'))));
+    $('voiceTitle').textContent = t.title; $('voiceBlurb').textContent = t.blurb;
+    paintStage($('voiceStage'), t);
+    if (!voiceScene) { voiceScene = makeScene($('voiceScene'), idleLevels); voiceScene.here(true); }
+    voiceScene.set(t);
     $('talkHideIp').checked = !!prefs.hideIp;
-    $('talkOnline').textContent = $('onlineText').textContent ? `${$('onlineText').textContent} right now` : '';
+    $('talkOnline').textContent = $('onlineText').textContent;
+  }
+  function paintDoor() {
+    const t = subjectOf(prefs.talkTopic);
+    paintStage($('doorVoice'), t);
+    if (!homeScene) { homeScene = makeScene($('homeScene'), idleLevels); homeScene.here(true); }
+    homeScene.set(t);
   }
   $('talkTopic').addEventListener('click', e => {
     const b = e.target.closest('button[data-v]'); if (!b) return;
-    prefs.talkTopic = b.dataset.v; savePrefs(); renderTalk();
+    prefs.talkTopic = b.dataset.v; savePrefs(); renderTalk(); paintDoor();
   });
+  $('talkTopic').addEventListener('keydown', e => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!step) return;
+    e.preventDefault();
+    const i = (SUBJECTS.indexOf(subjectOf(prefs.talkTopic)) + step + SUBJECTS.length) % SUBJECTS.length;
+    prefs.talkTopic = SUBJECTS[i].id; savePrefs(); renderTalk(); paintDoor(); $('talkTopic').children[i].focus();
+  });
+  $('roleSeg').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { prefs.talkRole = b.dataset.v; savePrefs(); renderTalk(); } });
   $('talkFace').onclick = () => { renderAvatarPick(); $('avatarSheet').classList.add('open'); };
   $('avatarDone').addEventListener('click', () => { if (document.body.dataset.screen === 'talk') renderTalk(); });
   $('talkHideIp').onchange = e => { prefs.hideIp = e.target.checked; savePrefs(); if ($('setHideIp')) $('setHideIp').checked = prefs.hideIp; };
-  $('talkGo').onclick = () => {
+  function findBySubject(space) {
     if (!ensureReady()) return;
     if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
     if (chatState !== 'idle') leaveStranger();
-    if (OC.pauseRadio) OC.pauseRadio();
-    chatSpace = 'voicematch';
+    if (space === 'voicematch' && OC.pauseRadio) OC.pauseRadio();
+    chatSpace = space;
     showScreen(chatEl);
     find();
-    setSearchText('Finding someone to talk to…', `Topic: ${TOPIC_LABEL[prefs.talkTopic || 'talk']}. The call starts by itself.`);
-  };
+    setSearchText(subjectOf(prefs.talkTopic).title);
+  }
+  $('talkGo').onclick = () => findBySubject('voicematch');
+  $('talkText').onclick = () => findBySubject('subject');
+  // what you talk about: a question for both, in the call and in the chat
+  let talk = null; // { topic, prompt }
+  const talkQuestion = () => { const q = subjectOf(talk.topic).prompts; return q[talk.prompt % q.length]; };
+  function paintTalk() {
+    const on = !!(talk && partner && chatSpace === 'voicematch' && callState !== 'none' && !callVideo);
+    $('callSceneBox').hidden = !on; callPanel.classList.toggle('has-scene', on);
+    if (!on) return;
+    const t = subjectOf(talk.topic);
+    paintStage(callPanel, t);
+    if (!callScene) callScene = makeScene($('callScene'), () => [muted ? 0 : loud(localAnalyser), loud(remoteAnalyser)]);
+    callScene.set(t); callScene.here(callState === 'active');
+    $('csName').textContent = partner.name;
+    $('csRole').textContent = { share: 'wants to share', listen: 'is here to listen' }[partner.role] || t.title;
+    $('csQ').textContent = talkQuestion();
+  }
+  const lbuf = new Float32Array(512);
+  function loud(an) { // how loud someone is right now, 0 to 1
+    if (!an) return 0;
+    an.getFloatTimeDomainData(lbuf);
+    let n = 0; for (const v of lbuf) n += v * v;
+    return Math.min(1, Math.sqrt(n / lbuf.length) * 5);
+  }
+  $('csNext').onclick = () => socket.emit('prompt');
+  $('csMore').onclick = () => { socket.emit('talk-more'); $('csMore').setAttribute('aria-pressed', 'true'); $('csMore').textContent = 'Waiting for them'; };
+  socket.on('talk-more-asked', () => { if (partner) toast(`${partner.name} wants to stay longer`); buzz(30); $('csMore').classList.add('asked'); });
+  socket.on('talk-unlimited', () => { clearTalkTimer(); talk && (talk.free = true); $('csMore').hidden = true; toast('No time limit now'); playSound('match'); });
+  socket.on('prompt', ({ n }) => {
+    if (!talk || !partner) return;
+    talk.prompt = n; paintTalk();
+    $('topicChip').textContent = talkQuestion();
+  });
   var talkTimers = [];
   function clearTalkTimer() { talkTimers.forEach(clearTimeout); talkTimers = []; }
   function startTalkTimer() {
     clearTalkTimer();
-    talkTimers.push(setTimeout(() => { if (callState === 'active') addSys('30 seconds left. Tap Add friend if you want to keep talking later.', 'common'); }, 270000));
+    talkTimers.push(setTimeout(() => { if (callState === 'active') toast('30 seconds left'); }, 270000));
     talkTimers.push(setTimeout(() => {
       if (callState !== 'active') return;
       socket.emit('call-end'); endCallLocal(null);
-      addSys("Time's up. Add them as a friend to talk again, or tap Next for someone new.", 'common');
+      addSys("Time's up.", 'common');
       playSound('match');
     }, 300000));
   }
 
   socket.on('waiting', () => { if (chatState === 'searching') renderPartner(); });
 
-  socket.on('matched', ({ partner: p, common, direct, support, space, caller }) => {
+  socket.on('matched', ({ partner: p, common, direct, support, space, caller, talk: tk }) => {
     clearTimeout(busyTimer);
     if (support) { showScreen(chatEl); if (chatState === 'idle') prepareChat(); }
     if (support) chatSpace = null; else if (space !== undefined) chatSpace = space || null;
@@ -650,11 +767,12 @@
     outgoing = null; answering = false; $('outgoing').hidden = true;
     if (chatState === 'idle') { socket.emit('leave'); return; }
     clearTimeout(retryTimer);
-    partner = p;
+    partner = p; talk = tk || null;
+    $('csMore').hidden = false; $('csMore').classList.remove('asked'); $('csMore').setAttribute('aria-pressed', 'false'); $('csMore').textContent = 'Stay longer';
     setChatState('chatting');
     clearMessages();
     { // who they are, in one line (the chips under the name can be cut off on small phones)
-      const who = [p.gender === 'female' ? 'Female' : p.gender === 'male' ? 'Male' : '', p.age ? String(p.age) : '', p.city || '', p.purpose && PURPOSE_LABEL[p.purpose] && !(common && common.purpose) ? `here for ${PURPOSE_LABEL[p.purpose]}` : ''].filter(Boolean);
+      const who = [p.gender === 'female' ? 'Female' : p.gender === 'male' ? 'Male' : '', p.age ? String(p.age) : '', p.city || '', ''].filter(Boolean);
       addSys(`You're now talking to ${p.name}${who.length ? `: ${who.join(', ')}` : ''}.`);
     }
     const bits = [];
@@ -669,12 +787,13 @@
     }
     // "Hi" pops up, ready to send with one tap; next to it, today's question
     $('hiChip').hidden = chatSpace === 'voicematch';
-    $('topicChip').textContent = todayTopic();
+    $('topicChip').textContent = talk ? talkQuestion() : todayTopic();
     $('topicChip').hidden = chatSpace === 'voicematch';
     if (chatSpace === 'voicematch') {
-      addSys(`Voice talk${p.topic ? `: ${TOPIC_LABEL[p.topic]}` : ''}. The call is starting. You have 5 minutes.`, 'common');
+      addSys(talk ? subjectOf(talk.topic).title : 'Voice', 'common');
       if (caller) setTimeout(() => { if (partner === p && callState === 'none') startCall(false); }, 700);
     } else if (chatSpace === 'suvro') addSys("You're in the Suvro zone. Keep it clean and kind; vulgar words are hidden.", 'common');
+    else if (chatSpace === 'subject' || talk) addSys(`${subjectOf(talk ? talk.topic : prefs.talkTopic).title}${{ share: `. ${p.name} wants to share`, listen: `. ${p.name} is here to listen` }[p.role] || ''}.`, 'common');
     else if (chatSpace) addSys(`You're in ${SPACE_LABEL[chatSpace]}. Keep it consensual, and use Report if anyone crosses a line.`, 'common');
     renderPartner();
     startChatTimer(); showStarters(); clearReply();
@@ -688,17 +807,25 @@
     const name = partner ? partner.name : 'Stranger';
     endCallLocal(null);
     cancelRecording();
-    partner = null;
+    partner = null; talk = null;
+    if (prefs.autoNext === false) { chatEnded(name); return; }
     setChatState('searching');
     renderPartner();
     setSearchText(`${name} left the chat`);
     retryTimer = setTimeout(() => { find(); setSearchText(`${name} left the chat`); }, 1200);
   });
 
+  // "Find the next person by itself" is off: stop here and let them choose
+  function chatEnded(name) {
+    setChatState('ended');
+    renderPartner();
+    addSys(`${name} left the chat.`);
+    gameCard('', '', [{ label: 'Find someone new', kind: 'primary', onClick: () => find() }, { label: 'Home', kind: 'ghost', onClick: () => goHome() }], 'ended');
+  }
   function renderPartner() {
     const on = !!partner;
     if (on) setFace($('pFace'), partner.avatar, partner.gender, partner.founder); else { $('pFace').textContent = '?'; $('pFace').classList.remove('female', 'founder'); }
-    $('pName').textContent = on ? partner.name : 'Looking for someone…';
+    $('pName').textContent = on ? partner.name : chatState === 'ended' ? 'Chat ended' : 'Looking for someone…';
     const tags = $('pTags');
     tags.innerHTML = '';
     if (on) {
@@ -707,12 +834,12 @@
       if (partner.gender) addTag(GENDER_LABEL[partner.gender], false, 'g-' + partner.gender);
       if (partner.age) addTag(String(partner.age));
       if (partner.city) addTag(partner.city, partner.city === prefs.city);
-      if (partner.purpose) addTag(PURPOSE_LABEL[partner.purpose], partner.purpose === prefs.purpose);
+      if (partner.days >= 3) addTag(`${partner.days} days here`, false, 'days-tag');
       if (partner.mood) addTag(MOOD_LABEL[partner.mood] || partner.mood);
       if (partner.vibes >= 3) addTag(`\u2665 ${partner.vibes}`, false, 'vibe-tag');
-      if (chatSpace) addTag(SPACE_LABEL[chatSpace], false, 'space-tag');
+      if (chatSpace) addTag(talk ? subjectOf(talk.topic).title : SPACE_LABEL[chatSpace], false, 'space-tag');
     } else {
-      addTag(chatState === 'searching' ? 'Searching…' : 'Not connected');
+      addTag(chatState === 'searching' ? 'Searching…' : chatState === 'ended' ? 'Chat ended' : 'Not connected');
     }
     function addTag(text, hot, extra) {
       const t = document.createElement('span');
@@ -801,13 +928,22 @@
     });
     ro.observe($('partnerBar')); ro.observe($('chatDock'));
   }
-  reportBtn.onclick = () => {
+  reportBtn.onclick = () => { if (partner) $('reportSheet').classList.add('open'); };
+  $('reportReasons').onclick = e => {
+    const b = e.target.closest('[data-r]'); if (!b) return;
+    $('reportSheet').classList.remove('open');
     if (!partner) return;
-    if (!confirm(`Report ${partner.name} and skip to someone new?`)) return;
-    socket.emit('report');
+    socket.emit('report', { reason: b.dataset.r });
     find();
-    setSearchText('Report sent', 'Thanks. Finding someone new for you…');
+    setSearchText('Report sent');
   };
+  $('menuBlock').onclick = () => {
+    closeMenu();
+    if (!partner || !confirm(`Block ${partner.name}? You won't meet each other again.`)) return;
+    const name = partner.name;
+    socket.emit('block', {}, r => { if (r && r.ok) { toast(`${name} is blocked`); if (chatState !== 'idle') find(); } });
+  };
+  $('menuLetter').onclick = () => { closeMenu(); if (partner && OC.writeToPartner) OC.writeToPartner(partner); };
   document.addEventListener('keydown', e => {
     if (!chatEl.classList.contains('active') || e.key !== 'Escape') return;
     e.preventDefault(); nextBtn.click();
@@ -829,7 +965,7 @@
     const sp = chatSpace;
     leaveStranger();
     chatSpace = null;
-    if (sp && !errorText) { showScreen($('spaces')); return; }
+    if (sp && !errorText) { go(sp === 'voicematch' || sp === 'subject' ? 'talk' : 'spaces'); return; }
     showScreen(homeEl);
     $('homeError').textContent = errorText || '';
   }
@@ -953,7 +1089,7 @@
     $('pcSince').textContent = (partner.registered ? 'Has an account' : 'Guest') + (chatStart ? `. Talking for ${sinceText()}` : '');
     const rows = [
       ['Gender', partner.gender ? GENDER_LABEL[partner.gender] : null], ['Age', partner.age], ['City', partner.city],
-      ['Here for', PURPOSE_LABEL[partner.purpose]], ['Mood', MOOD_LABEL[partner.mood]], ['Chat language', LANG_LABEL[partner.lang]],
+      ['Mood', MOOD_LABEL[partner.mood]], ['Chat language', LANG_LABEL[partner.lang]],
       ['Interests', (partner.interests || []).join(', ') || null],
       ['In common', (partner.interests || []).filter(x => prefs.interests.includes(x)).join(', ') || null],
     ];
@@ -1499,57 +1635,6 @@
   $('avatarDone').onclick = () => $('avatarSheet').classList.remove('open');
   $('avatarSheet').addEventListener('click', e => { if (e.target.id === 'avatarSheet') $('avatarSheet').classList.remove('open'); });
 
-  // "I'm here for" wheel: scroll or tap; the item in the middle is chosen
-  const wheel = $('purposeSeg');
-  const wheelItems = () => [...wheel.querySelectorAll('[data-v]')];
-  function centerWheel(smooth) {
-    const b = wheel.querySelector(`[data-v="${prefs.purpose}"]`);
-    if (!b) return;
-    wheel.scrollTo({ top: b.offsetTop - (wheel.clientHeight - b.offsetHeight) / 2, behavior: smooth ? 'smooth' : 'auto' });
-    paintWheel();
-  }
-  // The logo behind the wheel takes the colour of the choice in the middle
-  const TINT = { sweet: '#F08DB4', spicy: '#E5533D', adda: '#E3A03B', casual: '#3FA58A', bored: '#7A8BA6', vai: '#3E7CB1', meye: '#C0607F', chele: '#2FA3A3', moja: '#D9B53A' };
-  let wheelGeo = null, wheelFrame = 0;
-  const measureWheel = () => { wheelGeo = wheelItems().map(b => ({ b, mid: b.offsetTop + b.offsetHeight / 2, h: b.offsetHeight })); };
-  function paintWheel() {
-    if (!wheelGeo || !wheelGeo.length) measureWheel();
-    const mid = wheel.scrollTop + wheel.clientHeight / 2;
-    let best = null, bd = Infinity;
-    wheelGeo.forEach(g => {
-      const d = Math.min(Math.abs(g.mid - mid) / g.h, 3);
-      // transform + opacity only: no layout work while scrolling
-      g.b.style.transform = `scale(${(1 - d * 0.14).toFixed(3)})`;
-      g.b.style.opacity = (1 - d * 0.3).toFixed(3);
-      if (d < bd) { bd = d; best = g.b; }
-    });
-    if (best) $('purposeWheel').style.setProperty('--tint', TINT[best.dataset.v] || '#3FA58A');
-  }
-  let wheelTimer = null;
-  wheel.addEventListener('scroll', () => {
-    if (!wheelFrame) wheelFrame = requestAnimationFrame(() => { wheelFrame = 0; paintWheel(); });
-    clearTimeout(wheelTimer);
-    wheelTimer = setTimeout(() => {
-      const mid = wheel.scrollTop + wheel.clientHeight / 2;
-      let best = null, bd = Infinity;
-      wheelItems().forEach(b => { const d = Math.abs(b.offsetTop + b.offsetHeight / 2 - mid); if (d < bd) { bd = d; best = b; } });
-      if (best && best.dataset.v !== prefs.purpose) { prefs.purpose = best.dataset.v; savePrefs(); renderSegs(); profileChanged(); sendPresence(); }
-    }, 140);
-  }, { passive: true });
-  const stepWheel = dir => {
-    const list = wheelItems(), i = list.findIndex(b => b.dataset.v === prefs.purpose);
-    const n = list[Math.max(0, Math.min(list.length - 1, i + dir))];
-    if (n) n.click();
-  };
-  $('wheelUp').onclick = () => stepWheel(-1);
-  $('wheelDown').onclick = () => stepWheel(1);
-  wheel.addEventListener('keydown', e => {
-    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); stepWheel(-1); wheel.querySelector('[aria-checked="true"]')?.focus(); }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stepWheel(1); wheel.querySelector('[aria-checked="true"]')?.focus(); }
-  });
-  requestAnimationFrame(() => centerWheel(false));
-  new ResizeObserver(() => { measureWheel(); centerWheel(false); }).observe(wheel);
-
   // ≡ chat menu: permissions, export, profile, report
   const openMenu = () => $('chatMenu').classList.add('open');
   const closeMenu = () => $('chatMenu').classList.remove('open');
@@ -1782,6 +1867,7 @@
     $('setListed').checked = prefs.listed !== false;
     $('setNoise').checked = prefs.noise !== false; $('setMirror').checked = prefs.mirrorSelf !== false;
     $('setLiveType').checked = prefs.liveTyping !== false;
+    $('setAutoNext').checked = prefs.autoNext !== false; $('setLetters').checked = prefs.letters !== false;
     applyChatTheme();
     $('themeToggle').setAttribute('aria-label', base === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   }
@@ -1810,6 +1896,9 @@
     applyNoise(localStream); if (OC.roomStream) applyNoise(OC.roomStream());
     toast(prefs.noise ? 'Noise cancellation on' : 'Noise cancellation off. Better for music.');
   };
+  $('setAutoNext').onchange = () => { prefs.autoNext = $('setAutoNext').checked; savePrefs(); };
+  $('setLetters').onchange = () => { prefs.letters = $('setLetters').checked; savePrefs(); socket.emit('letters-pref', { on: prefs.letters }); };
+  socket.on('session-new', () => socket.emit('letters-pref', { on: prefs.letters !== false }));
   $('setLiveType').onchange = () => { prefs.liveTyping = $('setLiveType').checked; savePrefs(); if (!prefs.liveTyping && lastDraft) { lastDraft = ''; socket.emit('draft', ''); } };
   $('setMirror').onchange = () => {
     prefs.mirrorSelf = $('setMirror').checked; savePrefs();
@@ -1837,7 +1926,7 @@
     }
     prefs.notify = $('setNotify').checked; savePrefs();
   };
-  $('settingsBtn').onclick = () => { applySettings(); $('adminOpen').hidden = !(account && account.founder); $('settingsSheet').classList.add('open'); };
+  $('settingsBtn').onclick = () => { applySettings(); $('adminOpen').hidden = !(account && account.founder); $('setCode').hidden = $('setDelete').hidden = !(account && !account.founder); $('settingsSheet').classList.add('open'); };
   // ---- founder panel: live numbers, reports, blocks, announcement ----
   let adminTimer = null;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -1847,7 +1936,8 @@
       const tiles = [['Online', r.online], ['Searching', r.searching], ['Chatting', r.chatting], ['In calls', Math.floor(r.inCalls)], ['In rooms', r.inRooms], ['Rooms', r.rooms]];
       $('adminStats').innerHTML = tiles.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('');
       $('adminSys').textContent = `Server: ${r.cpus} CPU, load ${r.load.join(' / ')}, app ${r.memMB} MB, free ${r.freeMemMB} of ${r.totalMemMB} MB. Up ${r.uptimeMin} min. Call relay: ${r.relay}.`;
-      $('adminReports').innerHTML = r.reports.length ? r.reports.map(x => `<div class="admin-row"><span><b>${esc(x.name)}</b><small>${esc(x.ip)} · reported by ${esc(x.by)} · ${x.count} report${x.count > 1 ? 's' : ''}</small></span><button type="button" class="btn soft sm" data-ban="${esc(x.key)}">Block 1 day</button></div>`).join('') : '<p class="admin-empty">No reports yet.</p>';
+      $('adminReports').innerHTML = r.reports.length ? r.reports.map(x => `<div class="admin-row"><span><b>${esc(x.name)}</b><small>${esc(x.ip)} · reported by ${esc(x.by)} · ${esc(x.reason || 'other')}${x.count > 1 ? ` · ${x.count} reports` : ''}</small>${x.text ? `<small class="adm-text">${esc(x.text)}</small>` : ''}</span><button type="button" class="btn soft sm" data-ban="${esc(x.key)}">Block 1 day</button></div>`).join('') : '<p class="admin-empty">No reports yet.</p>';
+      $('adminFeedback').innerHTML = r.feedback.length ? r.feedback.map(x => `<div class="admin-row"><span><b>${esc(x.name || 'Guest')}</b><small class="adm-text">${esc(x.body)}</small></span><button type="button" class="btn soft sm" data-done="${esc(x.id)}">Done</button></div>`).join('') : '<p class="admin-empty">Nothing new.</p>';
       $('adminBans').innerHTML = r.bans.length ? r.bans.map(x => `<div class="admin-row"><span><b>${esc(x.label)}</b><small>until ${new Date(x.until).toLocaleString()}</small></span><button type="button" class="btn soft sm" data-unban="${esc(x.key)}">Unblock</button></div>`).join('') : '<p class="admin-empty">Nobody is blocked.</p>';
       if (document.activeElement !== $('announceInput')) $('announceInput').value = r.announcement ? r.announcement.text : '';
     });
@@ -1857,7 +1947,8 @@
   $('adminClose').onclick = closeAdmin;
   $('adminSheet').addEventListener('click', e => {
     if (e.target.id === 'adminSheet') return closeAdmin();
-    const b = e.target.closest('[data-ban],[data-unban]'); if (!b) return;
+    const b = e.target.closest('[data-ban],[data-unban],[data-done]'); if (!b) return;
+    if (b.dataset.done) { socket.emit('admin-feedback-done', { id: b.dataset.done }, loadAdmin); return; }
     if (b.dataset.ban) { if (!confirm('Block this person for 1 day?')) return; socket.emit('admin-ban', { key: b.dataset.ban, minutes: 1440 }, () => { toast('Blocked'); loadAdmin(); }); }
     else socket.emit('admin-unban', { key: b.dataset.unban }, () => { toast('Unblocked'); loadAdmin(); });
   });
@@ -1889,10 +1980,6 @@
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
   window.addEventListener('appinstalled', () => { installEvt = null; toast('Ochena is on your home screen'); renderInstall(); $('installHelp').hidden = true; });
   // "What's new" note on Home, once per update; it never covers anything
-  const NEWS_VER = '2.1';
-  if (store.get('ochena.news') !== NEWS_VER && (savedName || account)) $('whatsNew').hidden = false;
-  $('whatsNewClose').onclick = () => { $('whatsNew').hidden = true; store.set('ochena.news', NEWS_VER); };
-  $('whatsNew').addEventListener('click', e => { if (e.target.closest('.wn-close')) return; $('whatsNew').hidden = true; store.set('ochena.news', NEWS_VER); go('talk'); });
   // home: extra options stay folded unless you opened them last time
   if ($('moreOpts')) { $('moreOpts').open = !!prefs.moreOpen; $('moreOpts').addEventListener('toggle', () => { prefs.moreOpen = $('moreOpts').open; savePrefs(); }); }
   if ($('setHideIp')) { $('setHideIp').checked = !!prefs.hideIp; $('setHideIp').onchange = e => { prefs.hideIp = e.target.checked; savePrefs(); }; }
@@ -1940,6 +2027,8 @@
   }
   function showStats(st) {
     if (!st) return;
+    if (st.subjects) $('talkTopic').querySelectorAll('button').forEach(b => { const n = st.subjects[b.dataset.v]; b.lastChild.textContent = n ? `${n} here` : ''; });
+    if (typeof st.online === 'number') $('doorOnline').textContent = `${st.online} online`;
     if ('waitSec' in st) { $('waitEst').hidden = !st.waitSec; if (st.waitSec) $('waitSec').textContent = st.waitSec < 60 ? `~${st.waitSec}s` : `~${Math.round(st.waitSec / 60)} min`; }
     tweenNum('stOnline', st.online); tweenNum('stVisitors', st.visitors); tweenNum('stMatches', st.matches);
     if (st.gender) {
@@ -2025,7 +2114,7 @@
     const old = new Map([...box.children].map(el => [el.dataset.pub, el]));
     const frag = document.createDocumentFragment();
     list.forEach((x, idx) => {
-      const sig = [x.name, x.avatar, x.gender, x.purpose, x.status].join('|');
+      const sig = [x.name, x.avatar, x.gender, x.city, x.status].join('|');
       const prev = old.get(x.pub);
       if (prev && prev.dataset.sig === sig) { prev.classList.toggle('asked', !!(outgoing && outgoing.pub === x.pub)); frag.appendChild(prev); return; }
       const open = x.status !== 'room';
@@ -2038,7 +2127,7 @@
       const dot = document.createElement('i'); dot.className = 'st-dot';
       const fw = document.createElement('span'); fw.className = 'tile-face'; fw.append(f, dot);
       const n = document.createElement('b'); n.textContent = x.name;
-      const m = document.createElement('small'); m.textContent = x.status === 'free' || x.status === 'searching' ? (PURPOSE_LABEL[x.purpose] || 'Casual') : STATUS_LABEL[x.status];
+      const m = document.createElement('small'); m.textContent = x.status === 'free' || x.status === 'searching' ? (x.city || STATUS_LABEL[x.status]) : STATUS_LABEL[x.status];
       b.append(fw, n, m);
       b.setAttribute('aria-label', `${x.name}, ${STATUS_LABEL[x.status]}${open ? '. Tap to ask to chat' : ''}`);
       if (outgoing && outgoing.pub === x.pub) b.classList.add('asked');
@@ -2081,7 +2170,7 @@
     $('inviteTitle').textContent = `${d.name} wants to chat`;
     $('inviteSub').textContent = d.busy
       ? `Switch to ${d.name} now, or talk with them next when this chat ends.`
-      : `They found you in Online now. Here for ${PURPOSE_LABEL[d.purpose] || 'Casual'}.`;
+      : `They found you in Online now.`;
     $('inviteYes').textContent = d.busy ? 'Switch now' : 'Chat now';
     $('inviteNext').hidden = !d.busy;
     const arc = $('inviteArc');
@@ -2115,6 +2204,16 @@
 
   // ---------- text messages ----------
   const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
+  const LOW_RE = /\b(suicid\w*|kill(ing)? my ?self|end my life|want to die|don'?t want to live|self[- ]?harm|atm[ao]h[ao]tta?ya?|more jete (chai|icch?e)|morte (chai|icch?a)|m[ao]re jabo|bachte chai ?na|jibon shesh kor\w*)\b|আত্মহত্যা|মরে যেতে চাই|মরতে চাই|বাঁচতে চাই না/i;
+  let lowShown = 0;
+  function careCard(v) {
+    if (!LOW_RE.test(v) || Date.now() - lowShown < 600000) return;
+    lowShown = Date.now();
+    const c = gameCard('You matter. Please talk to someone trained too.', '', [], 'care');
+    const row = document.createElement('div'); row.className = 'game-row';
+    for (const [t, n] of [['Kaan Pete Roi', '09612119911'], ['Emergency 999', '999']]) { const a = document.createElement('a'); a.className = 'btn primary sm'; a.href = 'tel:' + n; a.textContent = t; row.appendChild(a); }
+    c.appendChild(row);
+  }
   function sendText(v) {
     $('hiChip').hidden = true; $('topicChip').hidden = true;
     if (!v || !partner) return false;
@@ -2129,7 +2228,7 @@
     allowUnsend(d, id);
     const rp = replyTo; clearReply();
     if (rp) addQuote(d, rp.text, rp.mine ? 'You' : partner.name, rp.id);
-    hideStarters();
+    hideStarters(); careCard(v);
     socket.timeout(15000).emit('chat', { id, text: v, reply: rp }, (err, r) => {
       if (!err && r && r.ok) { setTick(d, 'sent'); if (r.cleaned) toast('Some words were hidden. The Suvro zone is for clean talk.'); return; }
       d.classList.add('failed');
@@ -2393,7 +2492,7 @@
     $('callSub').textContent = s === 'outgoing' ? 'Waiting for them to answer…' : s === 'incoming' ? (callVideo ? 'Incoming video call' : 'Incoming voice call') : '';
     callPanel.dataset.video = callVideo && s !== 'none' ? '1' : '';
     document.body.classList.toggle('video-live', callVideo && s === 'active');
-    renderPartner();
+    renderPartner(); paintTalk();
     if (s === 'none' || s === 'incoming') callMin = false;
     renderCallMini();
     holdAwake(s === 'active' && callVideo);
@@ -2898,7 +2997,7 @@
     ['Be a great singer', 'Be a great dancer'], ['Lose your phone for a week', 'Lose your wallet for a day'],
     ['Only travel by rickshaw', 'Only travel by boat'], ['Win the lottery', 'Live twice as long'], ['Know every language', 'Play every instrument'],
   ];
-  const GAME_NAME = { tod: 'Truth or Dare', wyr: 'Would you rather' };
+  const GAME_NAME = { tod: 'Truth or Dare', wyr: 'Would you rather', ttt: 'Tic-tac-toe' };
   const pickOne = list => list[Math.floor(Math.random() * list.length)];
   let game = null, invitedGame = null;
 
@@ -2946,7 +3045,7 @@
   function gameCard(title, body, buttons, extraClass) {
     const c = document.createElement('div');
     c.className = 'game-card' + (extraClass ? ' ' + extraClass : '');
-    const h = document.createElement('div'); h.className = 'game-title'; h.textContent = title; c.appendChild(h);
+    const h = document.createElement('div'); h.className = 'game-title'; h.textContent = title; if (title) c.appendChild(h);
     if (body) { const b = document.createElement('div'); b.className = 'game-body'; b.textContent = body; c.appendChild(b); }
     if (buttons && buttons.length) {
       const row = document.createElement('div'); row.className = 'game-row';
@@ -2965,10 +3064,51 @@
   function beginGame(kind, myTurn) {
     game = { kind, myTurn, round: 1, mine: null, theirs: null, q: null };
     addSys(`${GAME_NAME[kind]} started.`, 'common');
-    if (kind === 'tod') todTurn();
+    if (kind === 'ttt') tttStart(myTurn);
+    else if (kind === 'tod') todTurn();
     else if (myTurn) wyrAsk();
     else gameCard(GAME_NAME.wyr, `Waiting for ${partner.name}'s question…`, [endBtn]);
   }
+  // Tic-tac-toe: both phones keep the same board; the server only passes the square along
+  const WINS = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  function tttStart(mine) {
+    game.board = Array(9).fill(0); game.turn = mine; game.first = mine; game.over = false; // 1 = me, 2 = them
+    game.card = gameCard('Tic-tac-toe', '', [], 'ttt-live');
+    const grid = document.createElement('div'); grid.className = 'ttt';
+    for (let i = 0; i < 9; i++) {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', `Square ${i + 1}`);
+      b.onclick = () => { if (!game || game.kind !== 'ttt' || !game.turn || game.over || game.board[i]) return; socket.emit('game', { game: 'ttt', type: 'move', pick: i }); tttPlay(i, 1); };
+      grid.appendChild(b);
+    }
+    const st = document.createElement('p'); st.className = 'ttt-turn';
+    game.card.append(grid, st); tttPaint(); scrollDown(true);
+  }
+  function tttPlay(i, who) {
+    if (!game || !game.board || game.board[i] || game.over) return;
+    game.board[i] = who; game.turn = who === 2;
+    const win = WINS.find(w => w.every(x => game.board[x] === who));
+    if (win || game.board.every(Boolean)) { game.over = true; game.win = win ? { who, cells: win } : null; }
+    tttPaint();
+    if (game.over) {
+      const row = document.createElement('div'); row.className = 'game-row';
+      const again = document.createElement('button'); again.type = 'button'; again.className = 'primary'; again.textContent = 'Again';
+      again.onclick = () => { row.remove(); socket.emit('game', { game: 'ttt', type: 'next' }); tttStart(!game.first); };
+      const end = document.createElement('button'); end.type = 'button'; end.textContent = 'End game'; end.onclick = () => { row.remove(); endBtn.onClick(); };
+      row.append(again, end); game.card.appendChild(row); scrollDown(true);
+    }
+  }
+  function tttPaint() {
+    [...game.card.querySelectorAll('.ttt button')].forEach((b, i) => { b.textContent = game.board[i] ? (game.board[i] === 1 ? 'X' : 'O') : ''; b.className = game.board[i] === 2 ? 'o' : ''; if (game.win && game.win.cells.includes(i)) b.classList.add('win'); });
+    game.card.querySelector('.ttt-turn').textContent = game.over ? (game.win ? (game.win.who === 1 ? 'You won' : `${partner.name} won`) : 'Draw') : game.turn ? 'Your turn' : `${partner.name}'s turn`;
+  }
+  $('tttItem').onclick = () => { closeSheetEl('plusSheet'); inviteGame('ttt'); };
+  // Swap contacts: each writes one; both appear only when both have
+  const askSwap = () => OC.ask({ title: 'Swap contacts', note: 'Shown only when you have both written one.', go: 'Offer', fields: [{ name: 'text', label: 'Instagram, email or number', max: 80 }],
+    run: async v => { if (!partner) throw new Error('They have left.'); await OC.request('swap', v); addSys(`Your contact is ready. Waiting for ${partner.name}.`); } });
+  $('swapItem').onclick = () => { closeSheetEl('plusSheet'); askSwap(); };
+  socket.on('swap-asked', () => { if (partner) gameCard(`${partner.name} wants to swap contacts`, '', [{ label: 'Add mine', kind: 'primary', keep: true, onClick: askSwap }], 'swap'); });
+  socket.on('swapped', ({ text }) => { if (partner) gameCard(partner.name, text, [{ label: 'Copy', kind: 'primary', keep: true, onClick: () => navigator.clipboard.writeText(text).then(() => toast('Copied'), () => {}) }], 'swap got'); });
+
   function endGame(text) { game = null; invitedGame = null; addSys(text); }
   function todTurn() {
     if (!game || !partner) return;
@@ -3023,17 +3163,22 @@
     if (g.type === 'invite') {
       if (game) return socket.emit('game', { game: g.game, type: 'decline' });
       addCard(`${partner.name} wants to play ${GAME_NAME[g.game]}.`, 'Play', 'Not now',
-        () => { socket.emit('game', { game: g.game, type: 'accept' }); beginGame(g.game, g.game === 'tod'); },
+        () => { socket.emit('game', { game: g.game, type: 'accept' }); beginGame(g.game, g.game !== 'wyr'); },
         () => socket.emit('game', { game: g.game, type: 'decline' }), 'game');
     } else if (g.type === 'accept') {
       if (invitedGame !== g.game) return;
       invitedGame = null;
-      beginGame(g.game, g.game !== 'tod');
+      beginGame(g.game, g.game === 'wyr');
     } else if (g.type === 'decline') {
       invitedGame = null;
       addSys(`${partner.name} doesn't want to play right now.`, 'warn');
     } else if (!game || game.kind !== g.game) {
       return;
+    } else if (g.game === 'ttt' && g.type === 'move') {
+      if (!game.turn) tttPlay(Number(g.pick), 2);
+    } else if (g.game === 'ttt' && g.type === 'next') {
+      const row = game.card.querySelector('.game-row'); if (row) row.remove();
+      tttStart(!game.first);
     } else if (g.type === 'move' && g.game === 'tod') {
       gameCard(`${partner.name} chose ${g.choice === 'truth' ? 'Truth' : 'Dare'}`, g.prompt, [
         { label: 'Next round: my turn', kind: 'primary', onClick: () => { socket.emit('game', { game: 'tod', type: 'next' }); game.round++; game.myTurn = true; todTurn(); } },
@@ -3413,7 +3558,7 @@
     },
     audioCtx: () => uiCtx,
     inCall: () => callState !== 'none',
-    askGate, startSpaceChat, audioConstraints, applyNoise, addSys, setChatState, prepareChat, findPayload,
+    askToChat, partner: () => partner, askGate, startSpaceChat, audioConstraints, applyNoise, addSys, setChatState, prepareChat, findPayload,
     chatState: () => chatState,
     mirrorSelf: () => prefs.mirrorSelf !== false,
   });
@@ -3435,6 +3580,7 @@
   renderChips();
   renderIdentity();
   renderPartner();
+  paintDoor();
   requestAnimationFrame(loop);
   if (token) {
     api('/api/me').then(r => applyAccount(r.account)).catch(() => { token = null; store.del('ochena.token'); renderIdentity(); });

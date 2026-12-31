@@ -1,7 +1,7 @@
 {
   "name": "Ochena",
   "short_name": "Ochena",
-  "description": "Talk to someone new. Random stranger chat, voice and video rooms.",
+  "description": "Write a chithi, talk by voice or chat by text with someone you have never met.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
