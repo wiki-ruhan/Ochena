@@ -34,6 +34,11 @@
 
   // ---------- papers: bg, ink, soft ink, accent, a drawing above the words and one below ----------
   const PAPERS = {
+    ochena: {
+      name: 'Ochenaa Night', bg: '#0A1430', ink: '#EAF0FC', soft: '#93A5CF', act: '#8FBCFF',
+      top: () => stars(41, 70, 128, '#DCE8FF') + C(74, 62, 58, 'fill="#8FBCFF" opacity=".07"') + P('M92 24A42 42 0 1 0 106 92A35 35 0 0 1 92 24Z', 'fill="#E9D9A8"') + P('M150 40C210 26 270 34 330 22', 'stroke="#5B7FC9" stroke-width="1.3" stroke-dasharray="2 7" stroke-linecap="round" fill="none"') + at(344, 22, -10, 1.1, P('M0 0L26 -10L14 12L10 4Z', 'fill="#DCE8FF"') + P('M26 -10L10 4', 'stroke="#5B7FC9" stroke-width="1.2"')),
+      bottom: () => P('M-4 96C60 70 120 92 180 84C250 74 320 92 404 70V154H-4Z', 'fill="#0E1D47"') + P('M-4 122C90 104 190 124 404 104V154H-4Z', 'fill="#142861"') + [[112, 0, '#8FBCFF'], [286, 1, '#F4B8CF']].map(([x, k, c]) => at(x, 104, 0, 1, `<g transform="scale(${k ? -1 : 1} 1)">` + P('M-16 30C-18 8 -10 -2 2 -2C14 -2 20 10 20 30Z', `fill="${c}"`) + C(2, -14, 11, `fill="${c}"`) + P('M-10.5 -13A12.6 12.6 0 0 1 14.5 -13C9 -20 -3 -20 -10.5 -13Z', 'fill="#060B18"') + '</g>')).join('') + P('M138 92C170 62 232 62 262 92', 'stroke="#E9D9A8" stroke-width="1.5" stroke-dasharray="3 6" stroke-linecap="round" fill="none"') + C(200, 70, 4, 'fill="#E9D9A8"'),
+    },
     cream: { name: 'Cream', bg: '#F5EEDC', ink: '#2B2418', soft: '#6C5F49', act: '#7A4A1C' },
     rose: { name: 'Rose', bg: '#F7E1E4', ink: '#3B1A24', soft: '#7E5561', act: '#9A3355' },
     leaf: { name: 'Leaf', bg: '#E0EBD8', ink: '#1C3222', soft: '#4F6A55', act: '#2B6145' },
@@ -95,8 +100,59 @@
       top: () => mail() + '<g fill="none" stroke="#6B717C" stroke-width="1.6" opacity=".55">' + C(330, 66, 25) + C(330, 66, 17) + many(4, i => P(`M252 ${52 + i * 9}q9 -5 18 0t18 0t18 0`)) + '</g>',
       bottom: () => `<g transform="translate(0 150) scale(1 -1)">${mail()}</g>`,
     },
+    jonaki: {
+      name: 'Fireflies', bg: '#0F2A22', ink: '#F1F5DF', soft: '#9DBBA6', act: '#E9E36B',
+      top: () => { const r = rng(52); return stars(8, 24, 70, '#DDEBD3') + P('M-4 -4H404V22C360 40 330 14 290 28C250 44 220 18 176 30C130 44 100 16 58 32C34 40 10 30 -4 24Z', 'fill="#0A1F19"') + many(11, () => { const x = 20 + r() * 360, y = 44 + r() * 76; return C(x, y, 11, 'fill="#E9E36B" opacity=".13"') + C(x, y, 5, 'fill="#E9E36B" opacity=".26"') + C(x, y, 1.9, 'fill="#FBF8B0"'); }); },
+      bottom: () => { const r = rng(61); return P('M-4 104C80 84 170 110 260 94C320 84 370 92 404 88V154H-4Z', 'fill="#0B211A"') + many(46, () => { const x = r() * 400, h = 26 + r() * 50, l = -12 + r() * 24; return P(`M${n1(x)} 154Q${n1(x + l * .2)} ${n1(154 - h * .6)} ${n1(x + l)} ${n1(154 - h)}`, `stroke="${r() > .5 ? '#1F5A43' : '#174736'}" stroke-width="${n1(1.6 + r() * 1.8)}" stroke-linecap="round" fill="none"`); }) + many(9, () => { const x = 16 + r() * 368, y = 34 + r() * 74; return C(x, y, 12, 'fill="#E9E36B" opacity=".13"') + C(x, y, 5, 'fill="#E9E36B" opacity=".28"') + C(x, y, 2, 'fill="#FBF8B0"'); }); },
+    },
+    sarso: {
+      name: 'Mustard field', bg: '#FFF7D6', ink: '#3A3208', soft: '#85783B', act: '#A66A00',
+      top: () => C(322, 58, 30, 'fill="#FFC93C"') + C(322, 58, 42, 'fill="#FFC93C" opacity=".22"') + P('M30 46h74M52 56h92M210 92h64', 'stroke="#F1E3A4" stroke-width="6" stroke-linecap="round"') + `<g color="#9A8A3A">${at(150, 82, -4, 1, bird(10))}${at(174, 72, 4, 1, bird(7))}</g>`,
+      bottom: () => { const r = rng(71); return P('M-4 92C90 78 210 90 404 76V154H-4Z', 'fill="#EFD24A"') + P('M-4 108C120 96 240 108 404 96V154H-4Z', 'fill="#B9BE3C"') + many(44, () => { const x = r() * 400, y = 78 + r() * 54, q = .7 + r() * .7; return P(`M${n1(x)} 154L${n1(x)} ${n1(y)}`, 'stroke="#7C9431" stroke-width="1.5"') + at(x, y, r() * 90, q, many(4, i => `<ellipse transform="rotate(${i * 90})" cy="-5" rx="3.4" ry="5" fill="${i % 2 ? '#FFD32E' : '#FFE069'}"/>`) + C(0, 0, 1.7, 'fill="#B77B00"')); }); },
+    },
+    sea: {
+      name: 'Sea', bg: '#FDF1DC', ink: '#123A4A', soft: '#5E8490', act: '#12788F',
+      top: () => '<rect x="-2" y="-2" width="404" height="46" fill="#3FA9B8"/>' + many(4, i => P(wave(10 + i * 10, 2.4, 50, -10 - i * 13), 'stroke="#8ED6DC" stroke-width="1.5" fill="none"')) + P(`M-4 44${many(9, () => 'q12 16 24 3t24 0')}V-4H-4Z`, 'fill="#3FA9B8" opacity=".55"') + P(`M-4 50${many(9, () => 'q12 16 24 3t24 0')}`, 'stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"'),
+      bottom: () => P('M-4 92C100 74 260 96 404 80V154H-4Z', 'fill="#F3DDB3"') + at(86, 112, -14, 1.2, P('M0 16C-22 12 -24 -10 0 -20C24 -10 22 12 0 16Z', 'fill="#F7B6A2"') + P('M0 15V-18M0 15L-12 -12M0 15L12 -12M0 15L-19 -2M0 15L19 -2', 'stroke="#D9826C" stroke-width="1.6" stroke-linecap="round"') + P('M-6 15h12v5h-12Z', 'fill="#E89781"')) + at(300, 110, 18, 1.1, many(5, i => `<path transform="rotate(${i * 72})" d="M-7 -4L0 -25L7 -4Z" fill="#E8785A" stroke="#E8785A" stroke-width="5" stroke-linejoin="round"/>`) + many(5, i => `<g transform="rotate(${i * 72})">${C(0, -9, 1.3, 'fill="#FFD9C8"')}${C(0, -16, 1.1, 'fill="#FFD9C8"')}</g>`)) + [[170, 126], [214, 108], [352, 134], [30, 136], [248, 134]].map(([x, y]) => C(x, y, 2.4, 'fill="#DDBE86"')).join('') + P('M150 138c16 -6 30 4 46 -2', 'stroke="#DDBE86" stroke-width="2" fill="none" stroke-linecap="round"'),
+    },
+    tea: {
+      name: 'Tea garden', bg: '#EAF4DC', ink: '#173620', soft: '#56785C', act: '#2C7A3F',
+      top: () => P('M-4 88C60 44 120 62 168 40C230 14 300 66 404 30V-4H-4Z', 'fill="#D3E8CB"') + C(70, 40, 20, 'fill="#FBE29A"') + P('M210 92h80M230 102h46', 'stroke="#D3E8CB" stroke-width="5" stroke-linecap="round"'),
+      bottom: () => P('M-4 62C80 24 160 60 230 44C300 28 350 50 404 36V154H-4Z', 'fill="#8CC07F"') + P('M-4 96C110 50 220 100 404 70V154H-4Z', 'fill="#5FA462"') + many(5, i => P(`M-4 ${104 + i * 11}C110 ${62 + i * 13} 220 ${108 + i * 10} 404 ${80 + i * 13}`, 'stroke="#3C8248" stroke-width="5" stroke-dasharray="1 9" stroke-linecap="round" fill="none"')) + at(300, 78, 0, 1, P('M-7 26L-5 2H7L9 26Z', 'fill="#C23A4B"') + C(1, -5, 6, 'fill="#8A5636"') + P('M-6 -6C-5 -16 8 -16 8 -5C4 -9 -2 -9 -6 -6Z', 'fill="#F6C453"') + P('M8 4L20 12M20 8a9 9 0 0 1 2 14a10 10 0 0 1 -14 -2Z', 'stroke="#8A5636" stroke-width="2.4" fill="#C98F4E"')) + at(96, 60, 0, 1, P('M0 30V4', 'stroke="#54442A" stroke-width="3"') + C(0, -6, 15, 'fill="#3C8248"') + C(-10, 2, 9, 'fill="#3C8248"') + C(11, 1, 10, 'fill="#3C8248"')),
+    },
+    kuasha: {
+      name: 'Winter fog', bg: '#E8ECEF', ink: '#2B333B', soft: '#6F7C88', act: '#A4532E',
+      top: () => C(292, 64, 26, 'fill="#F2A98A"') + C(292, 64, 38, 'fill="#F2A98A" opacity=".2"') + P('M-4 40H210M60 54H404M-4 76H170M214 84H404M90 100H330', 'stroke="#F7F9FA" stroke-width="9" stroke-linecap="round" opacity=".85"'),
+      bottom: () => P('M-4 96C100 84 240 98 404 86V154H-4Z', 'fill="#C9D2D8"') + [[84, 1.1, '#6C7C86'], [318, .84, '#93A2AB']].map(([x, k, c]) => at(x, 120, 0, k, P('M-5 30C-3 0 -6 -30 -2 -58L5 -58C4 -30 6 0 8 30Z', `fill="${c}"`) + [-86, -58, -28, 0, 28, 58, 86].map(a => `<path transform="translate(1 -58) rotate(${a})" d="M0 0C-5 -14 -4 -30 0 -42C4 -30 5 -14 0 0Z" fill="${c}"/>`).join(''))).join('') + at(97, 76, 0, 1, P('M-7 -4h14l-2 4c6 3 7 14 -5 14s-11 -11 -5 -14Z', 'fill="#B3623A"') + P('M-6 -4L-12 -12M6 -4L2 -12', 'stroke="#7A4327" stroke-width="1.4"')) + P('M-4 120H404M-4 138H404', 'stroke="#F1F4F6" stroke-width="10" opacity=".7"'),
+    },
+    alpona: {
+      name: 'Alpona', bg: '#B23A2A', ink: '#FFF4E4', soft: '#F2C3AE', act: '#FFE08A',
+      top: () => alpo(), bottom: () => `<g transform="translate(0 150) scale(1 -1)">${alpo()}</g>`,
+    },
+    kodom: {
+      name: 'Kodom', bg: '#E3F0E4', ink: '#1F3A2B', soft: '#5D7D69', act: '#C0691A',
+      top: () => P('M-4 8C60 14 130 10 204 30', 'stroke="#5B4A30" stroke-width="3.6" fill="none" stroke-linecap="round"') + [[40, 14, 64], [88, 14, 118], [150, 20, 40], [196, 30, 20]].map(([x, y, a], i) => at(x, y, a, 1.25, bigLeaf(i % 2 ? '#3E8A55' : '#57A269', '#2B6A40'))).join('') + [[72, 58, 20], [130, 70, 24], [188, 74, 17]].map(([x, y, q]) => P(`M${x} ${y - q}V14`, 'stroke="#5B8A4A" stroke-width="2"') + kodomBall(x, y, q)).join(''),
+      bottom: () => { const r = rng(92); return many(40, () => { const x = r() * 400, y = r() * 96, l = 8 + r() * 12; return P(`M${n1(x)} ${n1(y)}l${n1(-l * .2)} ${n1(l)}`, 'stroke="#9DBFAE" stroke-width="1.3" stroke-linecap="round" opacity=".7"'); }) + '<rect x="-2" y="116" width="404" height="40" fill="#BBDCC6"/>' + [[90, 132, 30], [262, 136, 38]].map(([x, y, w]) => `<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${n1(w * .22)}" fill="none" stroke="#8DBFA2" stroke-width="1.4"/><ellipse cx="${x}" cy="${y}" rx="${n1(w * .55)}" ry="${n1(w * .12)}" fill="none" stroke="#8DBFA2" stroke-width="1.4"/>`).join('') + at(322, 112, 158, 1.5, bigLeaf('#57A269', '#2B6A40')) + kodomBall(334, 100, 22) + kodomBall(40, 118, 16); },
+    },
+    train: {
+      name: 'Night train', bg: '#1B1730', ink: '#F7ECD8', soft: '#AFA3C9', act: '#FFB45E',
+      top: () => stars(77, 40, 110, '#F7ECD8') + C(66, 44, 18, 'fill="#F3E3BF"') + C(66, 44, 28, 'fill="#F3E3BF" opacity=".12"') + P('M120 74C170 58 240 62 300 48C340 40 370 40 404 32', 'stroke="#3A3260" stroke-width="12" stroke-linecap="round" fill="none" opacity=".7"'),
+      bottom: () => P('M-4 84C70 66 150 88 240 72C310 60 360 74 404 64V154H-4Z', 'fill="#130F24"') + many(4, i => { const x = -18 + i * 112; return `<rect x="${x}" y="82" width="106" height="42" rx="7" fill="${i % 2 ? '#2F5D4F' : '#2A5347'}"/><rect x="${x}" y="110" width="106" height="4" fill="#F4C25B"/>` + many(5, j => `<rect x="${x + 9 + j * 19}" y="90" width="13" height="14" rx="2" fill="${i === 2 && j === 2 ? '#8FBCFF' : (i * 5 + j) % 4 === 1 ? '#1B3630' : '#FFD58A'}"/>`) + C(x + 22, 127, 6, 'fill="#0B0917" stroke="#7B7199" stroke-width="1.6"') + C(x + 84, 127, 6, 'fill="#0B0917" stroke="#7B7199" stroke-width="1.6"'); }) + P('M-4 135H404', 'stroke="#7B7199" stroke-width="2.4"') + many(26, i => `<rect x="${i * 16 - 4}" y="137" width="9" height="5" fill="#4A4068"/>`),
+    },
+    kraft: {
+      name: 'Old page', bg: '#D9B98C', ink: '#33200F', soft: '#7A5A36', act: '#7A2E12',
+      top: () => { const r = rng(13); return many(60, () => C(r() * 400, r() * 130, .6 + r() * 1.1, 'fill="#8F6B3E" opacity=".28"')) + `<g fill="none" stroke="#7A4A22" opacity=".5">${C(318, 58, 38, 'stroke-width="6" opacity=".5"')}${C(318, 58, 42, 'stroke-width="1.4"')}${C(320, 57, 33, 'stroke-width="1"')}</g>` + C(266, 96, 3, 'fill="#7A4A22" opacity=".45"') + C(256, 88, 1.7, 'fill="#7A4A22" opacity=".45"') + P('M24 34h120M24 34v0', 'stroke="#A98553" stroke-width="2"') + at(44, 62, -8, 1, P('M0 0h46v30H0Z', 'fill="#E9D3A9" stroke="#A98553" stroke-width="1.4"') + P('M0 0L23 17L46 0', 'fill="none" stroke="#A98553" stroke-width="1.4"')); },
+      bottom: () => { const r = rng(17); return many(60, () => C(r() * 400, r() * 150, .6 + r() * 1.1, 'fill="#8F6B3E" opacity=".28"')) + P('M-4 126L40 132L86 124L130 134L190 126L240 135L300 125L352 133L404 126V154H-4Z', 'fill="#C29F6D"') + at(308, 104, -24, 1, P('M0 0C20 -34 54 -40 76 -38C66 -14 40 4 6 6Z', 'fill="#F4E6C8" stroke="#7A5A36" stroke-width="1.4"') + P('M-26 18L70 -36M18 -8L34 -28M30 -14L50 -33', 'stroke="#7A5A36" stroke-width="1.4" fill="none"')) + P('M180 124c18 -10 40 6 62 -4s30 -2 42 0', 'stroke="#33200F" stroke-width="1.8" fill="none" stroke-linecap="round"'); },
+    },
   };
   function mail() { return many(19, i => P(`M${i * 24 - 20} 0h12l-8 11h-12Z`, `fill="${i % 2 ? '#2F5FA8' : '#D24545'}"`)); }
+  function kodomBall(x, y, q) { return C(x, y, q, 'fill="#F0A42C"') + many(30, i => { const a = i * 12 * Math.PI / 180; return P(`M${n1(x + Math.cos(a) * q * .8)} ${n1(y + Math.sin(a) * q * .8)}L${n1(x + Math.cos(a) * q * 1.26)} ${n1(y + Math.sin(a) * q * 1.26)}`, 'stroke="#FFF6DC" stroke-width="1.8" stroke-linecap="round"'); }) + many(18, i => { const a = i * 2.4, d = q * .72 * Math.sqrt(i / 18); return C(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.4, 'fill="#FFD37A"'); }); }
+  function alpo() { // rice paste on a red floor
+    const W = 'stroke="#FFF4E4" fill="none" stroke-linecap="round"';
+    const flower = (x, y, q) => at(x, y, 0, q, many(8, i => `<path transform="rotate(${i * 45})" d="M0 -6C-9 -14 -7 -27 0 -33C7 -27 9 -14 0 -6Z" ${i % 2 ? 'fill="#FFF4E4"' : W + ' stroke-width="2.2"'}/>`) + C(0, 0, 4.4, 'fill="#FFE08A"'));
+    return P(`M-4 8H404M-4 15${many(18, () => 'q11.5 10 23 0')}`, W + ' stroke-width="2.4"') + many(18, i => C(7.5 + i * 23, 27, 2, 'fill="#FFF4E4"')) + flower(200, 72, 1.15) + [84, 316].map(x => flower(x, 66, .74)).join('')
+      + [1, -1].map(k => at(200, 74, 0, 1, `<g transform="scale(${k} 1)">` + P('M44 4C60 -18 84 -12 82 2C80 12 66 10 68 2M46 12C66 32 84 22 96 12', W + ' stroke-width="2.4"') + P('M144 -14C160 -30 182 -20 176 -8C172 0 162 -4 166 -10M144 2C160 20 184 14 200 0', W + ' stroke-width="2.2"') + '</g>')).join('');
+  }
   function stitch() {
     const s = (d, c, w = 2.2, dash = '5 3.4') => P(d, `fill="none" stroke="${c}" stroke-width="${w}" stroke-dasharray="${dash}" stroke-linecap="round" stroke-linejoin="round"`);
     const R = '#C0313A', B = '#2C4A8C', G = '#2F7D57', Y = '#DB9A2B';

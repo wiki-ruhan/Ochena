@@ -3,7 +3,8 @@
   CAMPUSES: ['BUET', 'BracU', 'NSU', 'AIUB', 'IUB', 'DU', 'CU', 'RU', 'IU', 'IUT', 'MIST', 'DMC', 'RMC', 'CMC', 'MMC', 'SUST'],
   MBTI: ['INTJ', 'INTP', 'ENTJ', 'ENTP', 'INFJ', 'INFP', 'ENFJ', 'ENFP', 'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ', 'ISTP', 'ISFP', 'ESTP', 'ESFP'],
   // letter designs (the pictures are in papers.js); the first four are the plain papers from earlier versions
-  PAPERS: ['cream', 'rose', 'leaf', 'night', 'moon', 'krishnochura', 'rain', 'nakshi', 'river', 'shapla', 'kash', 'rickshaw', 'window', 'post'],
+  PAPERS: ['ochena', 'cream', 'rose', 'leaf', 'night', 'moon', 'krishnochura', 'rain', 'nakshi', 'river', 'shapla', 'kash', 'rickshaw', 'window', 'post',
+    'jonaki', 'sarso', 'sea', 'tea', 'kuasha', 'alpona', 'kodom', 'train', 'kraft'],
   PENS: ['ink', 'hand', 'brush', 'type'],
   STAMPS: ['heart', 'doyel', 'cha', 'moon', 'boat', 'flower'],
   FEELS: ['love', 'crush', 'miss', 'sorry', 'thanks', 'secret'],

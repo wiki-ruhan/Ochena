@@ -22,7 +22,7 @@
   }
   const PURPOSE_LABEL = { sweet: 'Sweet', spicy: 'Spicy', adda: 'Adda', casual: 'Casual', bored: 'Bored', vai: 'Vai brother', meye: 'Meye khujte', chele: 'Cheleder chinte', moja: 'Hudai moja korte', buddy: 'Vai brother' };
   const MOOD_LABEL = { exploring: 'Exploring', shy: 'Shy', wild: 'Wild', calm: 'Calm', introvert: 'Introvert', outgoing: 'Outgoing' };
-  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', suvro: 'Suvro zone', voicematch: 'Voice', subject: 'By subject' };
+  const SPACE_LABEL = { liberal: 'Liberal++', adulting: 'Adulting', voicematch: 'Voice', subject: 'By subject' };
   const SUBJECTS = window.TOPICS; // topics.js: subjects, colours and questions
   const subjectOf = id => SUBJECTS.find(t => t.id === id) || SUBJECTS[0];
   const LANG_LABEL = { english: 'English', bangla: 'Bangla', banglish: 'Banglish' };
@@ -63,7 +63,8 @@
   const remoteAudio = $('remoteAudio');
 
   // ---------- chat state ----------
-  let chatState = 'idle';  // idle | searching | chatting
+  let chatState = 'idle';  // idle | searching | chatting | ended | friend
+  let dm = null;           // the open friend chat: { id, mode: 'keep' | 'fade', last, ready }
   let partner = null;      // { name, avatar, gender, purpose, perms }
   let myPerms = { calls: false, video: false, media: false, links: false };
   let speakerOn = true;
@@ -139,6 +140,7 @@
   // back after a drop: the server kept our chat (and sends what we missed)
   socket.on('resumed', r => {
     wasDisconnected = false;
+    if (dm) { loadDm(); return; }
     if (chatState === 'idle' && r.chatting && r.partner) return restoreChat(r); // the phone closed this page while it was away
     if (r.room && !(OC.inRoom && OC.inRoom())) socket.emit('room-leave');
     if (chatState === 'chatting' && !r.chatting) return; // a buffered "partner-left" follows
@@ -149,6 +151,7 @@
     if (chatState === 'idle') dropSnap();
     if (!wasDisconnected) return;
     wasDisconnected = false;
+    if (dm) { endCallLocal(null); loadDm(); return; }
     if (OC.inRoom && OC.inRoom()) OC.roomLost();
     if (chatState !== 'idle') {
       if (partner) addSys('The connection was lost for too long, so this chat ended.');
@@ -509,9 +512,10 @@
     setChatState('searching');
   });
 
-  const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help',
+  const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', help: 'help',
     chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', campus: 'spaces', meet: 'meet', talk: 'talk' };
   const navOf = el => {
+    if (el.id === 'chat' && dm) return 'friends';
     if (el.id === 'chat' && chatSpace) return chatSpace === 'voicematch' || chatSpace === 'subject' ? 'talk' : 'spaces';
     if ((el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice') return OC.roomKind === 'video' ? 'vrooms' : 'spaces';
     return NAV_OF[el.id];
@@ -545,6 +549,7 @@
   }
   function go(where) {
     const inRoom = OC.inRoom && OC.inRoom();
+    if (dm) { if (callState !== 'none' && !confirm('End this call?')) return; leaveStranger(); }
     if (where === 'help') { showScreen($('help')); return; }
     // pages you can open in the middle of a chat (it keeps going)
     if (['chithi', 'spaces', 'games', 'support', 'radio', 'meet', 'talk', 'campus'].includes(where)) {
@@ -572,7 +577,7 @@
     else if (chatState !== 'idle') { if (chatState !== 'ended' && !confirm('Leave this chat?')) return; leaveStranger(); }
     if (where === 'rooms') OC.openRooms('voice'); else if (where === 'vrooms') OC.openRooms('video');
     else if (where === 'spicy') OC.openRooms('spicy'); else if (where === 'adulting') OC.openRooms('adulting');
-    else if (where === 'suvro') OC.openRooms('suvro'); else OC.openFriends();
+    else OC.openFriends();
     if (inRoom && where === 'friends') toast('You are still in the voice room. Open Rooms to go back.');
   }
   document.querySelectorAll('[data-nav]').forEach(b => { b.onclick = () => go(b.dataset.nav); });
@@ -585,8 +590,6 @@
     adulting: { chip: 'Adulting', title: 'Adulting is adults only', sub: 'An exclusive corner for bold, flirty talk between consenting adults. Before you go in:',
       rules: ['You are 18 or older. Anyone under 18 is removed and blocked.', 'Consent first, every time. If someone says stop, stop.', 'No unwanted photos. Media stays off until you allow it.', 'Never record, screenshot or share anyone without permission.', 'Five reports gets someone banned. Use Report freely.'] },
   };
-  GATE.suvro = { chip: 'Suvro zone', title: 'Suvro zone: clean talk only', sub: 'A friendly corner for everyone. Before you go in:', yes: 'I agree, enter',
-    rules: ['No sexting, flirting for sex, or vulgar talk.', 'Rude and vulgar words are hidden automatically.', 'Be kind. No bullying or harassment.', 'Anyone who breaks this can be reported; 5 reports means a ban.'] };
   const gateOk = sp => { try { return sessionStorage.getItem('ochena.18.' + sp) === '1'; } catch { return false; } };
   let afterGate = null, gateSpace = null;
   function askGate(sp, then) {
@@ -830,6 +833,7 @@
   socket.on('waiting', () => { if (chatState === 'searching') renderPartner(); });
 
   socket.on('matched', ({ partner: p, common, direct, support, space, caller, talk: tk }) => {
+    if (dm) leaveStranger();
     clearTimeout(busyTimer);
     if (support) { showScreen(chatEl); if (chatState === 'idle') prepareChat(); }
     if (support) chatSpace = null; else if (space !== undefined) chatSpace = space || null;
@@ -866,8 +870,7 @@
     if (chatSpace === 'voicematch') {
       addSys(talk ? subjectOf(talk.topic).title : 'Voice', 'common');
       if (caller) setTimeout(() => { if (partner === p && callState === 'none') startCall(false); }, 700);
-    } else if (chatSpace === 'suvro') addSys("You're in the Suvro zone. Keep it clean and kind; vulgar words are hidden.", 'common');
-    else if (chatSpace === 'subject' || talk) addSys(`${subjectOf(talk ? talk.topic : prefs.talkTopic).title}${{ share: `. ${p.name} wants to share`, listen: `. ${p.name} is here to listen` }[p.role] || ''}.`, 'common');
+    } else if (chatSpace === 'subject' || talk) addSys(`${subjectOf(talk ? talk.topic : prefs.talkTopic).title}${{ share: `. ${p.name} wants to share`, listen: `. ${p.name} is here to listen` }[p.role] || ''}.`, 'common');
     else if (chatSpace) addSys(`You're in ${SPACE_LABEL[chatSpace]}. Keep it consensual, and use Report if anyone crosses a line.`, 'common');
     renderPartner();
     startChatTimer(); showStarters(); clearReply();
@@ -903,11 +906,15 @@
     const tags = $('pTags');
     tags.innerHTML = '';
     if (on) {
+      if (dm) {
+        addTag(partner.online ? 'Online' : 'Offline', false, partner.online ? 'on-tag' : 'off-tag');
+        if (dm.mode === 'fade') addTag('Disappearing', false, 'fade-tag');
+      }
       if (partner.away) addTag('Away', false, 'away-tag');
       if (partner.founder) addTag('Founder', false, 'founder-tag');
       else if (partner.vip) addTag(partner.vip, false, 'founder-tag');
-      if (partner.friend) addTag('Friend', true);
-      if (partner.gender) addTag(GENDER_LABEL[partner.gender], false, 'g-' + partner.gender);
+      if (partner.friend && !dm) addTag('Friend', true);
+      if (partner.gender && !dm) { addTag(GENDER_LABEL[partner.gender][0], false, 'g-dot g-' + partner.gender); tags.lastChild.setAttribute('aria-label', GENDER_LABEL[partner.gender]); tags.lastChild.title = GENDER_LABEL[partner.gender]; }
       if (partner.age) addTag(String(partner.age));
       if (partner.city) addTag(partner.city, partner.city === prefs.city);
       if (partner.campus) addTag(partner.campus, !!prefs.campus && partner.campus.toLowerCase() === prefs.campus.toLowerCase());
@@ -943,11 +950,11 @@
     friendBtn.hidden = !on || !!partner.friend;
     $('blockBtn').disabled = !on;
     $('tpVideo').classList.toggle('on', videoOk);
-    plusBtn.disabled = !on;
+    plusBtn.disabled = $('photoBtn').disabled = $('playBtn').disabled = !on;
     attachBtn.disabled = voiceBtn.disabled = !on;
     attachBtn.title = mediaOk ? 'Send photo or video (max 10 MB)' : 'Ask to allow photos & media';
     voiceBtn.title = mediaOk ? 'Record voice message' : 'Ask to allow photos & media';
-    attachBtn.style.opacity = voiceBtn.style.opacity = on && !mediaOk ? '.5' : '';
+    for (const b of [attachBtn, $('photoBtn'), voiceBtn]) b.classList.toggle('ask', on && !mediaOk);
     msgInput.disabled = sendBtn.disabled = !on;
     $('emojiBtn').disabled = !on;
     if (!on) closeEmoji();
@@ -960,8 +967,7 @@
     $('tpMedia').classList.toggle('on', mediaOk);
     $('tpLinks').classList.toggle('on', on && !!partner.perms.links);
     $('typingText').textContent = on ? `${partner.name} is typing…` : 'Typing…';
-    if (on) setFace($('callFace'), partner.avatar, partner.gender); else $('callFace').textContent = '?';
-    $('callName').textContent = on ? partner.name : 'Stranger';
+    paintSend();
   }
 
   const noSkip = () => {
@@ -1030,15 +1036,16 @@
   $('menuBlock').onclick = () => { closeMenu(); askBlock(); };
   $('menuLetter').onclick = () => { closeMenu(); if (partner && OC.writeToPartner) OC.writeToPartner(partner); };
   document.addEventListener('keydown', e => {
-    if (!chatEl.classList.contains('active') || e.key !== 'Escape') return;
+    if (!chatEl.classList.contains('active') || e.key !== 'Escape' || dm || document.querySelector('.sheet-backdrop.open') || !$('playing').hidden) return;
     e.preventDefault(); nextBtn.click();
   });
 
-  function leaveStranger() {
+  function leaveStranger(keepCall) {
     clearTimeout(retryTimer);
     stopChatTimer(); hideStarters(); clearReply(); resetChatExtras();
-    if (chatState !== 'idle' && socket.connected) socket.emit('leave');
-    endCallLocal(null);
+    if (keepCall !== true) endCallLocal(null);
+    if (chatState !== 'idle' && socket.connected) socket.emit(dm ? 'dm-close' : 'leave');
+    if (dm) { dm = null; try { sessionStorage.removeItem('ochena.dm'); } catch { /* private mode */ } document.body.classList.remove('in-dm', 'veiled'); if (OC.playEnd) OC.playEnd(); }
     cancelRecording();
     setChatState('idle');
     $('searchScreen').classList.remove('open');
@@ -1047,6 +1054,7 @@
     clearMessages(); dropSnap();
   }
   function goHome(errorText) {
+    if (dm) { if (callState !== 'none' && !errorText && !confirm('End this call?')) return; leaveStranger(); if (!errorText) { OC.openFriends(); return; } }
     const sp = chatSpace, fromCampus = wantCampus;
     leaveStranger();
     chatSpace = null; wantCampus = null;
@@ -1068,7 +1076,7 @@
     const tb = document.querySelector('.topbar');
     const th = tb ? tb.offsetHeight : 0;
     if (th !== lastTopH) { lastTopH = th; document.documentElement.style.setProperty('--top-h', th + 'px'); }
-    if (['chat', 'dm'].includes(document.body.dataset.screen) && window.scrollY > 0) window.scrollTo(0, 0);
+    if (document.body.dataset.screen === 'chat' && window.scrollY > 0) window.scrollTo(0, 0);
   }
   function fitViewport() { if (!fitQueued) { fitQueued = true; requestAnimationFrame(fitViewportNow); } }
   fitViewportNow();
@@ -1234,7 +1242,7 @@
   }
   function clearReply() {
     replyTo = null; $('replyBar').hidden = true;
-    if (editing) { editing = null; msgInput.value = ''; fitInput(); $('replyBar').classList.remove('editing'); }
+    if (editing) { editing = null; msgInput.value = ''; fitInput(); paintSend(); $('replyBar').classList.remove('editing'); }
   }
   $('replyCancel').onclick = clearReply;
   function replyButton(d, id, mine) {
@@ -1284,13 +1292,13 @@
         const cur = d.querySelector('.react');
         const next = cur && cur.dataset.r === r ? null : r;
         showReaction(d, next);
-        socket.emit('react', { id, r: next });
+        tell('react', { id, r: next });
         bar.classList.remove('open');
       };
       bar.appendChild(b);
     });
     bar.appendChild(replyButton(d, id, false));
-    if (d.querySelector('.mtext')) bar.appendChild(actionButton('Copy', () => copyText(d)));
+    if (d.querySelector('.mtext') && !dm) bar.appendChild(actionButton('Copy', () => copyText(d)));
     d.after(bar);
     d._bar = bar;
     d.addEventListener('click', ev => {
@@ -1312,12 +1320,12 @@
 
   // ----- seen -----
   let unseen = null;
-  function markSeen(id) { if (document.hidden) { unseen = id; return; } socket.emit('seen', { id }); }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && unseen && partner) { socket.emit('seen', { id: unseen }); unseen = null; } });
+  function markSeen(id) { if (document.hidden) { unseen = id; return; } tell('seen', { id }); if (dm) messagesEl.querySelectorAll('.msg.them[data-fade]').forEach(fadeSoon); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && unseen && partner) { const id = unseen; unseen = null; markSeen(id); } });
   socket.on('seen', ({ id }) => {
     const mine = [...messagesEl.querySelectorAll('.msg.me[data-id]')];
     const at = mine.findIndex(x => x.dataset.id === id);
-    (at >= 0 ? mine.slice(0, at + 1) : mine).forEach(x => setTick(x, 'seen'));
+    (at >= 0 ? mine.slice(0, at + 1) : mine).forEach(x => { setTick(x, 'seen'); if (x.dataset.fade) fadeSoon(x); });
   });
 
   // ----- alerts: title count, soft sound, background notifications -----
@@ -1456,12 +1464,12 @@
     $('replyWho').textContent = 'Editing your message';
     $('replyText').textContent = d.dataset.text || '';
     $('replyBar').hidden = false;
-    msgInput.value = d.dataset.text || ''; fitInput(); msgInput.focus();
+    msgInput.value = d.dataset.text || ''; fitInput(); paintSend(); msgInput.focus();
   }
   function saveEdit(v) {
     const { d, id } = editing;
     if (v === d.dataset.text) { clearReply(); return; }
-    socket.timeout(8000).emit('edit', { id, text: v }, (err, r) => {
+    tell('edit', { id, text: v }, (err, r) => {
       if (err || !r || !r.ok) { toast(r && r.reason === 'links-off' ? 'They have not allowed links' : 'Could not edit'); return; }
       applyEdit(d, v, true);
       clearReply();
@@ -1470,10 +1478,13 @@
   function applyEdit(d, text) {
     const t = d.querySelector('.mtext'); if (!t) return;
     t.textContent = ''; renderRichText(t, text); d.dataset.text = text;
+    markEdited(d);
+    d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
+  }
+  function markEdited(d) {
     let meta = d.querySelector('.mmeta');
     if (!meta) { meta = document.createElement('span'); meta.className = 'mmeta'; d.appendChild(meta); }
     if (meta && !meta.querySelector('.edited')) { const e = document.createElement('span'); e.className = 'edited'; e.textContent = 'edited'; meta.prepend(e); }
-    d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
   }
   socket.on('edited', ({ id, text }) => {
     const d = messagesEl.querySelector(`.msg.them[data-id="${CSS.escape(id)}"]`);
@@ -1513,15 +1524,16 @@
     const a = msgInput.selectionStart ?? msgInput.value.length, b = msgInput.selectionEnd ?? a;
     msgInput.value = msgInput.value.slice(0, a) + e + msgInput.value.slice(b);
     const pos = a + e.length; msgInput.setSelectionRange(pos, pos);
-    fitInput(); sendTyping(true);
+    fitInput(); paintSend(); sendDraft(); sendTyping(true);
     recent = [e, ...recent.filter(x => x !== e)].slice(0, 24); store.set('ochena.recentEmoji', JSON.stringify(recent));
   }
   const STK = {
     hi: ['Hi!', 4, '#9E5873'], hello: ['Hello', 0, '#1F4E46'], lol: ['LOL', 2, '#A47425'], thanks: ['Thanks', 6, '#2E6B5E'],
     wow: ['Wow', 5, '#3B3552'], love: ['Love it', 9, '#9E5873'], sorry: ['Sorry', 3, '#5B6B7A'], ok: ['OK', 1, '#2E6B5E'],
-    night: ['Good night', 5, '#2D3846'], bye: ['Bye', 10, '#A47425'], yes: ['Yes!', 8, '#1F4E46'], hmm: ['Hmm…', 11, '#5B6B7A'],
+    night: ['Good night', 5, '#2D3846'], bye: ['Bye', 10, '#A47425'], yes: ['Yes!', 8, '#1F4E46'], hmm: ['Hmm…', 11, '#5B6B7A'], like: ['Like', 0, '#2E6BEB'],
   };
   function stickerSvg(k) {
+    if (k === 'like') return '<svg class="stk stk-like" viewBox="0 0 24 24" role="img" aria-label="Like"><path d="M2.6 10.8c0-.7.6-1.3 1.3-1.3h2.3c.7 0 1.3.6 1.3 1.3v8.1c0 .7-.6 1.3-1.3 1.3H3.9c-.7 0-1.3-.6-1.3-1.3v-8.1Zm6.5.1c0-.5.2-1 .5-1.4 1.5-1.9 2.5-3.8 2.8-5.9.1-.9.9-1.5 1.8-1.4 1.5.2 2.3 1.5 2.3 3.1 0 1.1-.3 2.2-.7 3.2h3.5c1.4 0 2.4 1.3 2.1 2.6l-1.5 6.7c-.3 1.4-1.6 2.4-3 2.4h-4.3c-1.3 0-2.5-.5-3.4-1.4l-.1-7.9Z"/></svg>';
     const [label, a, col] = STK[k];
     const w = Math.max(54, label.length * 11 + 26);
     return `<svg class="stk" viewBox="0 0 120 130" role="img" aria-label="${label} sticker">
@@ -1532,7 +1544,7 @@
   }
   function renderStickerGrid() {
     const grid = $('stGrid'); grid.innerHTML = '';
-    Object.keys(STK).forEach(k => {
+    Object.keys(STK).filter(k => k !== 'like').forEach(k => {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'stk-btn'; b.innerHTML = stickerSvg(k);
       b.setAttribute('aria-label', `Send ${STK[k][0]} sticker`);
       b.onclick = () => sendSticker(k);
@@ -1541,7 +1553,7 @@
   }
   function addSticker(k, who, id) {
     const d = document.createElement('div');
-    d.className = `msg ${who} sticker`;
+    d.className = `msg ${who} sticker${k === 'like' ? ' like' : ''}`;
     d.innerHTML = stickerSvg(k);
     d.dataset.text = `${STK[k][0]} (sticker)`; d.dataset.id = id;
     addMeta(d, who === 'me');
@@ -1555,9 +1567,9 @@
     const id = genId();
     const d = addSticker(k, 'me', id);
     d.dataset.at = Date.now();
-    allowUnsend(d, id);
+    allowUnsend(d, id); if (dm) dmSent(d);
     hideOpeners(); closeEmoji();
-    socket.timeout(15000).emit('sticker', { id, s: k }, (err, r) => { if (!err && r && r.ok) setTick(d, 'sent'); else d.classList.add('failed'); });
+    tell('sticker', { id, s: k }, (err, r) => { if (!err && r && r.ok) setTick(d, 'sent'); else d.classList.add('failed'); });
   }
   socket.on('sticker', ({ id, s: k }) => {
     if (!STK[k]) return;
@@ -1585,13 +1597,13 @@
   // ----- vanish mode -----
   let vanish = false;
   const vanishTimers = new Set();
-  function scheduleVanish(d) {
+  function scheduleVanish(d, ms) {
     d.classList.add('vanishing');
     const t = setTimeout(() => {
       vanishTimers.delete(t);
       d.classList.add('gone');
       setTimeout(() => { if (d._bar) d._bar.remove(); d.remove(); }, 450);
-    }, 30000);
+    }, ms || 30000);
     vanishTimers.add(t);
   }
   function setVanish(on, who) {
@@ -1727,7 +1739,7 @@
   $('avatarSheet').addEventListener('click', e => { if (e.target.id === 'avatarSheet') $('avatarSheet').classList.remove('open'); });
 
   // ≡ chat menu: permissions, export, profile, report
-  const openMenu = () => $('chatMenu').classList.add('open');
+  const openMenu = () => { if (!dm) $('chatMenuTitle').textContent = 'Chat menu'; $('chatMenu').classList.add('open'); };
   const closeMenu = () => $('chatMenu').classList.remove('open');
   $('chatMenuBtn').onclick = openMenu;
   $('chatMenuClose').onclick = closeMenu;
@@ -1920,14 +1932,16 @@
   // =====================================================================
   // Settings: theme, text size, sounds, alerts, starters, sharing
   // =====================================================================
-  const SET_DEFAULTS = { theme: 'system', size: 'm', sound: true, notify: false, starters: true };
+  const SET_DEFAULTS = { theme: 'ochena', size: 'm', sound: true, notify: false, starters: true };
+  if (!prefs.v6) { if (prefs.theme === 'system' || prefs.theme === 'dark') prefs.theme = 'ochena'; prefs.v6 = 1; } // Ochenaa Night is the main look now; a light theme you picked stays
   for (const [k, v] of Object.entries(SET_DEFAULTS)) if (prefs[k] === undefined) prefs[k] = v;
-  // Themes: Auto, Light, Dark, Ochenaa Night (built from the logo), Rose, Ocean
-  const PALETTE = { ochena: 'dark', rose: 'light', ocean: 'light' };
-  const BAR = { light: '#F3F4F1', dark: '#111A18', ochena: '#0B1424', rose: '#FBF3F5', ocean: '#F1F5F9' };
+  // Ochenaa Night first, then the other dark ones, then light
+  const PALETTE = { ochena: 'dark', midnight: 'dark', plum: 'dark', ember: 'dark', teal: 'dark', black: 'dark', rose: 'light', ocean: 'light' };
+  const BAR = { light: '#F3F4F1', dark: '#0E1513', ochena: '#060B18', midnight: '#0E0B1C', plum: '#170A15', ember: '#160F0A', teal: '#04141A', black: '#000000', rose: '#FBF3F5', ocean: '#F1F5F9' };
+  const darkPhone = () => matchMedia('(prefers-color-scheme: dark)').matches;
   function applySettings() {
-    const t = prefs.theme;
-    const base = PALETTE[t] || (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light');
+    const t = prefs.theme === 'system' ? (darkPhone() ? 'ochena' : 'light') : prefs.theme;
+    const base = PALETTE[t] || (t === 'dark' ? 'dark' : 'light');
     const root = document.documentElement;
     root.classList.add('theme-swap');
     root.dataset.theme = base;
@@ -1943,19 +1957,19 @@
     $('setSound').checked = !!prefs.sound; $('setNotify').checked = !!prefs.notify; $('setStarters').checked = !!prefs.starters;
     $('setListed').checked = prefs.listed !== false;
     $('setNoise').checked = prefs.noise !== false; $('setMirror').checked = prefs.mirrorSelf !== false;
-    $('setLiveType').checked = prefs.liveTyping !== false;
+    $('setLiveType').checked = $('chatLive').checked = prefs.liveTyping !== false;
     $('setAutoNext').checked = prefs.autoNext !== false; $('setLetters').checked = prefs.letters !== false;
     applyChatTheme();
     $('themeToggle').setAttribute('aria-label', base === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
   }
   $('themeToggle').onclick = () => {
-    prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    if (document.documentElement.dataset.theme === 'dark') { prefs.lastDark = prefs.theme === 'system' ? 'ochena' : prefs.theme; prefs.theme = 'light'; } else prefs.theme = prefs.lastDark || 'ochena';
     savePrefs(); applySettings(); buzz(10);
   };
   // Chat theme: bubble and background colours for chats
   function applyChatTheme() {
     const t = prefs.chatTheme || 'default';
-    ['chat', 'dm'].forEach(id => { $(id).dataset.ctheme = t; });
+    chatEl.dataset.ctheme = t;
     $('cthemeSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === t)));
   }
   $('cthemeSeg').querySelectorAll('button').forEach(b => { b.onclick = () => { prefs.chatTheme = b.dataset.v; savePrefs(); applyChatTheme(); buzz(15); }; });
@@ -1976,7 +1990,12 @@
   $('setAutoNext').onchange = () => { prefs.autoNext = $('setAutoNext').checked; savePrefs(); };
   $('setLetters').onchange = () => { prefs.letters = $('setLetters').checked; savePrefs(); socket.emit('letters-pref', { on: prefs.letters }); };
   socket.on('session-new', () => socket.emit('letters-pref', { on: prefs.letters !== false }));
-  $('setLiveType').onchange = () => { prefs.liveTyping = $('setLiveType').checked; savePrefs(); if (!prefs.liveTyping && lastDraft) { lastDraft = ''; socket.emit('draft', ''); } };
+  function setLive(on) {
+    prefs.liveTyping = on; savePrefs(); $('setLiveType').checked = $('chatLive').checked = on;
+    if (!on) { draftEl.remove(); if (lastDraft) { lastDraft = ''; socket.emit('draft', ''); } }
+  }
+  $('setLiveType').onchange = e => setLive(e.target.checked);
+  $('chatLive').onchange = e => setLive(e.target.checked);
   $('setMirror').onchange = () => {
     prefs.mirrorSelf = $('setMirror').checked; savePrefs();
     $('localVideo').classList.toggle('mirror', prefs.mirrorSelf && facing === 'user');
@@ -1994,7 +2013,7 @@
   };
   $('setVibrate').onchange = () => { prefs.vibrate = $('setVibrate').checked; savePrefs(); buzz(60); };
   $('setStarters').onchange = () => { prefs.starters = $('setStarters').checked; savePrefs(); if (!prefs.starters) hideStarters(); };
-  $('setListed').onchange = () => { prefs.listed = $('setListed').checked; $('listedToggle').checked = prefs.listed; savePrefs(); sendPresence(); };
+  $('setListed').onchange = () => setListed($('setListed').checked);
   $('setNotify').onchange = async () => {
     if ($('setNotify').checked) {
       if (!('Notification' in window)) { toast('This browser does not support alerts'); $('setNotify').checked = false; return; }
@@ -2051,7 +2070,7 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function renderInstall() {
-    $('getAppLabel').textContent = standalone() ? 'Ochenaa is installed' : 'Get the web app';
+    $('getAppLabel').textContent = standalone() ? 'Ochenaa is installed' : 'Get web app';
     $('getApp').disabled = standalone(); $('homeGetApp').hidden = standalone();
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
@@ -2075,8 +2094,6 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }
 
-  $('todayBox').open = prefs.todayOpen ?? innerWidth >= 900;
-  $('todayBox').addEventListener('toggle', () => { prefs.todayOpen = $('todayBox').open; savePrefs(); });
   applySettings();
   const yr = $('yr'); if (yr) yr.textContent = new Date().getFullYear();
 
@@ -2105,9 +2122,8 @@
     if (!st) return;
     if (st.campuses) { const was = JSON.stringify(campusNow); campusNow = st.campuses; if (was !== JSON.stringify(campusNow) && $('campus').classList.contains('active')) renderCampus(); }
     if (st.subjects) $('talkTopic').querySelectorAll('button').forEach(b => { const n = st.subjects[b.dataset.v]; b.lastChild.textContent = n ? `${n} here` : ''; });
-    if (typeof st.online === 'number') $('doorOnline').textContent = `${st.online} online`;
     if ('waitSec' in st) { $('waitEst').hidden = !st.waitSec; if (st.waitSec) $('waitSec').textContent = st.waitSec < 60 ? `~${st.waitSec}s` : `~${Math.round(st.waitSec / 60)} min`; }
-    tweenNum('stOnline', st.online); tweenNum('stVisitors', st.visitors); tweenNum('stMatches', st.matches);
+    tweenNum('stVisits', st.visits); tweenNum('stVisitors', st.visitors); tweenNum('stMatches', st.matches);
     if (st.gender) {
       const { male = 0, female = 0, unknown = 0 } = st.gender;
       const known = male + female;
@@ -2134,7 +2150,9 @@
   if (prefs.listed === undefined) prefs.listed = true;
   const listedEl = $('listedToggle');
   listedEl.checked = !!prefs.listed;
-  listedEl.onchange = () => { prefs.listed = listedEl.checked; $('setListed').checked = prefs.listed; savePrefs(); sendPresence(); };
+  function setListed(on) { prefs.listed = on; listedEl.checked = $('setListed').checked = $('boardListed').checked = on; savePrefs(); sendPresence(); }
+  listedEl.onchange = () => setListed(listedEl.checked);
+  $('boardListed').checked = !!prefs.listed; $('boardListed').onchange = () => { setListed($('boardListed').checked); toast(prefs.listed ? 'People can see you here' : 'Hidden. Nobody can tap you to chat.'); };
   function sendPresence() {
     const named = !!account || !!savedName;
     socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose, mood: prefs.mood || null, city: prefs.city || null, age: prefs.age || null, mbti: prefs.mbti || null, campus: prefs.campus || null, avatar: !account && Number.isInteger(prefs.avatar) ? prefs.avatar : undefined });
@@ -2163,7 +2181,7 @@
     document.querySelectorAll('#boardBar i, #sBar i').forEach(i => { i.style.flexGrow = c[i.dataset.k]; i.title = `${STATUS_LABEL[i.dataset.k]}: ${c[i.dataset.k]}`; });
     document.querySelectorAll('[data-c]').forEach(b => { b.textContent = c[b.dataset.c]; });
     $('boardChart').setAttribute('aria-label', `${total} online: ${c.free} free, ${c.searching} searching, ${c.chatting} chatting, ${c.room} in rooms`);
-    $('boardSummary').textContent = `${c.free + c.searching + c.chatting + c.room} online, ${c.free + c.searching} free to chat`;
+    $('boardSummary').textContent = `${c.free + c.searching + c.chatting + c.room} online, ${c.free + c.searching} free`;
     $('boardEmpty').hidden = filterPeople(r.people).length > 0;
     lastPeople = r.people;
     renderPeople($('people'), filterPeople(r.people));
@@ -2215,6 +2233,7 @@
   }
   function askToChat(x) {
     if (!ensureReady()) return;
+    if (dm) leaveStranger();
     if (partner) { toast('Finish your chat first.'); return; }
     myPerms = { calls: !!prefs.allowCalls, video: !!prefs.allowVideo, media: !!prefs.allowMedia, links: !!prefs.allowLinks };
     socket.emit('direct-request', { to: x.pub, prefs: findPayload() }, r => {
@@ -2248,7 +2267,7 @@
     $('inviteTitle').textContent = `${d.name} wants to chat`;
     $('inviteSub').textContent = d.busy
       ? `Switch to ${d.name} now, or talk with them next when this chat ends.`
-      : d.link ? 'They opened your chat link.' : 'They found you in Online now.';
+      : d.link ? 'They opened your chat link.' : 'They found you in Online.';
     $('inviteYes').textContent = d.busy ? 'Switch now' : 'Chat now';
     $('inviteNext').hidden = !d.busy;
     const arc = $('inviteArc');
@@ -2274,6 +2293,7 @@
     closeInvite();
     if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
     answering = true;
+    if (dm) leaveStranger();
     if (partner) { endCallLocal(null); cancelRecording(); }
     if (chatState === 'idle') { showScreen(chatEl); prepareChat(); }
     socket.emit('direct-answer', { from, mode: 'now', prefs: findPayload() });
@@ -2306,36 +2326,61 @@
     const rp = replyTo; clearReply();
     if (rp) addQuote(d, rp.text, rp.mine ? 'You' : partner.name, rp.id);
     hideOpeners(); careCard(v);
-    socket.timeout(15000).emit('chat', { id, text: v, reply: rp }, (err, r) => {
-      if (!err && r && r.ok) { setTick(d, 'sent'); if (r.cleaned) toast('Some words were hidden. The Suvro zone is for clean talk.'); return; }
+    if (dm) dmSent(d);
+    tell('chat', { id, text: v, reply: rp }, (err, r) => {
+      if (!err && r && r.ok) { setTick(d, 'sent'); return; }
       d.classList.add('failed');
       const m = document.createElement('span'); m.className = 'meta fail';
-      m.textContent = r && r.reason === 'links-off' ? 'Not sent: they turned off links' : 'Not sent';
+      m.textContent = r && r.reason === 'links-off' ? 'Not sent: they turned off links' : r && r.reason === 'slow-down' ? 'Not sent: slow down a little' : 'Not sent';
       d.appendChild(m);
     });
     return true;
   }
-  $('composer').addEventListener('submit', e => {
-    e.preventDefault();
+  // empty: the button is a thumbs up. With words in the box it is the blue plane.
+  function paintSend() {
+    const words = !!msgInput.value.trim();
+    $('composer').classList.toggle('has-text', words || !!editing);
+    sendBtn.setAttribute('aria-label', words ? 'Send' : 'Send a like');
+  }
+  function sendNow() {
     const v = msgInput.value.trim();
-    if (!v || !partner) return;
+    if (!partner) return;
+    if (!v) { if (!editing) sendSticker('like'); return; }
     if (editing) { saveEdit(v); return; }
-    if (sendText(v)) { msgInput.value = ''; fitInput(); closeEmoji(); }
+    if (sendText(v)) { msgInput.value = ''; fitInput(); paintSend(); if (!typingHere()) closeEmoji(); }
     clearTimeout(draftTimer); if (lastDraft) { lastDraft = ''; socket.emit('draft', ''); }
     sendTyping(false);
     scrollDown(true);
-  });
+  }
+  $('composer').addEventListener('submit', e => { e.preventDefault(); sendNow(); });
+  // The keyboard stays up: nothing around the typing box may take the focus away from it
+  const typingHere = () => document.activeElement === msgInput;
+  $('composer').addEventListener('mousedown', e => { if (e.target !== msgInput && typingHere()) e.preventDefault(); });
+  sendBtn.addEventListener('touchend', e => {
+    if (sendBtn.disabled) return;
+    e.preventDefault(); // no click after this, so the phone never moves the focus
+    const t = e.changedTouches[0], r = sendBtn.getBoundingClientRect();
+    if (t.clientX < r.left - 12 || t.clientX > r.right + 12 || t.clientY < r.top - 12 || t.clientY > r.bottom + 12) return;
+    const keep = typingHere(); sendNow(); if (keep) msgInput.focus({ preventScroll: true });
+  }, { passive: false });
   // The typing box grows with long messages (up to about 5 lines), then scrolls inside itself
   function fitInput() {
-    if (!msgInput.value) { msgInput.style.height = ''; msgInput.style.overflowY = 'hidden'; return; }
+    if (!msgInput.value) { msgInput.style.height = ''; msgInput.style.overflowY = 'hidden'; paintSend(); return; }
     msgInput.style.height = 'auto';
     const border = msgInput.offsetHeight - msgInput.clientHeight;
     const h = Math.max(msgInput.scrollHeight + border, 44);
     msgInput.style.height = Math.min(h, 134) + 'px';
     msgInput.style.overflowY = h > 134 ? 'auto' : 'hidden';
   }
+  // Enter sends, Shift and Enter starts a new line. Phone keyboards often hide the key while a word is being composed, so the new line itself is caught too.
+  let shiftDown = false;
   msgInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); }
+    shiftDown = e.shiftKey;
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (msgInput.value.trim()) sendNow(); }
+  });
+  msgInput.addEventListener('beforeinput', e => {
+    if (!/^insert(LineBreak|Paragraph)$/.test(e.inputType) || shiftDown) return;
+    if (e.cancelable) { e.preventDefault(); if (msgInput.value.trim()) setTimeout(sendNow); }
   });
   let draftTimer = null, lastDraft = '';
   function sendDraft(now) {
@@ -2346,8 +2391,9 @@
     const go = () => { lastDraft = msgInput.value; socket.emit('draft', lastDraft); };
     if (now) go(); else draftTimer = setTimeout(go, 70);
   }
-  msgInput.addEventListener('input', () => {
-    fitInput();
+  msgInput.addEventListener('input', e => {
+    if (e && !shiftDown && (/^insert(LineBreak|Paragraph)$/.test(e.inputType || '') || (e.data === '\n'))) { msgInput.value = msgInput.value.replace(/\n(?=[^\n]*$)/, ''); if (msgInput.value.trim()) { sendNow(); return; } }
+    fitInput(); paintSend();
     sendDraft();
     sendTyping(!!msgInput.value);
     clearTimeout(typingTimer);
@@ -2366,6 +2412,12 @@
   });
 
   // ---------- unsend ----------
+  // one way to send, two places it can go
+  const DM_EV = { chat: 'dm-send', sticker: 'dm-send', edit: 'dm-edit', react: 'dm-react', seen: 'dm-seen', unsend: 'dm-unsend' };
+  function tell(ev, d, ack) {
+    const e = dm ? DM_EV[ev] : ev, m = dm ? { ...d, to: dm.id } : d;
+    if (ack) socket.timeout(15000).emit(e, m, ack); else socket.emit(e, m);
+  }
   function allowUnsend(d, id) {
     d.dataset.id = id;
     d.classList.add('mine');
@@ -2377,14 +2429,14 @@
     b.type = 'button'; b.textContent = 'Unsend';
     b.onclick = ev => {
       ev.stopPropagation();
-      socket.emit('unsend', { id });
+      tell('unsend', { id });
       replaceWithNote(d, 'You unsent a message.');
     };
     bar.appendChild(b);
     if (!d.classList.contains('media')) {
       if (d.querySelector('.mtext')) {
         bar.prepend(actionButton('Edit', () => startEdit(d, id)));
-        bar.prepend(actionButton('Copy', () => copyText(d)));
+        if (!dm) bar.prepend(actionButton('Copy', () => copyText(d)));
       }
       bar.prepend(replyButton(d, id, true));
     }
@@ -2423,6 +2475,7 @@
   draftEl.className = 'msg them draft'; draftEl.setAttribute('aria-live', 'off');
   function showDraft(t) {
     if (!t || !partner) { draftEl.remove(); return; }
+    if (prefs.liveTyping === false) { draftEl.remove(); showTyping(true); return; }
     draftEl.textContent = t;
     if (draftEl.parentNode !== messagesEl || messagesEl.lastElementChild !== draftEl) messagesEl.appendChild(draftEl);
     showTyping(false);
@@ -2435,7 +2488,9 @@
   // Keep reading older messages without being pulled down; show a "New messages" button instead
   const jumpBtn = $('jumpBtn');
   function nearBottom() { return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80; }
+  let quiet = false;
   function scrollDown(force) {
+    if (quiet) return;
     if (force || nearBottom() || messagesEl.childElementCount < 2) {
       messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: force === true ? 'smooth' : 'auto' });
       jumpBtn.hidden = true;
@@ -2507,6 +2562,182 @@
   }
 
   // =====================================================================
+  // A friend's chat: the same screen and tools as with a stranger, and nothing to ask for
+  //   permanent:    the words are saved until someone deletes them
+  //   disappearing: the words are gone a minute after they are read
+  //   photos, videos and voice messages are passed on and never kept, in both
+  // =====================================================================
+  const OPEN_PERMS = { calls: true, video: true, media: true, links: true };
+  const FADE_MS = 60000;
+  const MODE_NOTE = { keep: 'Words stay until one of you deletes them. Photos, videos and voice are never stored.', fade: 'Words go a minute after they are read. Photos, videos and voice are never stored.' };
+  const myUid = () => (account ? account.id : null);
+  const asPartner = f => ({ name: f.username, avatar: f.avatar, gender: f.gender || null, perms: { ...OPEN_PERMS }, registered: true, friend: true, online: !!f.online, founder: !!f.founder, vip: f.vip || null, interests: [], id: f.id });
+  async function openDm(f, keepCall) {
+    if (dm && dm.id === f.id) { showScreen(chatEl); return true; }
+    if (partner && !dm && !confirm(`Leave your chat with ${partner.name}?`)) return false;
+    if (chatState !== 'idle') leaveStranger(keepCall);
+    if (OC.pauseRadio && keepCall) OC.pauseRadio();
+    chatSpace = null; talk = null; wantCampus = null; game = null;
+    dm = { id: f.id, mode: f.mode || 'keep', last: 0, ready: false, label: f.label || 'friend' };
+    document.body.classList.add('in-dm');
+    try { sessionStorage.setItem('ochena.dm', f.id); } catch { /* private mode */ }
+    partner = asPartner(f);
+    if (keepCall !== true) endCallLocal(null);
+    clearMessages();
+    showScreen(chatEl); setChatState('friend'); hideOpeners(); renderPartner(); paintDmMenu();
+    return loadDm();
+  }
+  function loadDm() {
+    const id = dm.id;
+    return new Promise(done => socket.timeout(12000).emit('dm-open', { id }, (err, r) => {
+      if (!dm || dm.id !== id) return done(false);
+      if (err) { if (!dm.ready) toast('Could not open this chat. Check your internet.'); return done(false); }
+      if (!r || !r.ok) { leaveStranger(); OC.openFriends(); toast('Could not open this chat'); return done(false); }
+      partner = { ...asPartner(r.friend) }; dm.mode = r.mode;
+      const again = dm.ready; dm.ready = true;
+      quiet = true;
+      if (!again) {
+        if (r.messages.length === 50) earlier(r.messages[0].at);
+        dm.first = r.messages[0] && r.messages[0].at;
+      }
+      for (const m of r.messages) if (!again || !messagesEl.querySelector(`[data-id="${CSS.escape(m.id)}"]`)) dmAdd(m);
+      if (!r.messages.length && !again) addSys(`You and ${partner.name} are friends. Say anything.`, 'dm-note');
+      quiet = false;
+      renderPartner(); paintDmMenu();
+      requestAnimationFrame(() => { messagesEl.scrollTop = messagesEl.scrollHeight; jumpBtn.hidden = true; });
+      const last = [...r.messages].reverse().find(m => m.from === id);
+      if (last) markSeen(last.id);
+      if (OC.dmOpened) OC.dmOpened(id).forEach(x => fromFriend({ from: id, ...x })); // what came live while this chat was closed
+      if (!coarse.matches) msgInput.focus({ preventScroll: true });
+      done(true);
+    }));
+  }
+  // a small time in the middle whenever the talk paused for a while
+  function dmStamp(at, before) {
+    if (!dm) return;
+    const t = new Date(at), gap = at - dm.last; dm.last = at;
+    if (gap < 20 * 60000) return;
+    const now = new Date(), day = t.toDateString() === now.toDateString() ? '' : now - t < 6 * 86400000 ? t.toLocaleDateString([], { weekday: 'short' }) + ' ' : t.toLocaleDateString([], { day: 'numeric', month: 'short', year: t.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + ', ';
+    const el = document.createElement('div'); el.className = 'msg sys stamp'; el.textContent = day + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (before) messagesEl.insertBefore(el, before); else messagesEl.appendChild(el);
+  }
+  function dmSent(d) { dmStamp(Date.now(), d); if (dm.mode === 'fade') d.dataset.fade = '1'; }
+  const fadeSoon = d => { if (d._fading) return; d._fading = true; scheduleVanish(d, FADE_MS); };
+  function dmAdd(m) {
+    const mine = m.from === myUid(), who = mine ? 'me' : 'them', x = m.extra || {};
+    dmStamp(new Date(m.at).getTime());
+    const st = /^\[\[sticker\]\](\w+)$/.exec(m.body);
+    let d;
+    if (st && STK[st[1]]) d = addSticker(st[1], who, m.id);
+    else if (m.body.startsWith('[[meet]]') && OC.meetBubble) { d = OC.meetBubble(m.body.slice(8), mine); messagesEl.appendChild(d); scrollDown(mine); }
+    else d = addMsg(m.body, who);
+    d.dataset.at = new Date(m.at).getTime();
+    if (x.reply) addQuote(d, x.reply.text, x.reply.mine === mine ? 'You' : partner.name, x.reply.id);
+    if (mine) { allowUnsend(d, m.id); setTick(d, 'sent'); } else { d.dataset.id = m.id; addTheirActions(d, m.id); }
+    if (x.edited) markEdited(d);
+    if (x.r) for (const r of Object.values(x.r)) if (r && REACT_ICON[r]) showReaction(d, r);
+    if (x.vanish) d.dataset.fade = '1';
+    return d;
+  }
+  function earlier(before) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'load-more'; b.textContent = 'Earlier messages';
+    b.onclick = () => {
+      b.disabled = true;
+      socket.emit('dm-history', { with: dm.id, before }, r => {
+        if (!dm) return;
+        const list = (r && r.messages) || [], mark = document.createElement('i'), keep = dm.last, h = messagesEl.scrollHeight;
+        quiet = true; dm.last = 0; messagesEl.appendChild(mark); list.forEach(dmAdd); dm.last = keep; quiet = false;
+        const nodes = []; for (let n = mark.nextSibling; n; n = n.nextSibling) nodes.push(n);
+        b.after(...nodes); mark.remove(); b.remove();
+        if (list.length === 50) { const more = earlier(list[0].at); messagesEl.prepend(more); }
+        messagesEl.scrollTop = messagesEl.scrollHeight - h;
+      });
+    };
+    messagesEl.appendChild(b);
+    return b;
+  }
+  // a saved message arrives. True if it landed in the chat that is open.
+  OC.dmIn = msg => {
+    if (!dm || !dm.ready || (msg.from !== dm.id && msg.to !== dm.id)) return false;
+    if (messagesEl.querySelector(`[data-id="${CSS.escape(msg.id)}"]`)) return true;
+    draftEl.remove(); showTyping(false); hideOpeners();
+    dmAdd(msg);
+    if (msg.from === dm.id) { markSeen(msg.id); alertNew(`${partner.name}: ${/^\[\[/.test(msg.body) ? 'New message' : msg.body}`); }
+    return true;
+  };
+  // everything live: typing, photos, games, reactions. The same handlers as with a stranger.
+  const LIVE_EV = ['typing', 'draft', 'react', 'edited', 'seen', 'poll', 'vote', 'nudge', 'media', 'media-opened', 'game', 'play-ask', 'shot'];
+  function fromFriend({ from, ev, data }) {
+    if (!LIVE_EV.includes(ev)) return;
+    if (dm && dm.ready && dm.id === from) socket.listeners(ev).forEach(fn => fn(data));
+    else if (OC.friendLive) OC.friendLive(from, ev, data);
+  }
+  socket.on('fr', fromFriend);
+  socket.on('friend-status', ({ id, online }) => { if (dm && dm.id === id) { partner.online = online; if (!online) { showDraft(''); showTyping(false); } renderPartner(); } });
+  socket.on('friend-removed', ({ id }) => { if (dm && dm.id === id) { leaveStranger(); OC.openFriends(); toast('You are not friends any more'); } });
+  socket.on('dm-deleted', ({ id }) => { const el = messagesEl.querySelector(`[data-id="${CSS.escape(id)}"]`); if (dm && el) replaceWithNote(el, 'Message unsent.'); });
+  socket.on('dm-mode', ({ with: id, mode, by }) => {
+    if (OC.friendMode) OC.friendMode(id, mode);
+    if (!dm || dm.id !== id || dm.mode === mode) return;
+    dm.mode = mode; renderPartner(); paintDmMenu();
+    addSys(`${by || 'You'} made this chat ${mode === 'fade' ? 'disappearing. New words go a minute after they are read.' : 'permanent.'}`, 'common');
+  });
+  socket.on('dm-cleared', ({ with: id, by }) => {
+    if (OC.friendCleared) OC.friendCleared(id);
+    if (!dm || dm.id !== id) return;
+    clearMessages(); dm.last = 0; addSys(by ? `${by} deleted this chat.` : 'This chat was deleted.');
+  });
+  // the friend's part of the chat menu
+  function paintDmMenu() {
+    if (!dm) return;
+    $('chatMenuTitle').textContent = partner.name;
+    $('dmModeSeg').querySelectorAll('button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.v === dm.mode)); b.setAttribute('aria-pressed', String(b.dataset.v === dm.mode)); });
+    $('dmModeNote').textContent = MODE_NOTE[dm.mode];
+    $('dmLabel').value = dm.label;
+  }
+  $('dmModeSeg').querySelectorAll('button').forEach(b => { b.onclick = () => {
+    if (!dm || dm.mode === b.dataset.v) return;
+    const id = dm.id, mode = b.dataset.v;
+    socket.emit('dm-mode', { id, mode }, r => {
+      if (!r || !r.ok) return toast('Could not change it. Try again.');
+      if (OC.friendMode) OC.friendMode(id, mode);
+      if (!dm || dm.id !== id) return;
+      dm.mode = mode; renderPartner(); paintDmMenu();
+      addSys(`You made this chat ${mode === 'fade' ? 'disappearing. New words go a minute after they are read.' : 'permanent.'}`, 'common');
+    });
+  }; });
+  $('dmLabel').onchange = () => { if (!dm) return; const id = dm.id, label = $('dmLabel').value; socket.emit('friend-label', { id, label }, r => { if (r && r.ok) { if (dm && dm.id === id) dm.label = label; if (OC.friendLabel) OC.friendLabel(id, label); } else { toast('Could not change it'); if (dm) $('dmLabel').value = dm.label; } }); };
+  $('dmClear').onclick = () => {
+    if (!dm) return;
+    closeMenu();
+    const id = dm.id, name = partner.name;
+    const wipe = both => socket.emit('dm-clear', { id, both }, r => {
+      if (!r || !r.ok) return toast('Could not delete it. Try again.');
+      if (OC.friendCleared) OC.friendCleared(id);
+      if (dm && dm.id === id) { clearMessages(); dm.last = 0; addSys(both ? 'Deleted for both of you.' : 'Deleted for you.'); }
+    });
+    OC.actions(`Delete your chat with ${name}?`, [{ label: 'Delete for both of us', danger: true, run: () => wipe(true) }, { label: 'Delete for me', danger: true, run: () => wipe(false) }]);
+  };
+  $('dmRemove').onclick = () => { if (!dm) return; closeMenu(); const id = dm.id; OC.actions(`Remove ${partner.name}? The chat goes for both of you.`, [{ label: 'Remove friend', danger: true, run: () => socket.emit('friend-remove', { id }, () => {}) }]); };
+  // Screenshots: random chats allow them, friends' chats do not. A web page cannot stop the phone itself, so it does what a page can:
+  // the words blur when the window is not in front (snipping tools take the front), and the screenshot keys blur them and tell the friend.
+  const veil = on => document.body.classList.toggle('veiled', on && !!dm);
+  window.addEventListener('blur', () => veil(true));
+  window.addEventListener('focus', () => veil(false));
+  document.addEventListener('visibilitychange', () => veil(document.hidden));
+  function shotKey() {
+    if (!dm || !chatEl.classList.contains('active')) return;
+    veil(true); setTimeout(() => { if (document.hasFocus()) veil(false); }, 2500);
+    try { navigator.clipboard.writeText(' ').catch(() => {}); } catch { /* no clipboard here */ }
+    socket.emit('dm-shot'); toast('Screenshots are off in friend chats');
+  }
+  document.addEventListener('keyup', e => { if (e.key === 'PrintScreen') shotKey(); });
+  document.addEventListener('keydown', e => { if (e.metaKey && e.shiftKey && ['3', '4', '5', 's', 'S'].includes(e.key)) shotKey(); });
+  socket.on('shot', () => { if (dm) addSys(`${partner.name} tried to take a screenshot.`, 'warn'); });
+  for (const ev of ['copy', 'contextmenu']) messagesEl.addEventListener(ev, e => { if (dm) e.preventDefault(); });
+
+  // =====================================================================
   // Permissions (allow calls / allow media) + requests (max 2 each)
   // =====================================================================
   function onToggle(type, el) {
@@ -2559,30 +2790,41 @@
   // =====================================================================
   // Voice calls
   // =====================================================================
+  let ringFrom = null, theirPic = true; // ringFrom: a friend's card while their chat is not open. theirPic: their camera is on
+  const onLine = () => (ringFrom ? { name: ringFrom.username, avatar: ringFrom.avatar, gender: ringFrom.gender } : partner);
+  const lineName = () => (onLine() ? onLine().name : 'Stranger');
+  function paintLine() {
+    const w = onLine();
+    for (const el of [$('callFace'), $('callFaceBig')]) if (w) setFace(el, w.avatar, w.gender); else { el.textContent = '?'; el.classList.remove('female', 'founder'); }
+    $('callName').textContent = lineName();
+    $('videoName').textContent = callVideo ? lineName() : '';
+  }
   function setCall(s, status) {
     callState = s;
     callPanel.dataset.call = s === 'none' ? '' : s;
     callPanel.hidden = s === 'none';
     if (status !== undefined) callStatus.textContent = status;
     $('hangL').textContent = s === 'incoming' ? 'Decline' : s === 'outgoing' ? 'Cancel' : 'Hang up';
-    $('callSub').textContent = s === 'outgoing' ? 'Waiting for them to answer…' : s === 'incoming' ? (callVideo ? 'Incoming video call' : 'Incoming voice call') : '';
+    $('callSub').textContent = s === 'outgoing' ? (callVideo ? 'Ringing…' : '') : s === 'incoming' ? (callVideo ? 'Incoming video call' : 'Incoming voice call') : '';
     callPanel.dataset.video = callVideo && s !== 'none' ? '1' : '';
     document.body.classList.toggle('video-live', callVideo && s === 'active');
-    renderPartner(); paintTalk();
+    document.body.classList.toggle('on-call', s !== 'none');
+    renderPartner(); paintTalk(); paintLine(); paintPicture();
     if (s === 'none' || s === 'incoming') callMin = false;
     renderCallMini();
     holdAwake(s === 'active' && callVideo);
     if (s === 'active' && 'mediaSession' in navigator) {
-      try { navigator.mediaSession.metadata = new MediaMetadata({ title: callVideo ? 'Ochenaa video call' : 'Ochenaa call', artist: partner ? partner.name : 'Stranger', artwork: [{ src: '/logo-192.png', sizes: '192x192', type: 'image/png' }] }); } catch { /* fine */ }
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: callVideo ? 'Ochenaa video call' : 'Ochenaa call', artist: lineName(), artwork: [{ src: '/logo-192.png', sizes: '192x192', type: 'image/png' }] }); } catch { /* fine */ }
     }
   }
   // minimise the call to keep texting; the chat gets the whole screen
   var callMin = false, screenTrack = null, camTrack = null, wakeLock = null; // var: setCall can run before these lines
   function renderCallMini() {
     const on = callMin && callState !== 'none';
-    chatEl.classList.toggle('call-min', on);
+    chatEl.classList.toggle('call-min', on); callPanel.classList.toggle('min', on);
+    document.body.classList.toggle('voice-card', callState !== 'none' && !callVideo && !callMin);
     $('callMini').hidden = !on;
-    $('cmName').textContent = partner ? `${callVideo ? 'Video call' : 'Call'} with ${partner.name}` : 'On call';
+    $('cmName').textContent = `${callVideo ? 'Video call' : 'Call'} with ${lineName()}`;
     $('cmTime').textContent = callState === 'active' ? timerEl.textContent : callState === 'outgoing' ? 'Ringing…' : 'Connecting…';
   }
   function setCallMin(v) { callMin = v; renderCallMini(); if (v) setTimeout(() => msgInput.focus({ preventScroll: true }), 50); }
@@ -2592,7 +2834,7 @@
   $('callMini').onkeydown = e => { if (e.key === 'Enter') setCallMin(false); };
   $('cmHang').onclick = e => { e.stopPropagation(); $('hangBtn').click(); };
   $('videoStage').addEventListener('click', () => { if (callMin) setCallMin(false); });
-  msgInput.addEventListener('focus', () => { if (!callMin && ['active', 'connecting'].includes(callState)) { callMin = true; renderCallMini(); } });
+  msgInput.addEventListener('focus', () => { if (!callMin && (callVideo || coarse.matches) && ['active', 'connecting'].includes(callState)) { callMin = true; renderCallMini(); } });
   // keep the screen on during a video call
   async function holdAwake(on) {
     try {
@@ -2611,7 +2853,7 @@
   }
   $('shareBtn').onclick = async () => {
     if (screenTrack) { stopShare(); return; }
-    const sender = pc && pc.getSenders().find(x => x.track && x.track.kind === 'video');
+    const sender = pc && camSender;
     if (!sender) { toast('Screen sharing works during a video call'); return; }
     try {
       const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 }, width: { ideal: 1920 } }, audio: false });
@@ -2624,17 +2866,17 @@
       t.onended = stopShare;
       $('localVideo').srcObject = new MediaStream([t]); $('localVideo').classList.remove('mirror');
       shareUi(true);
-      addSys('You are sharing your screen.');
+      addSys('You are sharing your screen.'); tellPicture();
     } catch { toast('Screen sharing was cancelled'); }
   };
   async function stopShare() {
     if (!screenTrack) return;
     const t = screenTrack; screenTrack = null; t.onended = null;
-    const sender = pc && pc.getSenders().find(x => x.track === t || (x.track && x.track.kind === 'video'));
+    const sender = pc && camSender;
     if (sender && camTrack && camTrack.readyState === 'live') await sender.replaceTrack(camTrack).catch(() => {});
     t.stop();
     if (localStream) { $('localVideo').srcObject = localStream; $('localVideo').classList.toggle('mirror', prefs.mirrorSelf !== false && facing === 'user'); }
-    shareUi(false);
+    shareUi(false); tellPicture();
   }
   // clearer calls: Opus with error correction, sensible bitrates
   function tuneSdp(sdp) {
@@ -2664,18 +2906,22 @@
       addSys("Your browser doesn't support voice calls. Try Chrome, Firefox or Safari.", 'warn');
       return false;
     }
+    const audio = audioConstraints();
+    let st = null;
     try {
-      const audio = audioConstraints();
       if (video) {
-        try { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); }
-        catch { localStream = await navigator.mediaDevices.getUserMedia({ audio, video: false }); addSys('Camera not available, so your side is voice only.', 'warn'); }
-      } else localStream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+        try { st = await navigator.mediaDevices.getUserMedia({ audio, video: camWants(facing) }); }
+        catch { st = await navigator.mediaDevices.getUserMedia({ audio, video: false }); toast('Camera not available, so they will only hear you'); }
+      } else st = await navigator.mediaDevices.getUserMedia({ audio, video: false });
     } catch {
-      addSys(video ? 'Camera and microphone access are needed for video calls.' : 'Microphone access is needed for calls. Allow the mic in your browser and try again.', 'warn');
+      const t = video ? 'Camera and microphone access are needed for video calls.' : 'Microphone access is needed for calls. Allow the mic in your browser and try again.';
+      if (chatEl.classList.contains('active')) addSys(t, 'warn'); else toast(t);
       return false;
     }
+    if (localStream) releaseMic(); // never two cameras at once
+    localStream = st; watchCam();
     camOff = false; applyCam();
-    if (localStream.getVideoTracks().length) { $('localVideo').srcObject = localStream; $('localVideo').classList.toggle('mirror', prefs.mirrorSelf !== false && facing === 'user'); $('localVideo').play().catch(() => {}); }
+    showLocal();
     muted = false; applyMute();
     setupAudioMeters();
     // fetch the relay list fresh for every call: relay passwords can expire
@@ -2687,13 +2933,51 @@
     if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; localAnalyser = null; remoteAnalyser = null; remoteSource = null; }
   }
 
+  const camWants = (face, exact) => ({ facingMode: exact ? { exact: face } : face, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, resizeMode: { ideal: 'none' } }); // none: never cut the picture to fit
+  function showLocal() {
+    const lv = $('localVideo'), has = !!localStream && localStream.getVideoTracks().length > 0;
+    callPanel.classList.toggle('no-cam', !has);
+    lv.srcObject = has ? localStream : null;
+    lv.classList.toggle('mirror', prefs.mirrorSelf !== false && facing === 'user');
+    if (has) lv.play().catch(() => {});
+  }
+  // the phone can take the camera away (another app, a locked screen). Say so instead of showing them a frozen picture.
+  function watchCam() { const t = localStream && localStream.getVideoTracks()[0]; if (t) t.onended = () => { if (localStream && localStream.getVideoTracks()[0] === t && callState !== 'none') { camOff = true; applyCam(); } }; }
+  // their side shows your face picture when your camera is off
+  function tellPicture() { if (callState === 'active' && callVideo) socket.emit('signal', { cam: !!screenTrack || (!camOff && !!localStream && localStream.getVideoTracks().length > 0) }); }
+  function play(el) {
+    const p = el.play(); if (!p || !p.catch) return;
+    p.catch(e => { if (e && e.name === 'NotAllowedError') { toast('Tap the screen to hear them'); document.addEventListener('pointerdown', () => el.play().catch(() => {}), { once: true }); } });
+  }
+  // their picture: whole when its shape differs from the screen (a phone held upright, seen on a computer), filling when it is close
+  const rv = $('remoteVideo'), backCtx = $('videoBack').getContext('2d');
+  let backInt = null;
+  function paintPicture() {
+    const st = rv.srcObject, tracks = st && st.getVideoTracks ? st.getVideoTracks() : [];
+    const seen = callVideo && ['active', 'connecting'].includes(callState) && theirPic && tracks.some(t => t.readyState === 'live') && rv.videoWidth > 0;
+    callPanel.classList.toggle('no-pic', !seen);
+    clearInterval(backInt); backInt = null;
+    if (!seen) return;
+    const box = $('videoStage').getBoundingClientRect(), a = box.width / (box.height || 1), b = rv.videoWidth / rv.videoHeight;
+    const whole = Math.min(a, b) / Math.max(a, b) < 0.8;
+    callPanel.classList.toggle('whole', whole);
+    if (!whole || callMin) return;
+    const draw = () => { try { backCtx.drawImage(rv, 0, 0, 48, 48); } catch { /* no frame yet */ } };
+    draw(); backInt = setInterval(draw, 400);
+  }
+  for (const ev of ['resize', 'loadedmetadata', 'playing']) rv.addEventListener(ev, () => paintPicture());
+  window.addEventListener('resize', () => { if (callVideo && callState !== 'none') paintPicture(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && callState === 'active') { if (callVideo) { rv.play().catch(() => {}); $('localVideo').play().catch(() => {}); } else remoteAudio.play().catch(() => {}); } });
+  let dialing = false;
   async function startCall(video) {
-    if (!partner || callState !== 'none') return;
-    callVideo = video;
-    if (!(await getMic(video)) || !partner) { callVideo = false; return; }
+    if (!partner || callState !== 'none' || dialing) return;
+    dialing = true; // a second tap while the phone asks for the camera must not open it twice
+    if (dm && OC.inRoom && OC.inRoom()) OC.leaveRoom();
+    callVideo = video; ringFrom = null; theirPic = true;
+    const ok = await getMic(video); dialing = false;
+    if (!ok || !partner || callState !== 'none') { if (callState === 'none') { callVideo = false; releaseMic(); } return; }
     isOfferer = true;
-    if (video) $('videoName').textContent = `Video calling ${partner.name}`;
-    setCall('outgoing', video ? 'Ringing…' : `Calling ${partner.name}…`);
+    setCall('outgoing', video ? partner.name : `Calling ${partner.name}…`);
     socket.emit('call-invite', { video });
     startRing('outgoing');
     clearTimeout(ringTimer);
@@ -2708,8 +2992,24 @@
     $('camBtn').setAttribute('aria-pressed', String(camOff));
     $('camL').textContent = camOff ? 'Camera off' : 'Camera';
     callPanel.classList.toggle('cam-off', camOff);
+    tellPicture();
   }
-  $('camBtn').onclick = () => { camOff = !camOff; applyCam(); };
+  // put a new camera track into the call
+  async function useCam(nt) {
+    const old = localStream.getVideoTracks()[0];
+    if (old) { old.onended = null; localStream.removeTrack(old); old.stop(); }
+    localStream.addTrack(nt); nt.enabled = !camOff; watchCam();
+    if (camSender && !screenTrack) await camSender.replaceTrack(nt).catch(() => {});
+    if (screenTrack) camTrack = nt; else showLocal();
+  }
+  async function toggleCam() {
+    const t = localStream && localStream.getVideoTracks()[0];
+    if (camOff && t && t.readyState !== 'live') { // the phone took the camera away: open it again
+      try { const n = (await navigator.mediaDevices.getUserMedia({ video: camWants(facing) })).getVideoTracks()[0]; if (!localStream) return n.stop(); await useCam(n); } catch { return toast('The camera is busy in another app'); }
+    }
+    camOff = !camOff; applyCam();
+  }
+  $('camBtn').onclick = toggleCam;
   // Speaker: loud speaker vs quieter handset level (and the phone's own output switch where the browser allows it)
   function applySpeaker() {
     [remoteAudio, $('remoteVideo')].forEach(el => {
@@ -2720,38 +3020,57 @@
     $('spkL').textContent = speakerOn ? 'Speaker' : 'Phone';
   }
   $('speakerBtn').onclick = () => { speakerOn = !speakerOn; applySpeaker(); };
+  // Most phones open one camera at a time, so the old one is closed first
+  let flipping = false;
   $('flipBtn').onclick = async () => {
-    if (!localStream || !localStream.getVideoTracks().length) return;
-    facing = facing === 'user' ? 'environment' : 'user';
-    try {
-      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
-      const nt = s2.getVideoTracks()[0];
-      const old = localStream.getVideoTracks()[0];
-      const sender = pc && pc.getSenders().find(x => x.track && x.track.kind === 'video');
-      if (sender) await sender.replaceTrack(nt);
-      localStream.removeTrack(old); old.stop(); localStream.addTrack(nt);
-      nt.enabled = !camOff;
-      $('localVideo').srcObject = localStream;
-      $('localVideo').classList.toggle('mirror', prefs.mirrorSelf !== false && facing === 'user');
-    } catch { toast('Could not switch camera'); facing = facing === 'user' ? 'environment' : 'user'; }
+    const old = localStream && localStream.getVideoTracks()[0];
+    if (!old || flipping || screenTrack) return;
+    flipping = true;
+    const was = facing, want = facing === 'user' ? 'environment' : 'user', open = (face, exact) => navigator.mediaDevices.getUserMedia({ video: camWants(face, exact) }).then(x => x.getVideoTracks()[0]);
+    const wasId = (old.getSettings && old.getSettings().deviceId) || '';
+    old.onended = null; old.stop();
+    let nt = await open(want, true).catch(() => open(want, false)).catch(() => null);
+    const same = nt && wasId && nt.getSettings && nt.getSettings().deviceId === wasId;
+    if (nt && !same) facing = want;
+    if (!nt) nt = await open(was, false).catch(() => null);
+    flipping = false;
+    if (!localStream) { if (nt) nt.stop(); return; } // the call ended meanwhile
+    if (!nt) { camOff = true; applyCam(); toast('The camera is busy in another app'); return; }
+    await useCam(nt);
+    if (facing === was) toast('There is only one camera here');
   };
   socket.on('call-unavailable', ({ reason, video }) => {
-    endCallLocal(reason === 'limit' ? `You've called ${partner ? partner.name : 'them'} twice without an answer. Wait for them to call you.`
-      : reason === 'not-allowed' ? `${partner ? partner.name : 'They'} hasn't allowed ${video ? 'video' : 'voice'} calls.` : 'Call is not available right now.', true);
+    const n = lineName();
+    endCallLocal(reason === 'limit' ? `You've called ${n} twice without an answer. Wait for them to call you.`
+      : reason === 'offline' ? `${n} is offline right now.` : reason === 'busy' ? `${n} is talking with someone else. Try again in a while.`
+      : reason === 'not-allowed' ? `${n} hasn't allowed ${video ? 'video' : 'voice'} calls.` : 'Call is not available right now.', true);
   });
   socket.on('call-incoming', (d = {}) => {
-    if (!partner) return;
-    callVideo = !!d.video;
+    const here = d.friend && dm && dm.id === d.friend.id;
+    if (!partner && !d.friend) return;
+    if (callState !== 'none') endCallLocal(null, true);
+    ringFrom = d.friend && !here ? d.friend : null;
+    callVideo = !!d.video; theirPic = true;
     isOfferer = false;
-    setCall('incoming', `${partner.name} is ${callVideo ? 'video calling' : 'calling'} you`);
-    if (chatSpace === 'voicematch') { $('acceptBtn').click(); return; } // Talk: picks up by itself
+    setCall('incoming', `${lineName()} is ${callVideo ? 'video calling' : 'calling'} you`);
+    if (chatSpace === 'voicematch' && !d.friend) { $('acceptBtn').click(); return; } // Talk: picks up by itself
     startRing('incoming');
+    if (document.hidden) alertNew(`${lineName()} is calling you`);
   });
   $('acceptBtn').onclick = async () => {
-    if (callState !== 'incoming') return;
+    if (callState !== 'incoming' || dialing) return;
+    dialing = true;
     stopRing();
-    if (!(await getMic(callVideo))) { socket.emit('call-decline'); endCallLocal(null); return; }
-    if (callState !== 'incoming') return;
+    const ok = await getMic(callVideo); dialing = false;
+    if (callState !== 'incoming') { releaseMic(); return; } // they hung up while the phone was asking for the camera
+    if (!ok) { socket.emit('call-decline'); endCallLocal(null, true); return; }
+    if (ringFrom) { // a friend: their chat opens under the call
+      const f = ringFrom;
+      if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
+      await openDm({ ...f, online: true }, true);
+      if (callState !== 'incoming') return;
+      ringFrom = null;
+    }
     createPeer();
     setCall('connecting', 'Connecting…');
     socket.emit('call-accept');
@@ -2774,11 +3093,11 @@
   });
   $('hangBtn').onclick = () => {
     if (callState === 'outgoing') { socket.emit('call-cancel'); endCallLocal('Call cancelled.'); }
-    else if (callState === 'incoming') { socket.emit('call-decline'); endCallLocal('Call declined.'); }
+    else if (callState === 'incoming') { socket.emit('call-decline'); endCallLocal('Call declined.', true); }
     else if (callState !== 'none') { socket.emit('call-end'); endCallLocal(callEndedText()); }
   };
-  socket.on('call-cancelled', () => endCallLocal(`Missed call from ${partner ? partner.name : 'stranger'}.`, true));
-  socket.on('call-declined', () => endCallLocal(`${partner ? partner.name : 'They'} declined the call.`, true));
+  socket.on('call-cancelled', () => endCallLocal(`Missed call from ${lineName()}.`, true));
+  socket.on('call-declined', () => endCallLocal(`${lineName()} didn't pick up.`, true));
   socket.on('call-ended', () => endCallLocal(callEndedText(), true));
 
   function callEndedText() {
@@ -2817,7 +3136,7 @@
     // always tell the server, so a call that died on this phone never leaves the line "busy"
     if (wasInCall && !fromServer) socket.emit('call-end');
     if (screenTrack) { screenTrack.onended = null; screenTrack.stop(); screenTrack = null; shareUi(false); }
-    camTrack = null;
+    camTrack = null; camSender = null; clearInterval(backInt); backInt = null;
     stopRing();
     clearTimeout(ringTimer); clearTimeout(failTimer); clearTimeout(dropTimer); clearTalkTimer();
     stopTimer();
@@ -2828,29 +3147,33 @@
     releaseMic();
     startedAt = 0;
     callVideo = false;
+    const away = ringFrom; ringFrom = null; theirPic = true;
+    callPanel.classList.remove('whole', 'no-pic', 'no-cam', 'cam-off', 'min', 'rejoin');
     if (wasInCall || callState !== 'none') setCall('none', '');
-    if (msg) addSys(msg);
+    if (msg) { if (away) toast(msg); else addSys(msg); }
   }
 
-  var isOfferer = false, dropTimer = null, sigChain = Promise.resolve();
+  var isOfferer = false, camSender = null, dropTimer = null, sigChain = Promise.resolve();
   function createPeer() {
     const cfg = { ...(iceConfig || {}), iceCandidatePoolSize: 2 };
     if (prefs.hideIp && iceConfig && iceConfig.hasRelay) cfg.iceTransportPolicy = 'relay'; // Hide my IP: relay only
     delete cfg.hasRelay;
     const my = new RTCPeerConnection(cfg);
     pc = my; pending = []; sigChain = Promise.resolve();
-    localStream.getTracks().forEach(t => my.addTrack(t, localStream));
+    camSender = null;
+    localStream.getTracks().forEach(t => { const sd = my.addTrack(t, localStream); if (t.kind === 'video') camSender = sd; });
+    if (callVideo && isOfferer && !camSender) { try { my.addTransceiver('video', { direction: 'recvonly' }); } catch { /* old browser: voice only */ } } // no camera here, but theirs can still come through
     my.onicecandidate = e => { if (e.candidate && my === pc) socket.emit('signal', { candidate: e.candidate }); };
     my.ontrack = e => {
       if (my !== pc) return;
       const stream = e.streams[0] || new MediaStream([e.track]);
       if (callVideo) {
-        const rv = $('remoteVideo');
-        if (rv.srcObject !== stream) { rv.srcObject = stream; rv.play().catch(() => {}); }
-        $('videoName').textContent = partner ? partner.name : '';
+        if (rv.srcObject !== stream) { rv.srcObject = stream; play(rv); }
+        if (e.track.kind === 'video') for (const ev of ['mute', 'unmute', 'ended']) e.track.addEventListener(ev, () => { if (my === pc) paintPicture(); });
+        paintPicture();
       } else {
         remoteAudio.srcObject = stream;
-        remoteAudio.play().catch(() => {});
+        play(remoteAudio);
       }
       if (e.track.kind === 'audio') attachRemoteMeter(stream);
     };
@@ -2862,14 +3185,14 @@
         if (callState === 'connecting') {
           clearTimeout(failTimer);
           speakerOn = true; applySpeaker();
-          setCall('active', `On call with ${partner ? partner.name : 'stranger'}`);
-          startTimer();
+          setCall('active', `On call with ${lineName()}`);
+          startTimer(); tellPicture();
           tuneSenders(my);
           if (chatSpace === 'voicematch') startTalkTimer();
-        } else if (callState === 'active') { clearTimeout(failTimer); callStatus.textContent = `On call with ${partner ? partner.name : 'stranger'}`; }
+        } else if (callState === 'active') { clearTimeout(failTimer); callStatus.textContent = `On call with ${lineName()}`; callPanel.classList.remove('rejoin'); }
       } else if ((s === 'disconnected' || s === 'failed') && callState === 'active') {
         // the network changed (Wi-Fi to data, screen off, weak signal): reconnect instead of dropping
-        callStatus.textContent = 'Reconnecting…';
+        callStatus.textContent = 'Reconnecting…'; callPanel.classList.add('rejoin');
         if (s === 'failed') restartIce(my, false);
         else if (!dropTimer) dropTimer = setTimeout(() => { dropTimer = null; if (my === pc && ['disconnected', 'failed'].includes(my.iceConnectionState)) restartIce(my, false); }, 3000);
         clearTimeout(failTimer);
@@ -2891,6 +3214,7 @@
   async function handleSignal(data) {
     const my = pc;
     if (!my) return;
+    if ('cam' in data) { theirPic = !!data.cam; paintPicture(); return; }
     try {
       if (data.sdp) {
         await my.setRemoteDescription(data.sdp);
@@ -2963,6 +3287,7 @@
   // Photos, videos (max 10 MB) and voice messages — only if they allow media
   // =====================================================================
   const fileInput = $('fileInput');
+  $('photoBtn').onclick = () => attachBtn.click();
   attachBtn.onclick = () => {
     $('plusSheet').classList.remove('open');
     if (!partner) return;
@@ -3007,6 +3332,10 @@
   };
 
   // ---------- "+" menu ----------
+  $('playBtn').onclick = () => { if (partner) openSheetEl('playSheet'); };
+  $('gamesItem').onclick = () => { closeSheetEl('plusSheet'); openSheetEl('playSheet'); };
+  $('playClose').onclick = () => closeSheetEl('playSheet');
+  $('playSheet').addEventListener('click', e => { if (e.target === $('playSheet') || e.target.closest('.pg-talk button')) closeSheetEl('playSheet'); });
   const openSheetEl = id => $(id).classList.add('open');
   const closeSheetEl = id => $(id).classList.remove('open');
   plusBtn.onclick = () => { if (partner) openSheetEl('plusSheet'); };
@@ -3364,6 +3693,7 @@
     'too-big': 'Not sent: over 10 MB',
     'slow-down': 'Not sent: slow down a little',
     'no-partner': 'Not sent: they left',
+    offline: 'Not sent: they are offline. Photos and voice are never kept.',
   };
   function sendMedia(kind, mime, buf, duration, once) {
     const id = genId();
@@ -3377,7 +3707,7 @@
     const meta = document.createElement('span');
     meta.className = 'meta'; meta.textContent = 'Sending…';
     bubble.appendChild(meta);
-    allowUnsend(bubble, id);
+    allowUnsend(bubble, id); if (dm) dmSent(bubble);
     socket.timeout(90000).emit('media', { id, kind, mime, data: buf, duration, once: !!once }, (err, res) => {
       if (!err && res && res.ok) { meta.textContent = 'Sent'; return; }
       meta.textContent = FAIL_TEXT[res && res.reason] || 'Not sent';
@@ -3390,8 +3720,9 @@
     if (!partner) return;
     const url = URL.createObjectURL(new Blob([m.data], { type: m.mime }));
     objectUrls.push(url);
-    const d = m.once ? onceBubble('them', m.id, url) : mediaBubble(m.kind, url, 'them', m.kind !== 'voice', m.duration);
+    const d = m.once ? onceBubble('them', m.id, url) : mediaBubble(m.kind, url, 'them', m.kind !== 'voice' && !dm, m.duration);
     d.dataset.id = m.id;
+    if (dm) { dmStamp(Date.now(), d); if (dm.mode === 'fade') d.dataset.fade = '1'; markSeen(m.id); alertNew(`${partner.name} sent a ${{ image: 'photo', video: 'video', voice: 'voice message' }[m.kind]}`); }
   });
 
   // Media is shown without any built-in "save" option: photos are painted onto a canvas
@@ -3581,7 +3912,7 @@
     }
   }
   const rings = {
-    you: { cv: $('youRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), base: [31, 78, 70], c: [31, 78, 70] },
+    you: { cv: $('youRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), base: [91, 155, 255], c: [91, 155, 255] },
     stranger: { cv: $('strangerRing'), raw: new Float32Array(BARS), lv: new Float32Array(BARS), base: [164, 116, 37], c: [164, 116, 37] },
   };
   let phase = 0;
@@ -3632,7 +3963,7 @@
     audioCtx: () => uiCtx,
     inCall: () => callState !== 'none',
     askToChat, partner: () => partner, askGate, startSpaceChat, audioConstraints, applyNoise, addSys, setChatState, prepareChat, findPayload,
-    chatState: () => chatState,
+    chatState: () => chatState, openDm, dmId: () => (dm ? dm.id : null), gameCard, addCard, sendText: v => sendText(v), buzz, playSound, blip,
     mirrorSelf: () => prefs.mirrorSelf !== false,
   });
   Object.defineProperties(OC, { // live values, not copies

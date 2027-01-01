@@ -177,7 +177,8 @@
   function renderHome() {
     const lead = items.filter(c => c.body && c.body.length > 10).sort((a, b) => love(b) - love(a) || b.at - a.at)[0];
     const door = $('doorLetter');
-    door.replaceChildren(CHITHI.letterEl(lead || { paper: 'window', pen: 'ink', body: 'Some things are easier to write to someone who has never met you.' }, { clamp: true }));
+    door.replaceChildren(CHITHI.letterEl(lead || { paper: 'ochena', pen: 'ink', body: 'Some things are easier to write to someone who has never met you.' }, { clamp: true }));
+    door.classList.toggle('has-love', !!(lead && lead.reacts && lead.reacts.love));
     door.classList.toggle('by-founder', !!lead && !!(lead.founder || lead.vip));
     door.onclick = () => (lead ? openOne(lead.id) : OC.go('chithi'));
     const n = lead ? (lead.reacts && lead.reacts.love) || 0 : 0;
@@ -189,7 +190,7 @@
       CHITHI.dress(b, c);
       const t = document.createElement('span'); t.className = 'ch-mini-body'; t.textContent = (c.dear ? `Dear ${c.dear}, ` : '') + (c.body || `Spoken, ${c.voice} s`);
       const f = document.createElement('small'); f.textContent = c.feel ? CHITHI.FEELS[c.feel].name : '';
-      b.innerHTML = CHITHI.seal(c.feel); b.append(t, f);
+      b.append(t, f);
       b.onclick = () => openOne(c.id);
       return b;
     }));

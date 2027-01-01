@@ -184,7 +184,7 @@
   // The writing desk
   // =====================================================================
   const desk = $('chithiSheet'), P = OC.prefs;
-  const look = { paper: P.chPaper || 'moon', pen: P.chPen || 'ink', stamp: P.chStamp || 'heart', feel: 'love' };
+  const look = { paper: P.chPaper || 'ochena', pen: P.chPen || 'ink', stamp: P.chStamp || 'heart', feel: 'love' };
   let to = 'box', person = null, locked = false, clip = null; // clip: { blob, secs, url }
 
   function choices(id, key, list, draw) {

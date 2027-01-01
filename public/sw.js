@@ -1,8 +1,8 @@
 // Ochenaa service worker: lets phones install Ochenaa as an app.
 // Always asks the network first, so a new version shows up straight away;
 // the saved copy is only used when there is no connection.
-const CACHE = 'ochenaa-v5';
-const SHELL = ['/', '/style.css', '/carry.js', '/chithi.css', '/motion.css', '/lists.js', '/papers.js', '/cards.js', '/motion.js', '/topics.js', '/scenes.js', '/app.js', '/rooms.js', '/games.js', '/spaces.js', '/letters.js', '/radio.js', '/meet.js', '/friends.js', '/logo-192.png', '/logo-96.png', '/hero-boy.jpg', '/manifest.webmanifest', '/fonts/manrope-latin-400-normal.woff2', '/fonts/manrope-latin-500-normal.woff2', '/fonts/manrope-latin-600-normal.woff2', '/fonts/manrope-latin-700-normal.woff2', '/fonts/cormorant-garamond-latin-600-normal.woff2', '/fonts/cormorant-garamond-latin-700-normal.woff2'];
+const CACHE = 'ochenaa-v6';
+const SHELL = ['/', '/style.css', '/carry.js', '/chithi.css', '/motion.css', '/v6.css', '/lists.js', '/papers.js', '/cards.js', '/motion.js', '/topics.js', '/scenes.js', '/app.js', '/rooms.js', '/games.js', '/spaces.js', '/letters.js', '/radio.js', '/meet.js', '/friends.js', '/play.js', '/logo-192.png', '/logo-96.png', '/hero-boy.jpg', '/manifest.webmanifest', '/fonts/manrope-latin-400-normal.woff2', '/fonts/manrope-latin-500-normal.woff2', '/fonts/manrope-latin-600-normal.woff2', '/fonts/manrope-latin-700-normal.woff2', '/fonts/cormorant-garamond-latin-600-normal.woff2', '/fonts/cormorant-garamond-latin-700-normal.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

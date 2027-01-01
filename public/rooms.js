@@ -12,9 +12,9 @@
   let filter = 'all';
   let kind = 'voice';          // 'voice' or 'video': what the room carries
   let section = 'voice';       // which list you are on: 'voice', 'video', 'spicy' (Liberal++) or 'adulting'
-  const SPACE_OF = { spicy: 'liberal', adulting: 'adulting', suvro: 'suvro' };
+  const SPACE_OF = { spicy: 'liberal', adulting: 'adulting' };
   const roomSpace = r => r.space || (r.spicy ? 'liberal' : null);
-  const sectionOf = r => { const sp = roomSpace(r); return sp === 'liberal' ? 'spicy' : sp === 'adulting' ? 'adulting' : sp === 'suvro' ? 'suvro' : (r.kind || 'voice'); };
+  const sectionOf = r => { const sp = roomSpace(r); return sp === 'liberal' ? 'spicy' : sp === 'adulting' ? 'adulting' : (r.kind || 'voice'); };
   const askGate = (sp, then) => OC.askGate(sp, then);
   let camOff = false, facing = 'user';
   let current = null;          // { id, title, topic, hostSid }
@@ -32,17 +32,15 @@
   }
   function showList(k) {
     if (k) { section = k; kind = k === 'video' ? 'video' : 'voice'; }
-    const v = section === 'video', sp = section === 'spicy', ad = section === 'adulting', sv = section === 'suvro';
+    const v = section === 'video', sp = section === 'spicy', ad = section === 'adulting';
     document.body.classList.toggle('in-spicy', sp || ad);
-    document.body.classList.toggle('in-suvro', sv);
     document.body.classList.toggle('in-adult', ad);
-    $('roomsTitle').textContent = sv ? 'Suvro rooms' : sp ? 'Liberal++ rooms' : ad ? 'Adulting rooms' : v ? 'Video rooms' : 'Voice rooms';
-    $('roomsSub').textContent = sv ? 'Clean, friendly voice rooms. No vulgar talk; rude words in the chat are hidden.'
-      : sp ? 'Adults-only voice rooms for bold, flirty and open-minded talk. Consent comes first.'
+    $('roomsTitle').textContent = sp ? 'Liberal++ rooms' : ad ? 'Adulting rooms' : v ? 'Video rooms' : 'Voice rooms';
+    $('roomsSub').textContent = sp ? 'Adults-only voice rooms for bold, flirty and open-minded talk. Consent comes first.'
       : ad ? 'Adults-only voice rooms for bold, flirty talk. Consent comes first, always.'
       : v ? 'Face-to-face rooms of up to 4 people. Join one, or start your own and share the link.'
       : 'Open voice rooms of up to 8 people. Join one, or start your own and share the link.';
-    const label = sv ? 'Start a Suvro room' : sp ? 'Start a Liberal++ room' : ad ? 'Start an Adulting room' : v ? 'Start a video room' : 'Start a voice room';
+    const label = sp ? 'Start a Liberal++ room' : ad ? 'Start an Adulting room' : v ? 'Start a video room' : 'Start a voice room';
     $('newRoomLabel').textContent = label; $('roomSheetTitle').textContent = label;
     $('spaceChatBtn').hidden = !SPACE_OF[section];
     OC.showScreen($('rooms'));
@@ -72,7 +70,7 @@
       const e = document.createElement('div');
       e.className = 'empty';
       e.innerHTML = '<b></b><span></span>';
-      const word = section === 'spicy' ? 'Liberal++' : section === 'adulting' ? 'Adulting' : section === 'suvro' ? 'Suvro' : section;
+      const word = section === 'spicy' ? 'Liberal++' : section === 'adulting' ? 'Adulting' : section;
       e.querySelector('b').textContent = filter === 'all' ? `No ${word} rooms open right now` : `No ${TOPIC[filter]} ${word} rooms right now`;
       e.querySelector('span').textContent = 'Start one and share the invite link with friends.';
       box.appendChild(e);
@@ -166,7 +164,6 @@
       if (rsp && !gateOk(rsp)) { socket.emit('room-leave'); askGate(rsp, () => join(id, justCreatedPrivate)); return; }
       section = sectionOf(r.room);
       document.body.classList.toggle('in-spicy', rsp === 'liberal' || rsp === 'adulting');
-      document.body.classList.toggle('in-suvro', rsp === 'suvro');
       document.body.classList.toggle('in-adult', rsp === 'adulting');
       if (!(await getStream(kind === 'video'))) { socket.emit('room-leave'); openRooms(); return; }
       current = r.room; myId = r.you; camOff = false;
@@ -333,7 +330,7 @@
     if (!current) return;
     $('roomTitle').textContent = current.title;
     const n = peers.size + 1;
-    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${section === 'spicy' ? 'Liberal++' : section === 'adulting' ? 'Adulting' : section === 'suvro' ? 'Suvro' : kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
+    $('roomMeta').textContent = `${TOPIC[current.topic] || ''} ${section === 'spicy' ? 'Liberal++' : section === 'adulting' ? 'Adulting' : kind} room${current.private ? ' (private)' : ''}. ${n} of ${current.max || 8} inside.${current.hostSid === myId ? ' You are the host.' : ''}`;
   }
   function personTile(info, isMe) {
     const t = document.createElement('div');
@@ -475,6 +472,7 @@
     $('roomMessages').appendChild(d);
     $('roomMessages').scrollTop = $('roomMessages').scrollHeight;
   }
+  $('roomComposer').addEventListener('mousedown', e => { if (e.target !== $('roomInput') && document.activeElement === $('roomInput')) e.preventDefault(); }); // the keyboard stays up
   $('roomComposer').addEventListener('submit', e => {
     e.preventDefault();
     const v = $('roomInput').value.trim();

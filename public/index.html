@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-palette="ochena">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Ochenaa Chithi: anonymous letters, voice and chat with strangers</title>
-  <meta name="description" content="Write an Ochenaa Chithi without your name, get your own link for letters and chat, or talk with someone you have never met. From Bangladesh. Free, 18+.">
-  <meta name="theme-color" content="#F3F4F1">
+  <meta name="description" content="Write an Ochenaa Chithi without your name, get your own link for letters and chat, or talk with someone you have never met. From Bangladesh, free.">
+  <meta name="theme-color" content="#060B18">
   <link rel="icon" type="image/png" sizes="32x32" href="/logo-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="/logo-192.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -13,7 +13,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Ochenaa">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no">
   <link rel="canonical" href="https://www.ochenaa.com/">
   <meta property="og:type" content="website">
@@ -30,6 +30,8 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/chithi.css">
   <link rel="stylesheet" href="/motion.css">
+  <link rel="stylesheet" href="/v6.css">
+  <script>(function(){try{var d=document.documentElement,t=(JSON.parse(localStorage.getItem('ochena.prefs')||'{}')||{}),v=t.theme;if(!t.v6&&(v==='system'||v==='dark'))v=null;if(v==='light'||v==='rose'||v==='ocean'||(v==='system'&&!matchMedia('(prefers-color-scheme: dark)').matches)){d.dataset.theme='light';d.dataset.palette=v==='system'||v==='light'?'':v}else if(v&&v!=='system')d.dataset.palette=v==='dark'?'':v}catch(e){}})()</script>
   <script>if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))document.documentElement.classList.add('ios')</script>
 </head>
 <body>
@@ -72,8 +74,9 @@
           </div>
         </div>
         <h1>Talk with someone Ochenaa</h1>
-        <button type="button" class="get-pill" id="homeGetApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3h0ZM5 18h14v2H5z"/></svg><span>Get the web app</span></button>
-        <button type="button" class="start-top" id="tapStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Z"/></svg><span>Start chatting</span><small id="doorOnline"></small></button>
+        <button type="button" class="get-pill" id="homeGetApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3h0ZM5 18h14v2H5z"/></svg><span>Get web app</span></button>
+        <button type="button" class="start-top" id="tapStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2Z"/></svg><span>Start chatting</span></button>
+        <p class="vow"><span>Stranger chats are never stored.</span> <span>No one is lord here.</span> <span>No one hears or watches you.</span> <b>Be 100% yourself.</b></p>
         <div class="doors">
           <article class="door door-chithi">
             <button type="button" class="door-letter" id="doorLetter" aria-label="Read the most loved chithi"></button>
@@ -83,19 +86,13 @@
           </article>
         <section class="chithi-home" id="chithiHome" data-nosnippet aria-labelledby="chHomeTitle">
             <div class="ch-home-head">
-              <h2 id="chHomeTitle">Latest chithi</h2>
-              <button type="button" class="link-btn" data-nav="chithi">All</button>
+              <h2 id="chHomeTitle">Chithis</h2>
+              <button type="button" class="link-btn" data-nav="chithi">See all</button>
             </div>
             <div class="ch-home-row" id="chHomeRow"></div>
           </section>
-          <button type="button" class="door door-voice" id="doorVoice" data-nav="talk"><canvas id="homeScene" aria-hidden="true"></canvas><span class="door-name">Voice</span></button>
+          <button type="button" class="door door-voice" id="doorVoice" data-nav="talk"><canvas id="homeScene" aria-hidden="true"></canvas><span class="door-name">Voice<small>Talk with someone from BUET, BracU? or your uni.</small></span></button>
         </div>
-        <nav class="side-links" aria-label="More">
-          <button type="button" data-nav="campus">Campus</button>
-          <button type="button" data-nav="rooms">Rooms</button>
-          <button type="button" data-nav="games">Games</button>
-          <button type="button" data-nav="support">Feeling low?</button>
-        </nav>
       </section>
 
       <section class="forms">
@@ -110,8 +107,8 @@
             <div class="identity">
               <button type="button" class="face md face-btn" id="guestFace" aria-label="Choose your avatar"></button>
               <div class="name-field">
-                <label for="guestNameInput">What should people call you?</label>
-                <input class="field" id="guestNameInput" maxlength="20" placeholder="Your name (optional)" autocomplete="nickname">
+                <label for="guestNameInput">Name</label>
+                <input class="field" id="guestNameInput" maxlength="20" placeholder="Your name" autocomplete="nickname">
               </div>
             </div>
             <p class="field-hint" id="guestHint"></p>
@@ -146,7 +143,7 @@
 
         <form id="startForm" class="panel-card" autocomplete="off">
           <div class="section">
-            <div class="field-label">I am <span class="opt">(optional)</span></div>
+            <div class="field-label">I am</div>
             <div class="seg" id="genderSeg" data-allow-empty>
               <button type="button" data-v="male">Male</button>
               <button type="button" data-v="female">Female</button>
@@ -158,7 +155,7 @@
             <div class="seg look-seg" id="matchSeg">
               <button type="button" data-v="male">Male</button>
               <button type="button" data-v="female">Female</button>
-              <button type="button" data-v="anyone">Anyone</button>
+              <button type="button" data-v="anyone">Anyone alive</button>
               <button type="button" data-v="strict-female" class="strict">Strictly female</button>
             </div>
             <p class="seg-hint" id="matchHint" hidden></p>
@@ -169,7 +166,7 @@
             <input type="checkbox" id="agree" hidden checked>
             <button class="btn primary big" id="startBtn" type="submit">Start chatting</button>
             <p class="error" id="homeError" role="alert"></p>
-            <details class="more-opts" id="moreOpts"><summary>More options</summary>
+            <details class="more-opts" id="moreOpts"><summary>More</summary>
             <div class="interests-block">
               <button type="button" class="i-toggle" id="iToggle" aria-expanded="false" aria-controls="ichips">
                 <span class="field-label">Interests</span>
@@ -180,9 +177,9 @@
               <div class="ichips" id="ichips" hidden><button type="button" class="ichip" data-i="movies" aria-pressed="false">movies</button><button type="button" class="ichip" data-i="music" aria-pressed="false">music</button><button type="button" class="ichip" data-i="engineering" aria-pressed="false">engineering</button><button type="button" class="ichip" data-i="anime" aria-pressed="false">anime</button><button type="button" class="ichip" data-i="books" aria-pressed="false">books</button><button type="button" class="ichip" data-i="travel" aria-pressed="false">travel</button><button type="button" class="ichip" data-i="food" aria-pressed="false">food</button><button type="button" class="ichip" data-i="photography" aria-pressed="false">photography</button><button type="button" class="ichip" data-i="art" aria-pressed="false">art</button><button type="button" class="ichip" data-i="fitness" aria-pressed="false">fitness</button><button type="button" class="ichip" data-i="study" aria-pressed="false">study</button><button type="button" class="ichip" data-i="business" aria-pressed="false">business</button><button type="button" class="ichip" data-i="technology" aria-pressed="false">technology</button><button type="button" class="ichip" data-i="fashion" aria-pressed="false">fashion</button><button type="button" class="ichip" data-i="poetry" aria-pressed="false">poetry</button><button type="button" class="ichip" data-i="cars" aria-pressed="false">cars</button><button type="button" class="ichip" data-i="history" aria-pressed="false">history</button><button type="button" class="ichip" data-i="singing" aria-pressed="false">singing</button></div>
             </div>
             <div class="about-row">
-            <label class="mini-field"><span>Age <span class="opt">(optional)</span></span>
-              <input class="field" id="ageInput" type="number" inputmode="numeric" min="18" max="99" placeholder="18+"></label>
-            <label class="mini-field"><span>City <span class="opt">(optional)</span></span>
+            <label class="mini-field"><span>Age</span>
+              <input class="field" id="ageInput" type="number" inputmode="numeric" min="18" max="99" placeholder=""></label>
+            <label class="mini-field"><span>City</span>
               <select class="field" id="cityInput"><option value="">Choose city</option><option value="Dhaka">Dhaka</option><option value="Chattogram">Chattogram</option><option value="Sylhet">Sylhet</option><option value="Rajshahi">Rajshahi</option><option value="Khulna">Khulna</option><option value="Barishal">Barishal</option><option value="Rangpur">Rangpur</option><option value="Mymensingh">Mymensingh</option><option value="Cumilla">Cumilla</option><option value="Gazipur">Gazipur</option><option value="Narayanganj">Narayanganj</option><option value="Bogura">Bogura</option><option value="Dinajpur">Dinajpur</option><option value="Cox&#39;s Bazar">Cox&#39;s Bazar</option><option value="Jashore">Jashore</option><option value="Outside Bangladesh">Outside Bangladesh</option></select></label>
           </div>
             <div class="about-row">
@@ -197,7 +194,7 @@
               <select class="field" id="moodInput"><option value="">Not set</option><option value="exploring">Exploring</option><option value="shy">Shy</option><option value="wild">Wild</option><option value="calm">Calm</option><option value="introvert">Introvert</option><option value="outgoing">Outgoing</option><option value="__custom">Write my own…</option></select></label>
             <input class="field mood-custom" id="moodCustom" maxlength="24" placeholder="Describe yourself in a few words" hidden>
             </div>
-            <div class="field-label">Who comes first</div>
+            <div class="field-label">Priority match</div>
             <div class="seg" id="placeSeg" data-allow-empty>
               <button type="button" data-v="bd">Bangladesh</button>
               <button type="button" data-v="city">My city</button>
@@ -210,8 +207,7 @@
       </section>
       <section class="home-more" aria-label="Ochenaa today">
         <div class="home-stats">
-        <details class="who-here" id="todayBox">
-          <summary class="today-title" id="whoTitle">Today</summary>
+        <div class="who-here" id="todayBox">
           <div class="ring-wrap">
             <svg class="gender-ring" viewBox="0 0 120 120" role="img" aria-labelledby="ringLabel" id="genderRing">
               <title id="ringLabel">Girls and boys online</title>
@@ -227,28 +223,27 @@
             <div class="gl unsaid"><dt><i></i>Not said</dt><dd><b id="gUnsaid">0</b></dd></div>
           </dl>
           <div class="who-facts">
-            <p><b id="girlChance">—</b><span>next match is a girl</span></p>
+            <p><b id="girlChance">—</b><span>match is a girl</span></p>
             <p><b id="avgChat">—</b><span>average chat</span></p>
           </div>
           <dl class="stats" aria-label="Ochenaa so far">
-          <div><dt>Online now</dt><dd id="stOnline">—</dd></div>
+          <div><dt>Total visits</dt><dd id="stVisits">—</dd></div>
           <div><dt>People so far</dt><dd id="stVisitors">—</dd></div>
           <div><dt>Strangers met</dt><dd id="stMatches">—</dd></div>
         </dl>
-
-        </details>
+        </div>
         </div>
       </section>
     </div>
 
     <section class="board" id="board" aria-labelledby="boardTitle">
       <button type="button" class="board-toggle" id="boardToggle" aria-expanded="false" aria-controls="boardBody">
-        <span class="bt-text"><b>Online now</b><small id="boardSummary"></small></span>
+        <span class="bt-text"><b>Online</b><small id="boardSummary"></small></span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5z"/></svg>
       </button>
       <div class="board-body" id="boardBody" hidden>
       <div class="board-head">
-        <h2 id="boardTitle" class="sr-only">Online now</h2>
+        <h2 id="boardTitle" class="sr-only">Online</h2>
         <p class="board-sub">Tap someone to chat.</p>
       </div>
       <div class="board-chart" id="boardChart" role="img" aria-label="Who is online">
@@ -266,6 +261,7 @@
         <button type="button" data-f="female" aria-pressed="false">Girls</button>
         <button type="button" data-f="male" aria-pressed="false">Boys</button>
       </div>
+      <label class="switch board-hide"><input type="checkbox" id="boardListed" checked><span class="slider"></span><span>Show me here</span></label>
       <div class="people" id="people"></div>
       <div class="board-empty" id="boardEmpty" hidden>
         <b>No one else is showing right now</b>
@@ -288,8 +284,8 @@
         <ul>
           <li>Ochenaa pairs you with a random person. Every conversation starts in text.</li>
           <li>Calls, video, photos and links need the other person's permission.</li>
-          <li>Join voice and video rooms, play Truth or Dare, and keep friends.</li>
-          <li>Stranger chats are never stored.</li>
+          <li>Play small games together, join voice and video rooms, and keep friends.</li>
+          <li>Stranger chats are never stored. No one is lord here. No one hears or watches you. Be 100% yourself.</li>
         </ul>
       </details>
 
@@ -297,9 +293,9 @@
         <summary>Get started in 4 steps</summary>
         <ol>
           <li>Type the name you want people to see, and if you like, your age and city. Tap the animal next to your name to choose your avatar. Come as a guest, or make an account to keep friends.</li>
-          <li>Pick who you're <b>Looking for</b>: Male, Female or Anyone. If no one like that is online, you'll meet anyone after a few seconds. <b>Strictly female</b> only ever matches you with girls, so you may wait longer.</li>
-          <li>Pick up to 5 interests, a chat language and a mood. People who share them are matched with you first.</li>
-          <li>The ring at the top shows how many girls and boys are online, your chance of meeting a girl next, and how long strangers talk on average.</li>
+          <li>Pick who you're <b>Looking for</b>: Male, Female or Anyone alive. If no one like that is online, you'll meet anyone after a few seconds. <b>Strictly female</b> only ever matches you with girls, so you may wait longer.</li>
+          <li>Open <b>More</b> for interests, age, city, university, MBTI and <b>Priority match</b>. People who fit are matched with you first.</li>
+          <li>The ring at the top shows how many girls and boys are online, the chance that your match is a girl, and how long strangers talk on average.</li>
           <li>Tap <b>Start chatting</b>. Ochenaa finds someone and opens a text chat.</li>
         </ol>
       </details>
@@ -307,11 +303,11 @@
       <details>
         <summary>Chatting with a stranger</summary>
         <ul>
-          <li>Type in the box at the bottom and tap send, or press Enter. Press Shift and Enter for a new line.</li>
+          <li>Type in the box at the bottom and tap send, or press Enter. The keyboard stays open. Press Shift and Enter for a new line. With an empty box, the button sends a thumbs up.</li>
           <li>Long chats scroll inside the chat window, and the typing box stays in place. If new messages arrive while you're reading older ones, tap <b>New messages</b> to jump down.</li>
           <li><b>Swipe a message to the right</b> to reply to it. You can also tap a message for <b>Reply</b>, <b>Copy</b>, <b>Edit</b> (your own, for 10 minutes) or <b>Unsend</b>.</li>
           <li>Under each of your messages, <b>one dot</b> means sent and <b>two dots</b> mean they've seen it.</li>
-          <li>Tap the smiley next to the typing box for <b>emoji</b> and <b>stickers</b>. Your recently used emoji appear first.</li>
+          <li>Tap the smiley inside the typing box for <b>emoji</b> and <b>stickers</b>. Your recently used emoji appear first.</li>
           <li>Style your text: <code>*bold*</code>, <code>_italic_</code>, <code>~strike~</code> and <code>`code`</code>.</li>
           <li>Tap their message to react (love, haha, wow, like) or reply to it. Double-tap to send a quick love.</li>
           <li>Not sure what to say? Tap one of the suggested openers above the typing box.</li>
@@ -339,10 +335,10 @@
           <li><b>Vanish mode:</b> tap <b>+</b>, then <b>Vanish mode</b>. New messages disappear for both of you 30 seconds after they're sent. Either of you can turn it off.</li>
           <li><b>Nudge:</b> gently shakes the other person's screen (and vibrates their phone) to get their attention. Once every few seconds at most.</li>
           <li><b>Voice typing:</b> speak and Ochenaa types it into the box for you. It works in Chrome and Edge, and listens in Bangla if you chose Bangla as your chat language.</li>
-          <li><b>Live typing:</b> the other person sees your words letter by letter as you type, and you see theirs. Turn it off in Settings if you'd rather they only see what you send.</li>
-          <li><b>Hi:</b> Ochenaa says hi for you as soon as you're connected. You can turn this off in Settings.</li>
+          <li><b>Live typing:</b> the other person sees your words letter by letter as you type, and you see theirs. Turn it off in the chat menu or in Settings, and both of you see only the typing dots.</li>
+          <li><b>Hi:</b> one tap says hi when a chat starts.</li>
           <li><b>Reactions:</b> tap a message to react with love, fire, like or angry. Double-tap for love.</li>
-          <li><b>Export:</b> tap <b>⋮</b> (or <b>≡</b> on a computer), then <b>Export chat</b>. You get the whole conversation as one long picture; very long chats are split into parts.</li>
+          <li><b>Export:</b> tap <b>⋮</b> (or <b>≡</b> on a computer), then <b>Export chat</b>. You get the whole conversation as one long picture; very long chats are split into parts. This is only for random chats, never for a friend's chat.</li>
           <li><b>During a call:</b> tap <b>Text</b> at the top of the call to shrink it into a bar and keep chatting. Video keeps playing in a small window; tap it, or <b>Open</b>, to go back.</li>
           <li><b>Share your screen:</b> in a video call on a computer, tap <b>Share screen</b>. Most phone browsers don't allow it.</li>
           <li>Press <b>Esc</b> on a computer to cancel a reply or an edit.</li>
@@ -352,7 +348,9 @@
       <details>
         <summary>Games and icebreakers</summary>
         <ul>
-          <li>Tap <b>+</b> in a chat: <b>Truth or Dare</b>, <b>Icebreaker</b>, <b>Would you rather</b> and <b>Two truths and a lie</b>.</li>
+          <li>Tap the game button at the top of a chat. A game starts only when the other person says yes.</li>
+          <li><b>Rickshaw race:</b> left, right, left, right for 20 seconds. <b>Catch the kite:</b> tap the kites, leave the crows; the golden one counts three. <b>River race:</b> roll the dice; blue currents carry you up, whirlpools pull you back. <b>Don't wake Dadu:</b> hold to take pitha and let go before he looks. <b>Where is the chithi?</b> Hide it under a pot and bluff.</li>
+          <li>Talk games: <b>Truth or Dare</b>, <b>Would you rather</b>, <b>Two truths, a lie</b>, <b>Tic-tac-toe</b> and <b>Icebreaker</b>.</li>
           <li>In Two truths and a lie, one of you writes three things about yourself, one of them made up, and the other guesses which. Tap <b>Swap turns</b> to switch.</li>
           <li>Truth or Dare and Would you rather start when the other person agrees. You can always skip a dare.</li>
           <li>Icebreaker shows the same question to both of you. Tap <b>Another question</b> for a new one.</li>
@@ -360,24 +358,27 @@
       </details>
 
       <details>
-        <summary>Online now: ask someone directly</summary>
+        <summary>Online: ask someone directly</summary>
         <ul>
           <li>The home page and the search screen show how many people are free, searching, chatting or in rooms, and who they are.</li>
           <li>Tap a person to ask them to chat. They see a pop-up and can choose <b>Chat now</b> or <b>Not now</b>. You can ask the same person up to 5 times.</li>
           <li>People who are already chatting look a little faded. You can still ask them.</li>
           <li>If they're already chatting, they can choose <b>Switch now</b> to move to you straight away, or <b>Talk next</b> to be connected to you as soon as their current chat ends.</li>
-          <li>Don't want to appear in the list? Switch off <b>Show me online</b> on the home page.</li>
+          <li>Don't want to appear in the list? Switch off <b>Show me here</b> above the list, or <b>Show me online</b> in Settings. Then nobody can tap you to chat.</li>
+          <li>After a chat ends, neither of you is shown in the list for 5 minutes.</li>
         </ul>
       </details>
 
       <details>
         <summary>Adding friends</summary>
         <ul>
-          <li>Liked talking to someone? Tap the <b>add friend</b> button (a person with a plus) at the top of the chat.</li>
+          <li>Liked talking to someone? Open the chat menu and tap <b>Add friend</b>.</li>
           <li>If they add you too, you become friends. You both need an account for this.</li>
-          <li>Open <b>Friends</b> to see who's online and continue your saved chat anytime. Removing a friend deletes the chat for both of you.</li>
-          <li>Sort your friends into <b>Best friend</b>, <b>Bestie</b>, <b>Liked</b> or <b>Friend</b>: open a chat with them and choose a category at the top. Use the tabs on the Friends page to see one group at a time. Only you see your categories.</li>
-          <li>Tap <b>Export</b> in a friend's chat to save your whole conversation as a file, to keep the memory.</li>
+          <li>Open <b>Friends</b> to see who's online and continue the chat anytime. Calls, video, photos, voice messages and links are allowed between friends without asking, and you see each other's words letter by letter.</li>
+          <li>In the friend's chat menu, choose <b>Permanent</b> (words stay until one of you deletes them) or <b>Disappearing</b> (words go a minute after they are read). Photos, videos and voice messages are never stored in either, so your friend has to be online to get one.</li>
+          <li><b>Delete this chat</b> clears it for you or for both of you. Removing a friend deletes the chat for both.</li>
+          <li>A friend's chat cannot be exported or copied. Screenshots are not welcome there: the words blur when the window is not in front, and your friend is told if a screenshot key is pressed. No website can fully stop a phone from taking one.</li>
+          <li>Sort your friends into <b>Best friend</b>, <b>Bestie</b>, <b>Liked</b> or <b>Friend</b>: open their chat menu and choose under <b>Keep them under</b>. Use the tabs on the Friends page to see one group at a time. Only you see your categories.</li>
         </ul>
       </details>
 
@@ -393,12 +394,11 @@
       </details>
 
       <details>
-        <summary>Spaces: Liberal++, Suvro, Radio and Games</summary>
+        <summary>Spaces</summary>
         <ul>
           <li>Open <b>Spaces</b> in the tab bar. Each space has its own <b>Chat 1:1</b> (you only meet people in that space) and its own rooms.</li>
           <li><b>Liberal++</b> is the adults-only corner: bold, flirty talk between consenting grown-ups, and open-minded talk without judgement.</li>
-          <li>Liberal++ is 18+. You confirm your age and the rules before going in. Calls, photos and links still need permission, and Report works the same way.</li>
-          <li><b>Suvro zone</b> is for clean, friendly talk: no sexting or vulgar talk, and rude words are hidden automatically.</li>
+          <li>Liberal++ and Adulting are for adults. You confirm your age and the rules before going in. Calls, photos and links still need permission, and Report works the same way.</li>
           <li><b>Radio</b> plays live stations from Bangladesh and around the world. A small player stays at the bottom while you browse; it pauses during calls.</li>
           <li><b>Games</b> has a daily-style word guess, tic-tac-toe against the computer, and a memory game. They work offline and nothing is sent anywhere.</li>
         </ul>
@@ -410,7 +410,7 @@
           <li>Make an account and you get your own link, such as ochenaa.com/@yourname. Anyone who opens it can write to you, and letters stay in your inbox until you delete them.</li>
           <li>To write, pick a paper, a pen, a stamp and a feeling, and choose a nickname. The reader never sees the nickname. Only the founder can, and only when a letter is reported.</li>
           <li>After you write back to a letter from your link, you can share it with your answer on a photo card, in your Facebook story or on the wall. The writer stays unnamed.</li>
-          <li>Tap <b>Photo card</b> in your inbox for a card that asks for a letter or for a chat. Your chat link works after you switch on <b>Chat with me link</b>.</li>
+          <li>Tap <b>Photo card</b> in your inbox for a card that asks for a letter or for a chat. Pick the words on it, or type your own. Your chat link works after you switch on <b>Chat with me link</b>.</li>
           <li>Letters for everyone stay on the wall for 7 days. A letter reported by 3 people is hidden.</li>
         </ul>
       </details>
@@ -418,7 +418,7 @@
       <details>
         <summary>Feeling down? Ask for someone to talk to</summary>
         <ul>
-          <li>Tap <b>Feeling low?</b> on the home page, or <b>Feeling down</b> in Spaces. Choose lonely, low, or thinking about suicide, then tap <b>Talk to someone now</b>.</li>
+          <li>Open <b>Spaces</b> and tap <b>Feeling down</b>. Choose lonely, low, or thinking about suicide, then tap <b>Talk to someone now</b>.</li>
           <li>Everyone online gets an alert without your name. The first person who taps <b>I can listen</b> is connected with you in a normal chat.</li>
           <li>If you might be in danger, call <b>999</b>. <b>Kaan Pete Roi</b> (09612-119911, 3 pm to 3 am) has trained listeners who help for free.</li>
           <li>If you answer someone: listen more than you talk, don't judge, and gently share those numbers if they mention suicide.</li>
@@ -431,7 +431,7 @@
           <li><b>Dislike</b> skips the person, and Ochenaa won't match the two of you again for 5 minutes. They aren't told why.</li>
           <li><b>Report</b> anyone who is rude, hateful, threatening, or sexual without your consent. Anyone reported by 5 different people is blocked for 15 minutes.</li>
           <li>Never share your phone number, address, passwords or money details with strangers.</li>
-          <li>You must be 18 or older to use Ochenaa. Read the full <a href="/privacy">privacy and rules</a>.</li>
+          <li>Read the full <a href="/privacy">privacy and rules</a>.</li>
         </ul>
       </details>
 
@@ -446,17 +446,17 @@
       <details>
         <summary>Settings</summary>
         <ul>
-          <li>Tap the gear in the top bar to choose a theme (Auto, Light, Dark, Ochenaa Night, Rose or Ocean), the text size, sounds and which message sound and ringtone to use, vibration, alerts while Ochenaa is in the background, and suggested openers.</li>
+          <li>Tap the gear in the top bar to choose a theme (Ochenaa Night, six more dark ones, three light ones, or Auto), the text size, sounds and which message sound and ringtone to use, vibration, alerts while Ochenaa is in the background, and suggested openers.</li>
           <li><b>Noise cancellation</b> cleans up background noise and echo on calls and in rooms. Turn it off if you want to share music. <b>Mirror my own camera preview</b> shows you like a mirror, the way other calling apps do; the other person always sees you the right way round.</li>
           <li>To change how a chat looks, tap <b>≡</b> in the chat and pick a <b>Chat theme</b>.</li>
-          <li>You can also hide yourself from Online now there, and share an invite link to Ochenaa with friends.</li>
+          <li>You can also hide yourself from the online list there, and share an invite link to Ochenaa with friends.</li>
         </ul>
       </details>
 
       <details>
         <summary>Put Ochenaa on your phone's home screen</summary>
         <ul>
-          <li>Open Settings and tap <b>Get the web app</b>. On Android it installs straight away.</li>
+          <li>Open Settings and tap <b>Get web app</b>. On Android it installs straight away.</li>
           <li><b>Android (Chrome):</b> or open the menu and tap <b>Add to Home screen</b> or <b>Install app</b>.</li>
           <li><b>iPhone (Safari):</b> tap the Share button, then <b>Add to Home Screen</b>.</li>
         </ul>
@@ -477,6 +477,7 @@
         </div>
         <span class="chat-timer" id="chatTimer" hidden></span>
         
+        <button type="button" class="round play-btn" id="playBtn" aria-label="Games" title="Games" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 6h9a5.5 5.5 0 0 1 5.3 6.9l-.9 3.6a3 3 0 0 1-5.2 1.2L14.3 16H9.7l-1.4 1.7a3 3 0 0 1-5.2-1.2l-.9-3.6A5.5 5.5 0 0 1 7.5 6Zm.3 3v1.7H6.1v1.6h1.7V14h1.6v-1.7h1.7v-1.6H9.4V9H7.8Zm7.4 2.6a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm2.4-2.4a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z"/></svg></button>
         <button class="round sm ghost block-btn" id="blockBtn" type="button" aria-label="Block" title="Block" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2c1.8 0 3.5.6 4.8 1.7L5.7 16.8A8 8 0 0 1 12 4Zm0 16c-1.8 0-3.5-.6-4.8-1.7L18.3 7.2A8 8 0 0 1 12 20Z"/></svg></button>
         <button class="round video-btn" id="videoBtn" type="button" aria-label="Video call" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg>
@@ -510,75 +511,6 @@
         <button type="button" class="cm-open" id="cmOpen">Open</button>
         <button type="button" class="cm-hang" id="cmHang" aria-label="Hang up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.1.3-4.6.8v3.1c0 .4-.2.7-.6.9-1 .5-1.9 1.1-2.7 1.9a1 1 0 0 1-1.4 0L.3 13.3a1 1 0 0 1 0-1.4C3.3 9.1 7.5 7.5 12 7.5s8.7 1.6 11.7 4.4a1 1 0 0 1 0 1.4l-2.4 2.4a1 1 0 0 1-1.4 0c-.8-.8-1.7-1.4-2.7-1.9a1 1 0 0 1-.6-.9V9.8C15.1 9.3 13.6 9 12 9Z"/></svg></button>
       </div>
-      <section class="call-panel" id="callPanel" hidden data-call="">
-        <button type="button" class="call-min-btn" id="callMinBtn" aria-label="Minimise the call and keep texting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7.4 8.6 4.6 4.6 4.6-4.6L18 10l-6 6-6-6z"/></svg><span>Text</span></button>
-        <div class="video-stage" id="videoStage">
-          <video id="remoteVideo" playsinline autoplay></video>
-          <video id="localVideo" playsinline autoplay muted></video>
-          <div class="video-name" id="videoName"></div>
-        </div>
-        <div class="peers">
-          <div class="peer">
-            <div class="avatar you"><canvas id="youRing" width="320" height="320"></canvas><span class="face" id="youFace"></span></div>
-            <span class="peer-label">You</span>
-          </div>
-          <svg class="link" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
-            <path class="link-base" d="M0 20 H120"/>
-            <path class="link-wave" d="M0 20 Q10 4 20 20 T40 20 T60 20 T80 20 T100 20 T120 20"/>
-          </svg>
-          <div class="peer">
-            <div class="avatar stranger"><canvas id="strangerRing" width="320" height="320"></canvas><span class="face" id="callFace">?</span></div>
-            <span class="peer-label" id="callName">Stranger</span>
-          </div>
-        </div>
-        <div class="call-scene" id="callSceneBox" hidden>
-          <canvas id="callScene" aria-hidden="true"></canvas>
-          <b class="cs-name" id="csName"></b>
-          <span class="cs-role" id="csRole"></span>
-          <p class="cs-q" id="csQ" aria-live="polite"></p>
-          <div class="cs-row"><button type="button" class="vs-alt" id="csNext">Another question</button><button type="button" class="vs-alt" id="csMore" aria-pressed="false">Stay longer</button></div>
-        </div>
-        <p class="status" id="callStatus"></p>
-        <p class="call-sub" id="callSub"></p>
-        <p class="timer" id="timer">00:00</p>
-        <div class="call-controls">
-          <div class="cc" data-show="incoming">
-            <button class="round accept" id="acceptBtn" type="button" aria-labelledby="acceptL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg></button>
-            <span id="acceptL">Accept</span>
-          </div>
-          <div class="cc" data-show="active">
-            <button class="round mute" id="muteBtn" type="button" aria-pressed="false" aria-labelledby="muteLabel">
-              <svg class="ic-mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
-              <svg class="ic-mic-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12h-2a5 5 0 0 1-.6 2.4l1.5 1.5A7 7 0 0 0 19 12Zm-4-.2V6a3 3 0 0 0-5.9-.8L15 11.8ZM4.3 3 3 4.3l6 6V12a3 3 0 0 0 4.4 2.6l1.6 1.6A5 5 0 0 1 7 12H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 3.4-1.4l3.3 3.3 1.3-1.3Z"/></svg>
-            </button>
-            <span id="muteLabel">Mute</span>
-          </div>
-          <div class="cc" data-show="active">
-            <button class="round speaker" id="speakerBtn" type="button" aria-pressed="true" aria-labelledby="spkL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4ZM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/></svg></button>
-            <span id="spkL">Speaker</span>
-          </div>
-          <div class="cc video-only" data-show="active connecting">
-            <button class="round cam" id="camBtn" type="button" aria-pressed="false" aria-labelledby="camL">
-              <svg class="ic-cam" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg>
-              <svg class="ic-cam-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.3 2 2 3.3 4.7 6H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h11c.4 0 .8-.1 1.1-.3l4.6 4.6 1.3-1.3L3.3 2ZM21 7l-4 2.5V8a2 2 0 0 0-2-2H9.8l11.2 11.2V7Z"/></svg>
-            </button>
-            <span id="camL">Camera</span>
-          </div>
-          <div class="cc video-only" data-show="active connecting">
-            <button class="round flip" id="flipBtn" type="button" aria-labelledby="flipL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5h-3.2L15 3H9L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-8 13a5 5 0 0 1-4.6-3H9l-2.5-3L4 15h1.3A7 7 0 0 0 12 20v-2Zm6.7-6A7 7 0 0 0 12 8v2a5 5 0 0 1 4.6 3H15l2.5 3 2.5-3h-1.3Z"/></svg></button>
-            <span id="flipL">Flip</span>
-          </div>
-          <div class="cc video-only share-cc" data-show="active">
-            <button class="round share" id="shareBtn" type="button" aria-pressed="false" aria-labelledby="shareL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 18a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2H0v2h24v-2h-4ZM4 6h16v10H4V6Zm9 7.5V11c-2.8 0-4.6.9-6 2.8.6-2.8 2.2-5.4 6-5.9V5.5l4 4-4 4Z"/></svg></button>
-            <span id="shareL">Share screen</span>
-          </div>
-          <div class="cc" data-show="incoming outgoing connecting active">
-            <button class="round hang" id="hangBtn" type="button" aria-labelledby="hangL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.1.3-4.6.8v3.1c0 .4-.2.7-.6.9-1 .5-1.9 1.1-2.7 1.8-.2.2-.4.3-.7.3s-.5-.1-.7-.3L.3 13.2a1 1 0 0 1 0-1.4C3.4 8.9 7.5 7 12 7s8.6 1.9 11.7 4.8a1 1 0 0 1 0 1.4l-2.4 2.4c-.2.2-.4.3-.7.3s-.5-.1-.7-.3c-.8-.7-1.7-1.3-2.7-1.8-.4-.2-.6-.5-.6-.9V9.8C15.1 9.3 13.6 9 12 9Z"/></svg></button>
-            <span id="hangL">Hang up</span>
-          </div>
-        </div>
-      </section>
-
       <section class="chatbox">
         <div class="messages-wrap">
           <div class="messages" id="messages" aria-live="polite"></div>
@@ -604,19 +536,19 @@
           <button type="button" class="round sm ghost" id="recCancel" aria-label="Cancel recording"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6L19 6.4 17.6 5 12 10.6 6.4 5Z"/></svg></button>
           <button type="button" class="round sm send-rec" id="recSend" aria-label="Send voice message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
         </div>
-        <form class="composer" id="composer" autocomplete="off">
-          <button type="button" class="round sm ghost" id="plusBtn" aria-label="More: photos, links and games" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
-          </button>
-          <button type="button" class="round sm ghost" id="emojiBtn" aria-label="Emoji and stickers" aria-expanded="false" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM12 17.5a5.5 5.5 0 0 0 5.1-3.5H6.9a5.5 5.5 0 0 0 5.1 3.5Z"/></svg>
-          </button>
-          <textarea id="msgInput" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" disabled></textarea>
-          <button type="button" class="round sm ghost" id="voiceBtn" aria-label="Record voice message" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
-          </button>
-          <button class="btn primary send" id="sendBtn" type="submit" disabled aria-label="Send">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg>
+        <form class="composer cx" id="composer" autocomplete="off">
+          <div class="cx-left">
+            <button type="button" class="cx-b" id="plusBtn" aria-label="More" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg></button>
+            <button type="button" class="cx-b cx-fold" id="photoBtn" aria-label="Photo or video" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.200" y="4.200" width="17.600" height="15.600" rx="4.200"/><circle cx="8.700" cy="9.300" r="1.600"/><path d="m3.8 16.8 4.5-4.3a1.8 1.8 0 0 1 2.4 0l2.3 2.1 1.7-1.6a1.8 1.8 0 0 1 2.5 0l3.4 3.3"/></svg></button>
+            <button type="button" class="cx-b cx-fold" id="voiceBtn" aria-label="Voice message" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.600" y="2.800" width="6.800" height="11.600" rx="3.400"/><path d="M5.2 11.4a6.8 6.8 0 0 0 13.6 0M12 18.2v3"/></svg></button>
+          </div>
+          <div class="cx-pill">
+            <textarea id="msgInput" rows="1" maxlength="1000" placeholder="Message" enterkeyhint="send" aria-label="Message" disabled></textarea>
+            <button type="button" id="emojiBtn" aria-label="Emoji and stickers" aria-expanded="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.3 14.2a4.3 4.3 0 0 0 7.4 0"/><path d="M9 9.3v.01M15 9.3v.01"/></svg></button>
+          </div>
+          <button class="cx-send" id="sendBtn" type="submit" disabled aria-label="Send a like">
+            <svg class="ic-like" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 10.8c0-.7.6-1.3 1.3-1.3h2.3c.7 0 1.3.6 1.3 1.3v8.1c0 .7-.6 1.3-1.3 1.3H3.9c-.7 0-1.3-.6-1.3-1.3v-8.1Zm6.5.1c0-.5.2-1 .5-1.4 1.5-1.9 2.5-3.8 2.8-5.9.1-.9.9-1.5 1.8-1.4 1.5.2 2.3 1.5 2.3 3.1 0 1.1-.3 2.2-.7 3.2h3.5c1.4 0 2.4 1.3 2.1 2.6l-1.5 6.7c-.3 1.4-1.6 2.4-3 2.4h-4.3c-1.3 0-2.5-.5-3.4-1.4l-.1-7.9Z"/></svg>
+            <svg class="ic-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.3 4.7c-.4-1.3.9-2.4 2.1-1.8l15.3 7.5c1.3.7 1.3 2.5 0 3.2L5.4 21.1c-1.2.6-2.5-.5-2.1-1.8l1.8-5.6 7.3-1.1c.7-.1.7-1.1 0-1.2L5.1 10.3 3.3 4.7Z"/></svg>
           </button>
           <input type="file" id="fileInput" accept="image/*,video/*" hidden>
         </form>
@@ -624,6 +556,78 @@
       </section>
     </div>
   </main>
+
+  <!-- ================= CALL: above every screen ================= -->
+      <section class="call-panel" id="callPanel" hidden data-call="">
+    <div class="face call-face" id="callFaceBig" aria-hidden="true"></div>
+    <button type="button" class="call-min-btn" id="callMinBtn" aria-label="Minimise the call and keep texting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7.4 8.6 4.6 4.6 4.6-4.6L18 10l-6 6-6-6z"/></svg><span>Text</span></button>
+    <div class="video-stage" id="videoStage">
+      <canvas id="videoBack" width="48" height="48" aria-hidden="true"></canvas>
+      <video id="remoteVideo" playsinline autoplay></video>
+      <video id="localVideo" playsinline autoplay muted></video>
+      <div class="video-name" id="videoName"></div>
+    </div>
+    <div class="peers">
+      <div class="peer">
+        <div class="avatar you"><canvas id="youRing" width="320" height="320"></canvas><span class="face" id="youFace"></span></div>
+        <span class="peer-label">You</span>
+      </div>
+      <svg class="link" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
+        <path class="link-base" d="M0 20 H120"/>
+        <path class="link-wave" d="M0 20 Q10 4 20 20 T40 20 T60 20 T80 20 T100 20 T120 20"/>
+      </svg>
+      <div class="peer">
+        <div class="avatar stranger"><canvas id="strangerRing" width="320" height="320"></canvas><span class="face" id="callFace">?</span></div>
+        <span class="peer-label" id="callName">Stranger</span>
+      </div>
+    </div>
+    <div class="call-scene" id="callSceneBox" hidden>
+      <canvas id="callScene" aria-hidden="true"></canvas>
+      <b class="cs-name" id="csName"></b>
+      <span class="cs-role" id="csRole"></span>
+      <p class="cs-q" id="csQ" aria-live="polite"></p>
+      <div class="cs-row"><button type="button" class="vs-alt" id="csNext">Another question</button><button type="button" class="vs-alt" id="csMore" aria-pressed="false">Stay longer</button></div>
+    </div>
+    <p class="status" id="callStatus"></p>
+    <p class="call-sub" id="callSub"></p>
+    <p class="timer" id="timer">00:00</p>
+    <div class="call-controls">
+      <div class="cc" data-show="incoming">
+        <button class="round accept" id="acceptBtn" type="button" aria-labelledby="acceptL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg></button>
+        <span id="acceptL">Accept</span>
+      </div>
+      <div class="cc" data-show="active">
+        <button class="round mute" id="muteBtn" type="button" aria-pressed="false" aria-labelledby="muteLabel">
+          <svg class="ic-mic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+          <svg class="ic-mic-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12h-2a5 5 0 0 1-.6 2.4l1.5 1.5A7 7 0 0 0 19 12Zm-4-.2V6a3 3 0 0 0-5.9-.8L15 11.8ZM4.3 3 3 4.3l6 6V12a3 3 0 0 0 4.4 2.6l1.6 1.6A5 5 0 0 1 7 12H5a7 7 0 0 0 6 6.9V21h2v-2.1a7 7 0 0 0 3.4-1.4l3.3 3.3 1.3-1.3Z"/></svg>
+        </button>
+        <span id="muteLabel">Mute</span>
+      </div>
+      <div class="cc" data-show="active">
+        <button class="round speaker" id="speakerBtn" type="button" aria-pressed="true" aria-labelledby="spkL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4ZM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6Z"/></svg></button>
+        <span id="spkL">Speaker</span>
+      </div>
+      <div class="cc video-only" data-show="active connecting">
+        <button class="round cam" id="camBtn" type="button" aria-pressed="false" aria-labelledby="camL">
+          <svg class="ic-cam" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></svg>
+          <svg class="ic-cam-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.3 2 2 3.3 4.7 6H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h11c.4 0 .8-.1 1.1-.3l4.6 4.6 1.3-1.3L3.3 2ZM21 7l-4 2.5V8a2 2 0 0 0-2-2H9.8l11.2 11.2V7Z"/></svg>
+        </button>
+        <span id="camL">Camera</span>
+      </div>
+      <div class="cc video-only" data-show="active connecting">
+        <button class="round flip" id="flipBtn" type="button" aria-labelledby="flipL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5h-3.2L15 3H9L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-8 13a5 5 0 0 1-4.6-3H9l-2.5-3L4 15h1.3A7 7 0 0 0 12 20v-2Zm6.7-6A7 7 0 0 0 12 8v2a5 5 0 0 1 4.6 3H15l2.5 3 2.5-3h-1.3Z"/></svg></button>
+        <span id="flipL">Flip</span>
+      </div>
+      <div class="cc video-only share-cc" data-show="active">
+        <button class="round share" id="shareBtn" type="button" aria-pressed="false" aria-labelledby="shareL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 18a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2H0v2h24v-2h-4ZM4 6h16v10H4V6Zm9 7.5V11c-2.8 0-4.6.9-6 2.8.6-2.8 2.2-5.4 6-5.9V5.5l4 4-4 4Z"/></svg></button>
+        <span id="shareL">Share screen</span>
+      </div>
+      <div class="cc" data-show="incoming outgoing connecting active">
+        <button class="round hang" id="hangBtn" type="button" aria-labelledby="hangL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.1.3-4.6.8v3.1c0 .4-.2.7-.6.9-1 .5-1.9 1.1-2.7 1.8-.2.2-.4.3-.7.3s-.5-.1-.7-.3L.3 13.2a1 1 0 0 1 0-1.4C3.4 8.9 7.5 7 12 7s8.6 1.9 11.7 4.8a1 1 0 0 1 0 1.4l-2.4 2.4c-.2.2-.4.3-.7.3s-.5-.1-.7-.3c-.8-.7-1.7-1.3-2.7-1.8-.4-.2-.6-.5-.6-.9V9.8C15.1 9.3 13.6 9 12 9Z"/></svg></button>
+        <span id="hangL">Hang up</span>
+      </div>
+    </div>
+  </section>
 
   <!-- ================= VOICE ROOMS ================= -->
   <main id="rooms" class="screen">
@@ -728,32 +732,6 @@
     </div>
   </main>
 
-  <!-- ================= SAVED CHAT WITH A FRIEND ================= -->
-  <main id="dm" class="screen">
-    <div class="page dm-page">
-      <section class="partner-bar dm-head">
-        <button type="button" class="round sm ghost" id="dmBack" aria-label="Back to friends"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.4 5 14 3.6 5.6 12l8.4 8.4 1.4-1.4L8.4 12z"/></svg></button>
-        <span class="face sm" id="dmFace"></span>
-        <div class="p-info">
-          <div class="p-name" id="dmName">Friend</div>
-          <div class="p-tags"><span class="tag" id="dmStatus">Offline</span></div>
-        </div>
-        <button type="button" class="link-btn" id="dmExport">Export</button>
-        <select class="label-pick" id="dmLabel" aria-label="Category"><option value="bestfriend">Best friend</option><option value="bestie">Bestie</option><option value="liked">Liked</option><option value="friend">Friend</option><option value="meet">Meet</option></select>
-        <button type="button" class="link-btn danger-link" id="dmRemove">Remove</button>
-      </section>
-      <section class="chatbox">
-        <div class="messages" id="dmMessages" aria-live="polite"></div>
-        <div class="typing" id="dmTyping"><span class="dots"><i></i><i></i><i></i></span><span id="dmTypingText">Typing…</span></div>
-        <form class="composer" id="dmComposer" autocomplete="off">
-          <input id="dmInput" type="text" maxlength="2000" placeholder="Write a message…">
-          <button class="btn primary send" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
-        </form>
-      </section>
-    </div>
-  </main>
-
-
   <!-- ================= CHITHI: open letters for 7 days ================= -->
   <main id="chithi" class="screen">
     <div class="page chithi-page">
@@ -843,7 +821,7 @@
             <button type="button" role="radio" data-v="both">Both</button>
           </div>
           <div class="vs-go">
-            <button type="button" class="vs-main" id="talkGo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11h-2Z"/></svg>Talk</button>
+            <button type="button" class="vs-main" id="talkGo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>Talk</button>
             <button type="button" class="vs-alt" id="talkText">Text instead</button>
           </div>
           <p class="talk-online" id="talkOnline"></p>
@@ -1004,11 +982,6 @@
           <p>Group voice and video.</p>
           <div class="sc-actions"><button type="button" class="btn primary" data-nav="rooms">Voice rooms</button><button type="button" class="btn soft" data-nav="vrooms">Video rooms</button></div>
         </article>
-        <article class="space-card sc-suvro">
-          <h3>Suvro zone</h3>
-          <p>Clean, friendly talk.</p>
-          <div class="sc-actions"><button type="button" class="btn primary" data-space-chat="suvro">Chat 1:1</button><button type="button" class="btn soft" data-nav="suvro">Rooms</button></div>
-        </article>
         <article class="space-card sc-support">
           <h3>Feeling down</h3>
           <p>Someone will listen.</p>
@@ -1123,7 +1096,7 @@
 
   <!-- mobile tab bar -->
   <nav class="bottom-nav" aria-label="Sections">
-    <button type="button" data-nav="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3 10.8V21h6.5v-6h5v6H21V10.800L12 3.2Z"/></svg><span>Home</span></button>
+    <button type="button" data-nav="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 3 10.8V21h6.5v-6h5v6H21V10.8L12 3.2Z"/></svg><span>Home</span></button>
     <button type="button" data-nav="chithi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm2 .4V18h14V6.4l-7 5.1-7-5.1ZM6.9 6 12 9.7 17.1 6H6.9Z"/></svg><span>Chithi</span><span class="nav-badge" data-letters hidden></span></button>
     <button type="button" data-nav="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><span>Voice</span></button>
     <button type="button" data-nav="meet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.3C1 8 3.4 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.6 0 6 3.5 4.5 7.2C19.5 16.4 12 21 12 21Z"/></svg><span>Meet</span></button>
@@ -1168,25 +1141,42 @@
         <button type="button" class="menu-item" id="attachBtn" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2ZM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5Z"/></svg><b>Photo or video</b></button>
         <button type="button" class="menu-item" id="linkItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 13.4a1 1 0 0 0 1.4 0l4-4a3 3 0 1 0-4.2-4.2l-1.5 1.5 1.4 1.4 1.5-1.5a1 1 0 0 1 1.4 1.4l-4 4a1 1 0 0 0 0 1.4Zm2.8-2.8a1 1 0 0 0-1.4 0l-4 4a3 3 0 1 0 4.2 4.2l1.5-1.5-1.4-1.4-1.5 1.5a1 1 0 0 1-1.4-1.4l4-4a1 1 0 0 0 0-1.4Z"/></svg><b>Link</b></button>
         <button type="button" class="menu-item" id="pollItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10h3v10H4Zm6.5 0V4h3v16h-3ZM17 20v-7h3v7h-3Z"/></svg><b>Poll</b></button>
-        <button type="button" class="menu-item" id="swapItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4V9h9V7H7V4Zm10 8v3H8v2h9v3l4-4-4-4Z"/></svg><b>Swap contacts</b></button>
-      </div>
-      <h4 class="plus-h">Games</h4>
-      <div class="menu-grid">
-        <button type="button" class="menu-item" id="todItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm3 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-4 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm-4 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm8 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/></svg><b>Truth or Dare</b></button>
-        <button type="button" class="menu-item" id="wyrItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H7.4l4.6 4.6V20h-2v-8.6L6 7.4V10H4V4Zm10 0h6v6h-2V7.4l-3.3 3.3-1.4-1.4L16.6 6H14V4Z"/></svg><b>Would you rather</b></button>
-        <button type="button" class="menu-item" id="ttlItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11v2H4zm0 6h11v2H4zm0 6h7v2H4zm13.6-1.4L20 18l-1.4 1.4L16.2 17l-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4 1.4-1.4 2.4 2.4 2.4-2.4L20 13.6z"/></svg><b>Two truths, a lie</b></button>
-        <button type="button" class="menu-item" id="tttItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2v5h4V3h2v5h5v2h-5v4h5v2h-5v5h-2v-5h-4v5H8v-5H3v-2h5v-4H3V8h5V3Zm2 7v4h4v-4h-4Z"/></svg><b>Tic-tac-toe</b></button>
-        <button type="button" class="menu-item" id="iceItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.9 4.6 4.4 8.1 9 9-4.6.9-8.1 4.4-9 9-.9-4.6-4.4-8.1-9-9 4.6-.9 8.1-4.4 9-9z"/></svg><b>Icebreaker</b></button>
+        <button type="button" class="menu-item" id="swapItem" data-only="random"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4 3 8l4 4V9h9V7H7V4Zm10 8v3H8v2h9v3l4-4-4-4Z"/></svg><b>Swap contacts</b></button>
       </div>
       <h4 class="plus-h">Chat</h4>
       <div class="menu-grid">
-        <button type="button" class="menu-item" id="vanishItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm1-13h-2v6l5 3 1-1.7-4-2.3Z"/></svg><b id="vanishLabel">Vanish mode</b></button>
+        <button type="button" class="menu-item" id="gamesItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 6h9a5.5 5.5 0 0 1 5.3 6.9l-.9 3.6a3 3 0 0 1-5.2 1.2L14.3 16H9.7l-1.4 1.7a3 3 0 0 1-5.2-1.2l-.9-3.6A5.5 5.5 0 0 1 7.5 6Zm.3 3v1.7H6.1v1.6h1.7V14h1.6v-1.7h1.7v-1.6H9.4V9H7.8Zm7.4 2.6a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm2.4-2.4a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z"/></svg><b>Games</b></button>
+        <button type="button" class="menu-item" id="vanishItem" data-only="random"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm1-13h-2v6l5 3 1-1.7-4-2.3Z"/></svg><b id="vanishLabel">Vanish mode</b></button>
         <button type="button" class="menu-item" id="nudgeItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 5.6 4.4 7.2 6 8.6 4.6 7 3Zm10 0-1.6 1.6L16.8 6l1.6-1.6L17 3ZM12 5a7 7 0 0 0-7 7v6l-2 2v1h18v-1l-2-2v-6a7 7 0 0 0-7-7Zm-2 17a2 2 0 0 0 4 0h-4Z"/></svg><b>Nudge</b></button>
         <button type="button" class="menu-item" id="dictateItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2ZM19 3h2v4h-2zM19 9h2v2h-2z"/></svg><b>Voice typing</b></button>
         <button type="button" class="menu-item" id="profileItem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"/></svg><b>My profile</b></button>
       </div>
       <button type="button" class="btn soft wide" id="plusClose">Close</button>
     </div>
+  </div>
+
+  <!-- games with the person you are talking to -->
+  <div class="sheet-backdrop" id="playSheet">
+    <div class="sheet play-sheet" role="dialog" aria-modal="true" aria-labelledby="playTitle">
+      <h3 id="playTitle">Play together</h3>
+      <div class="pg-list" id="playList"></div>
+      <h4 class="plus-h">Talk games</h4>
+      <div class="pg-talk">
+        <button type="button" id="todItem">Truth or Dare</button><button type="button" id="wyrItem">Would you rather</button><button type="button" id="ttlItem">Two truths, a lie</button><button type="button" id="tttItem">Tic-tac-toe</button><button type="button" id="iceItem">Icebreaker</button>
+      </div>
+      <button type="button" class="btn soft wide" id="playClose">Close</button>
+    </div>
+  </div>
+  <div class="playing" id="playing" role="dialog" aria-modal="true" aria-label="Game" hidden>
+    <div class="pl-head">
+      <div class="pl-side me"><span class="face sm" id="plMeFace"></span><span><small>You</small><b id="plMe">0</b></span></div>
+      <div class="pl-clock" id="plClock"></div>
+      <div class="pl-side them"><span><small id="plThemName"></small><b id="plThem">0</b></span><span class="face sm" id="plThemFace"></span></div>
+    </div>
+    <div class="pl-board" id="plBoard"></div>
+    <p class="pl-line" id="plLine" role="status"></p>
+    <div class="pl-ctl" id="plCtl"></div>
+    <button type="button" class="pl-quit" id="plQuit">Leave the game</button>
   </div>
 
   <!-- share a link -->
@@ -1276,7 +1266,13 @@
     <div class="sheet chat-menu" role="dialog" aria-modal="true" aria-labelledby="chatMenuTitle">
       <h3 id="chatMenuTitle">Chat menu</h3>
       
-      <section class="perm-bar in-menu">
+      <section class="fr-mode" data-only="friend">
+        <span class="mini-label">This chat is</span>
+        <div class="seg" id="dmModeSeg" role="radiogroup" aria-label="This chat is"><button type="button" role="radio" data-v="keep" aria-checked="true">Permanent</button><button type="button" role="radio" data-v="fade" aria-checked="false">Disappearing</button></div>
+        <p class="fr-note" id="dmModeNote"></p>
+        <label class="mini-field"><span>Keep them under</span><select class="field" id="dmLabel"><option value="bestfriend">Best friend</option><option value="bestie">Bestie</option><option value="liked">Liked</option><option value="friend">Friend</option><option value="meet">Meet match</option></select></label>
+      </section>
+      <section class="perm-bar in-menu" data-only="random">
         <label class="switch"><input type="checkbox" id="allowCalls"><span class="slider"></span><span>Allow voice calls</span></label>
         <label class="switch"><input type="checkbox" id="allowVideo"><span class="slider"></span><span>Allow video calls</span></label>
         <label class="switch"><input type="checkbox" id="allowMedia"><span class="slider"></span><span>Allow photos &amp; media</span></label>
@@ -1289,6 +1285,7 @@
           <span class="tp" id="tpLinks">Links</span>
         </div>
       </section>
+      <label class="switch live-row"><input type="checkbox" id="chatLive" checked><span class="slider"></span><span>Live texting, letter by letter</span></label>
       <div class="ctheme-block"><span class="mini-label">Chat theme</span>
         <div class="ctheme-grid" id="cthemeSeg" role="radiogroup" aria-label="Chat theme">
           <button type="button" role="radio" data-v="default" aria-label="Default"><i></i>Default</button>
@@ -1302,16 +1299,18 @@
         </div>
       </div>
       <div class="menu-actions">
-        <button type="button" class="menu-row" id="friendBtn" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4ZM6 10V7H4v3H1v2h3v3h2v-3h3v-2H6Z"/></svg><span><b>Add friend</b></span></button>
-        <button type="button" class="menu-row" id="exportChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3h2ZM5 19h14v2H5z"/></svg><span><b>Export chat</b><small>Save it as one long screenshot</small></span></button>
+        <button type="button" class="menu-row" data-only="random" id="friendBtn" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4ZM6 10V7H4v3H1v2h3v3h2v-3h3v-2H6Z"/></svg><span><b>Add friend</b></span></button>
+        <button type="button" class="menu-row" data-only="random" id="exportChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6L17 11l-5 5-5-5 1.4-1.4 3.6 3.6V3h2ZM5 19h14v2H5z"/></svg><span><b>Export chat</b><small>Save it as one long screenshot</small></span></button>
         <button type="button" class="menu-row" id="menuProfile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-8 2-8 5v1h16v-1c0-3-4-5-8-5Z"/></svg><span><b>Edit my profile</b><small>Name, avatar, age, city</small></span></button>
-        <button type="button" class="menu-row" id="menuDislike"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3H6c-.8 0-1.5.5-1.8 1.2l-3 7.1c-.1.2-.2.5-.2.7v2c0 1.1.9 2 2 2h6.3l-1 4.6v.3c0 .4.2.8.4 1.1L9.8 23l6.6-6.6c.4-.4.6-.9.6-1.4V5c0-1.1-.9-2-2-2Zm4 0h4v12h-4z"/></svg><span><b>Dislike and skip</b><small>You won't be matched again for 5 minutes</small></span></button>
-        <button type="button" class="menu-row" id="menuSnooze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 3.5 6.5 2.1 2 6.2l1.4 1.4 4.5-4.1ZM22 6.2l-4.5-4.1-1.4 1.4 4.5 4.1L22 6.2ZM12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 16a7 7 0 1 1 0-14 7 7 0 0 1 0 14Zm-3-9h3.6L9 15.2V17h6v-2h-3.6l3.6-4.2V9H9v2Z"/></svg><span><b>Snooze this person</b><small>Not matched again for 10 minutes</small></span></button>
-        <button type="button" class="menu-row" id="menuLetter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm2 .4V18h14V6.4l-7 5.1-7-5.1ZM6.9 6 12 9.7 17.1 6H6.9Z"/></svg><span><b>Write them a chithi</b></span></button>
-        <button type="button" class="menu-row danger" id="menuBlock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM4 12a8 8 0 0 1 12.900-6.300L5.700 16.900A8 8 0 0 1 4 12Zm8 8a8 8 0 0 1-4.900-1.700L18.300 7.100A8 8 0 0 1 12 20Z"/></svg><span><b>Block</b></span></button>
-        <button class="menu-row danger" id="reportBtn" type="button" disabled>
+        <button type="button" class="menu-row" data-only="random" id="menuDislike"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3H6c-.8 0-1.5.5-1.8 1.2l-3 7.1c-.1.2-.2.5-.2.7v2c0 1.1.9 2 2 2h6.3l-1 4.6v.3c0 .4.2.8.4 1.1L9.8 23l6.6-6.6c.4-.4.6-.9.6-1.4V5c0-1.1-.9-2-2-2Zm4 0h4v12h-4z"/></svg><span><b>Dislike and skip</b><small>You won't be matched again for 5 minutes</small></span></button>
+        <button type="button" class="menu-row" data-only="random" id="menuSnooze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 3.5 6.5 2.1 2 6.2l1.4 1.4 4.5-4.1ZM22 6.2l-4.5-4.1-1.4 1.4 4.5 4.1L22 6.2ZM12 4a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 16a7 7 0 1 1 0-14 7 7 0 0 1 0 14Zm-3-9h3.6L9 15.2V17h6v-2h-3.6l3.6-4.2V9H9v2Z"/></svg><span><b>Snooze this person</b><small>Not matched again for 10 minutes</small></span></button>
+        <button type="button" class="menu-row" data-only="random" id="menuLetter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Zm2 .4V18h14V6.4l-7 5.1-7-5.1ZM6.9 6 12 9.7 17.1 6H6.9Z"/></svg><span><b>Write them a chithi</b></span></button>
+        <button type="button" class="menu-row danger" data-only="random" id="menuBlock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM4 12a8 8 0 0 1 12.9-6.3L5.7 16.9A8 8 0 0 1 4 12Zm8 8a8 8 0 0 1-4.9-1.7L18.3 7.1A8 8 0 0 1 12 20Z"/></svg><span><b>Block</b></span></button>
+        <button class="menu-row danger" data-only="random" id="reportBtn" type="button" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h9l.4 2H20v9h-6l-.4-2H7v8H5Z"/></svg>Report
         </button>
+        <button type="button" class="menu-row danger" id="dmClear" data-only="friend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2ZM6 9h12l-1 11a2 2 0 0 1-2 1.9H9A2 2 0 0 1 7 20L6 9Z"/></svg><span><b>Delete this chat</b></span></button>
+        <button type="button" class="menu-row danger" id="dmRemove" data-only="friend"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4ZM1 10v2h8v-2H1Z"/></svg><span><b>Remove friend</b></span></button>
       </div>
       <button type="button" class="btn primary wide" id="chatMenuClose">Done</button>
     </div>
@@ -1351,7 +1350,7 @@
       <label class="mini-field"><span>Name</span><input class="field" id="pfName" maxlength="20" placeholder="Your name"></label>
       <div class="avatar-block" id="pfAvatarBlock" hidden><span class="mini-label">Avatar</span><div class="avatar-pick" id="avatarPick" role="radiogroup" aria-label="Avatar"></div></div>
       <div class="two-col">
-        <label class="mini-field"><span>Age</span><input class="field" id="pfAge" type="number" inputmode="numeric" min="18" max="99" placeholder="18+"></label>
+        <label class="mini-field"><span>Age</span><input class="field" id="pfAge" type="number" inputmode="numeric" min="18" max="99" placeholder=""></label>
         <label class="mini-field"><span>City</span><select class="field" id="pfCity"><option value="">Not shown</option><option value="Dhaka">Dhaka</option><option value="Chattogram">Chattogram</option><option value="Sylhet">Sylhet</option><option value="Rajshahi">Rajshahi</option><option value="Khulna">Khulna</option><option value="Barishal">Barishal</option><option value="Rangpur">Rangpur</option><option value="Mymensingh">Mymensingh</option><option value="Cumilla">Cumilla</option><option value="Gazipur">Gazipur</option><option value="Narayanganj">Narayanganj</option><option value="Bogura">Bogura</option><option value="Dinajpur">Dinajpur</option><option value="Cox&#39;s Bazar">Cox&#39;s Bazar</option><option value="Jashore">Jashore</option><option value="Outside Bangladesh">Outside Bangladesh</option></select></label>
       </div>
       <div class="two-col">
@@ -1402,7 +1401,7 @@
             <button type="button" role="tab" data-t="stamp" aria-selected="false">Stamp</button>
             <button type="button" role="tab" data-t="feel" aria-selected="false">About</button>
           </div>
-          <button type="button" class="paper-mic" id="chRec" aria-label="Speak it" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11h-2Z"/></svg><span id="chRecTime">Speak it</span></button>
+          <button type="button" class="paper-mic" id="chRec" aria-label="Speak it" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg><span id="chRecTime">Speak it</span></button>
         </div>
         <div class="tool-row" id="chPaper" data-tool="paper" role="radiogroup" aria-label="Paper"></div>
         <div class="tool-row" id="chPen" data-tool="pen" role="radiogroup" aria-label="Pen" hidden></div>
@@ -1448,7 +1447,7 @@
       <p id="cwState" role="status"></p>
       <button type="button" class="btn primary big" id="cwAsk">Ask to chat</button>
       <button type="button" class="btn soft big" id="cwWrite">Write a chithi</button>
-      <small>18 and over. <a href="/privacy">Privacy and rules</a></small>
+      <small><a href="/privacy">Privacy and rules</a></small>
     </div>
   </div>
   <!-- a picture with a few lines and your link -->
@@ -1457,6 +1456,8 @@
       <h3 id="cardTitle" hidden>Share your answer</h3>
       <div class="ios-seg" id="cardKind" role="tablist"><i class="ios-thumb" aria-hidden="true"></i><button type="button" role="tab" data-v="letter" aria-selected="true">Write me a chithi</button><button type="button" role="tab" data-v="chat" aria-selected="false">Chat with me</button></div>
       <div class="seg small card-size" id="cardSize" role="group" aria-label="Size"><button type="button" data-v="story" aria-pressed="true">Story</button><button type="button" data-v="post" aria-pressed="false">Post</button></div>
+      <div class="card-words" id="cardWords" role="group" aria-label="Words on the card"></div>
+      <input class="field" id="cardOwn" maxlength="90" placeholder="Type what the card should say" aria-label="Your own words" hidden>
       <div class="card-row" id="cardRow"></div>
       <button type="button" class="btn primary wide" id="cardFb">Facebook story</button>
       <div class="card-do"><button type="button" class="btn soft" id="cardCopy">Copy link</button><button type="button" class="btn soft" id="cardWall" hidden>Put it on the wall</button><button type="button" class="btn soft" id="cardShare">Share</button></div>
@@ -1538,12 +1539,17 @@
       <h4 class="set-h">Look</h4>
       <div class="set-block"><span class="set-title">Theme</span>
         <div class="theme-grid" id="themeSeg" role="group" aria-label="Theme">
-          <button type="button" data-v="system"><i class="sw-auto"></i>Auto</button>
-          <button type="button" data-v="light"><i class="sw-light"></i>Light</button>
-          <button type="button" data-v="dark"><i class="sw-dark"></i>Dark</button>
           <button type="button" data-v="ochena"><i class="sw-ochena"></i>Ochenaa Night</button>
+          <button type="button" data-v="midnight"><i class="sw-midnight"></i>Midnight</button>
+          <button type="button" data-v="dark"><i class="sw-dark"></i>Forest</button>
+          <button type="button" data-v="plum"><i class="sw-plum"></i>Plum</button>
+          <button type="button" data-v="ember"><i class="sw-ember"></i>Ember</button>
+          <button type="button" data-v="teal"><i class="sw-teal"></i>Deep sea</button>
+          <button type="button" data-v="black"><i class="sw-black"></i>Black</button>
+          <button type="button" data-v="light"><i class="sw-light"></i>Light</button>
           <button type="button" data-v="rose"><i class="sw-rose"></i>Rose</button>
           <button type="button" data-v="ocean"><i class="sw-ocean"></i>Ocean</button>
+          <button type="button" data-v="system"><i class="sw-auto"></i>Auto</button>
         </div>
       </div>
       <div class="set-row"><span>Text size</span><div class="seg small" id="sizeSeg"><button type="button" data-v="s">Small</button><button type="button" data-v="m">Normal</button><button type="button" data-v="l">Large</button></div></div>
@@ -1556,7 +1562,7 @@
       <h4 class="set-h">Chat and calls</h4>
       <label class="set-row switch"><span>Find the next person by itself</span><input type="checkbox" id="setAutoNext" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Letters from strangers</span><input type="checkbox" id="setLetters" checked><span class="slider"></span></label>
-      <label class="set-row switch"><span>Live typing</span><input type="checkbox" id="setLiveType" checked><span class="slider"></span></label>
+      <label class="set-row switch"><span>Live texting, letter by letter</span><input type="checkbox" id="setLiveType" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Hide my IP on calls</span><input type="checkbox" id="setHideIp"><span class="slider"></span></label>
       <label class="set-row switch"><span>Noise cancellation</span><input type="checkbox" id="setNoise" checked><span class="slider"></span></label>
       <label class="set-row switch"><span>Mirror my camera</span><input type="checkbox" id="setMirror"><span class="slider"></span></label>
@@ -1570,7 +1576,7 @@
       <button type="button" class="set-row set-link danger" id="setDelete" hidden><span>Delete my account</span></button>
       <button type="button" class="set-row set-link" id="setFeedback"><span>Feedback</span></button>
       <button type="button" class="btn soft wide" id="adminOpen" hidden>Founder panel</button>
-      <button type="button" class="btn soft wide get-app" id="getApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 3v13h10V5H7Zm5 9.5-3.5-3.5 1.4-1.4 1.1 1.1V7h2v3.7l1.1-1.1 1.4 1.4-3.5 3.5Z"/></svg><span id="getAppLabel">Get the web app</span></button>
+      <button type="button" class="btn soft wide get-app" id="getApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 3v13h10V5H7Zm5 9.5-3.5-3.5 1.4-1.4 1.1 1.1V7h2v3.7l1.1-1.1 1.4 1.4-3.5 3.5Z"/></svg><span id="getAppLabel">Get web app</span></button>
       <p class="install-help" id="installHelp" hidden></p>
       <button type="button" class="btn soft wide share-app" id="shareApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>Invite friends to Ochenaa</button>
       <button type="button" class="btn primary wide" id="settingsClose">Done</button>
@@ -1655,7 +1661,7 @@
 
   <footer class="foot">
     <p class="liability">Ochenaa and its founders are not liable for any bullying, harassment or content by users.</p>
-    <nav class="foot-links" aria-label="About Ochenaa"><a href="/chithi">Ochenaa Chithi</a><a href="/voice">Voice</a><a href="/chat">Chat</a><a href="/campus">Campus</a><a href="/about">About</a><a href="/privacy">Privacy and rules</a><button type="button" id="footFeedback">Feedback</button></nav>
+    <nav class="foot-links" aria-label="About Ochenaa"><a href="/about">About</a><a href="/privacy">Privacy and rules</a><button type="button" id="footFeedback">Feedback</button></nav>
     <p class="credit">Founder: <b>Rownak Shahriar Ruhan</b>, TriChokro Automotives<br>Co-founder: <b>Nabil Fahad</b><br>&copy; <span id="yr">2027</span> Ochenaa</p>
   </footer>
 
@@ -1674,5 +1680,6 @@
   <script src="/radio.js"></script>
   <script src="/meet.js"></script>
   <script src="/friends.js"></script>
+  <script src="/play.js"></script>
 </body>
 </html>
