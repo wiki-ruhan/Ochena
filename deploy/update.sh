@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pull the newest code from GitHub and restart Ochena. Also repairs settings that older versions of the installer missed.
+# Pull the newest code from GitHub and restart Ochenaa. Also repairs settings that older versions of the installer missed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git checkout -- package-lock.json 2>/dev/null || true

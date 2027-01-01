@@ -1,4 +1,4 @@
-// pm2 start deploy/ecosystem.config.cjs  — keeps Ochena running and restarts it if it crashes
+// pm2 start deploy/ecosystem.config.cjs  — keeps Ochenaa running and restarts it if it crashes
 module.exports = {
   apps: [{
     name: 'ochena',

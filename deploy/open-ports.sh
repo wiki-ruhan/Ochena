@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens Ochena's ports in this server's own firewall. Oracle's Ubuntu ends its list with a "reject everything" rule,
+# Opens Ochenaa's ports in this server's own firewall. Oracle's Ubuntu ends its list with a "reject everything" rule,
 # so our rules must sit above it. Safe to run again.
 set -euo pipefail
 open() { # protocol, ports

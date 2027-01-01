@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ochena on an Oracle Cloud free server (Ubuntu 24.04, Ampere ARM).
+# Ochenaa on an Oracle Cloud free server (Ubuntu 24.04, Ampere ARM).
 # Installs everything: Node, the database (PostgreSQL), the call relay (coturn), nginx, free SSL, pm2 and daily backups.
 # Run from the project folder:  bash deploy/oracle-setup.sh
 set -euo pipefail
@@ -109,7 +109,7 @@ sudo ln -sf /etc/nginx/sites-available/ochena.conf /etc/nginx/sites-enabled/oche
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
 
-say "7/8 Starting Ochena"
+say "7/8 Starting Ochenaa"
 npm install --omit=dev
 pm2 delete ochena >/dev/null 2>&1 || true
 pm2 start deploy/ecosystem.config.cjs
@@ -137,7 +137,7 @@ fi
 
 echo
 echo "------------------------------------------------------------"
-echo " Ochena is running.  Server IP: $PUBLIC_IP"
+echo " Ochenaa is running.  Server IP: $PUBLIC_IP"
 echo " DNS records you need (at Hostnin or Cloudflare):"
 echo "   A  @     $PUBLIC_IP"
 echo "   A  www   $PUBLIC_IP"
