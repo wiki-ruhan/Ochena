@@ -1,10 +1,11 @@
-// Ochena — random stranger chat: text first, voice calls + media only with permission.
+// Ochenaa — random stranger chat: text first, voice calls + media only with permission.
 // Express serves the site + account API; Socket.IO does matching, chat, permissions,
 // call signaling and media relay. Messages, calls and media are relayed live and never stored.
 
 const express = require('express');
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const { Server } = require('socket.io');
 const db = require('./db');
 const auth = require('./auth');
@@ -16,6 +17,7 @@ const LOG_RETENTION_DAYS = Number(process.env.LOG_RETENTION_DAYS) || 90;
 const MAX_MEDIA_BYTES = 10 * 1024 * 1024; // 10 MB per photo / video / voice message
 const MAX_REQUESTS = 5;                   // permission (call, media, link) requests per stranger, per type
 
+const { CAMPUSES, MBTI } = require('./public/lists');
 const AVATAR_COUNT = 12;
 const GENDERS = ['male', 'female', 'other'];
 const PURPOSES = ['sweet', 'spicy', 'adda', 'casual', 'bored', 'vai', 'meye', 'chele', 'moja'];
@@ -36,6 +38,12 @@ const cleanMood = m => {
   const t = m.replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
   return t.length >= 2 ? t : null;
 };
+// University: one from the list, or a few words of their own
+const cleanCampus = c => {
+  if (typeof c !== 'string') return null;
+  const t = c.replace(/[^\p{L}\p{N} .&'\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return t.length < 2 ? null : CAMPUSES.find(x => x.toLowerCase() === t.toLowerCase()) || t;
+};
 const SPACES = ['liberal', 'adulting', 'suvro', 'voicematch', 'subject']; // separate chat pools and rooms
 // Suvro zone: clean talk only. Vulgar words are hidden before they reach anyone.
 const VULGAR = ['fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bitch', 'slut', 'whore', 'nude', 'nudes', 'sex', 'sexy', 'sexting',
@@ -53,11 +61,15 @@ app.use(express.json({ limit: '10kb' }));
 // ---------- your own domain ----------
 // With PUBLIC_HOST=ochenaa.com set, visits to the old *.onrender.com address move to the new one.
 const PUBLIC_HOST = (process.env.PUBLIC_HOST || '').trim().toLowerCase();
+// With PUBLIC_HOST=www.ochenaa.com, ochenaa.com moves there too, so Google sees one site and a login works on both.
 if (PUBLIC_HOST) {
+  const bare = PUBLIC_HOST.startsWith('www.') ? PUBLIC_HOST.slice(4) : null;
   app.use((req, res, next) => {
     const host = String(req.headers.host || '').toLowerCase();
-    if (host.endsWith('.onrender.com') && req.method === 'GET' && !req.path.startsWith('/socket.io')) return res.redirect(301, `https://${PUBLIC_HOST}${req.originalUrl}`);
-    next();
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (/^\/(socket\.io|api)\//.test(req.path) || req.path === '/sw.js' || req.path === '/carry.html') return next(); // pages already open keep working
+    if (host !== bare && !host.endsWith('.onrender.com')) return next();
+    res.set('Cache-Control', 'public, max-age=3600').redirect(301, `https://${PUBLIC_HOST}${req.originalUrl}`);
   });
 }
 
@@ -89,6 +101,8 @@ function rateLimiter(windowMs, max) {
 }
 const authLimit = rateLimiter(15 * 60 * 1000, 20);
 const checkLimit = rateLimiter(60 * 1000, 60);
+const letterLimit = rateLimiter(60 * 60 * 1000, 60);      // letters from one network in an hour
+const wrongTries = new Map();                            // account id -> { n, until }: 10 wrong passwords lock an account for an hour
 
 function cleanProfile(d = {}) {
   const interests = Array.isArray(d.interests)
@@ -103,10 +117,13 @@ function cleanProfile(d = {}) {
     city: CITIES.includes(d.city) ? d.city : null,
     lang: LANGS.includes(d.lang) ? d.lang : null,
     mood: cleanMood(d.mood),
+    mbti: MBTI.includes(d.mbti) ? d.mbti : null,
+    campus: cleanCampus(d.campus),
+    wantCampus: cleanCampus(d.wantCampus), // "chat with someone from BUET"
     space: SPACES.includes(d.space) ? d.space : null,
     topic: SUBJECT_IDS.includes(d.topic) ? d.topic : (d.space === 'voicematch' || d.space === 'subject' ? SUBJECT_IDS[0] : null),
     role: ROLES.includes(d.role) ? d.role : 'both',
-    place: ['bd', 'city'].includes(d.place) ? d.place : null, // who comes first: people in Bangladesh, or in the same city
+    place: ['bd', 'city', 'campus'].includes(d.place) ? d.place : null, // who comes first: people in Bangladesh, or in the same city
     bd: d.tz === 'Asia/Dhaka',
   };
 }
@@ -116,22 +133,38 @@ const randomAvatar = () => Math.floor(Math.random() * AVATAR_COUNT);
 // An account counts as a founder only if it was made with the passkey, so nobody else's account can be taken over.
 const FOUNDER_NAMES = (process.env.FOUNDER_USERNAMES || 'Ruhan,Founder').split(',').map(x => x.trim()).filter(Boolean);
 const founderIds = new Set();
+// VIP accounts: VIP_ACCOUNTS=Name:passkey:Title, separated by commas. They get a gold ring and their title, no founder panel.
+const VIPS = (process.env.VIP_ACCOUNTS || '').split(',').map(x => x.split(':').map(y => y.trim())).filter(x => x[0] && x[1])
+  .map(([name, key, title]) => ({ name, key, title: (title || 'VIP').slice(0, 20) }));
+const vipIds = new Map(); // account id -> title
+async function setupAccount(name, key, role) {
+  let user = await db.findUserByName(name);
+  if (!user) user = await db.createUser({ username: name, passwordHash: await auth.hashPassword(key), avatar: randomAvatar(), role });
+  const same = await auth.verifyPassword(key, user.passwordHash);
+  if (!same && user.role !== role) return null; // someone else made this account: leave it alone
+  if (!same) await db.setPassword(user.id, await auth.hashPassword(key)); // the passkey was changed in .env
+  if (user.role !== role) await db.setRole(user.id, role);
+  return user;
+}
 async function setupFounders() {
   const key = process.env.FOUNDER_PASSKEY;
-  if (!key) { console.log('[founder] FOUNDER_PASSKEY is not set, so founder accounts are off'); return; }
-  for (const name of FOUNDER_NAMES) {
+  const todo = VIPS.map(v => ({ ...v, role: 'vip' }));
+  if (key) todo.unshift(...FOUNDER_NAMES.map(name => ({ name, key, role: 'founder' })));
+  else console.log('[founder] FOUNDER_PASSKEY is not set, so founder accounts are off');
+  for (const x of todo) {
     try {
-      let user = await db.findUserByName(name);
-      if (!user) user = await db.createUser({ username: name, passwordHash: await auth.hashPassword(key), avatar: randomAvatar() });
-      if (await auth.verifyPassword(key, user.passwordHash)) { founderIds.add(user.id); console.log(`[founder] ${user.username} ready`); }
-      else console.log(`[founder] ${name} already belongs to someone else; skipped`);
-    } catch (e) { console.error('[founder]', name, e.message); }
+      const user = await setupAccount(x.name, x.key, x.role);
+      if (!user) { console.log(`[${x.role}] ${x.name} already belongs to someone else; skipped`); continue; }
+      if (x.role === 'founder') founderIds.add(user.id); else vipIds.set(user.id, x.title);
+      console.log(`[${x.role}] ${user.username} ready`);
+    } catch (e) { console.error(`[${x.role}]`, x.name, e.message); }
   }
 }
 const isFounder = u => !!(u && u.userId && founderIds.has(u.userId));
+const vipOf = u => (u && u.userId && vipIds.get(u.userId)) || null;
 function publicAccount(user) {
   return {
-    id: user.id, username: user.username, avatar: user.avatar, founder: founderIds.has(user.id),
+    id: user.id, username: user.username, avatar: user.avatar, founder: founderIds.has(user.id), vip: vipIds.get(user.id) || null, google: user.google && user.passwordHash === 'google',
     profile: { gender: user.gender, purpose: user.purpose, matchWith: user.matchWith, interests: user.interests },
   };
 }
@@ -217,7 +250,13 @@ app.post('/api/login', async (req, res) => {
     const { username, password } = req.body || {};
     if (typeof username !== 'string' || typeof password !== 'string') return res.status(400).json({ error: 'Enter username and password' });
     const user = await db.findUserByName(username);
-    if (!user || !(await auth.verifyPassword(password, user.passwordHash))) return res.status(401).json({ error: 'Wrong username or password' });
+    const w = user && wrongTries.get(user.id);
+    if (w && w.n >= 10 && w.until > Date.now()) return res.status(429).json({ error: 'Too many wrong passwords. Try again in an hour.' });
+    if (!user || !(await auth.verifyPassword(password, user.passwordHash))) {
+      if (user) wrongTries.set(user.id, { n: (w && w.until > Date.now() ? w.n : 0) + 1, until: Date.now() + 3600000 });
+      return res.status(401).json({ error: 'Wrong username or password' });
+    }
+    wrongTries.delete(user.id);
     res.json({ token: auth.makeToken(user.id), account: publicAccount(user) });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Something went wrong' }); }
 });
@@ -236,6 +275,10 @@ async function owner(req, res) { // logged in, and the password is right
   const user = t && await db.getUser(t.uid);
   if (!user) { res.status(401).json({ error: 'Not logged in' }); return null; }
   const pw = (req.body || {}).password;
+  if (user.passwordHash === 'google') { // signed in with Google, so there is no password: they type their name
+    if (String(pw || '').trim().toLowerCase() === user.username.toLowerCase()) return user;
+    res.status(401).json({ error: 'That is not your name here' }); return null;
+  }
   if (typeof pw !== 'string' || !(await auth.verifyPassword(pw, user.passwordHash))) { res.status(401).json({ error: 'Wrong password' }); return null; }
   return user;
 }
@@ -251,7 +294,7 @@ app.post('/api/recover', async (req, res) => {
     if (problem) return res.status(400).json({ error: problem });
     const user = typeof username === 'string' ? await db.findUserByName(username) : null;
     const hash = user && await db.getRecovery(user.id);
-    if (!hash || founderIds.has(user.id) || !(await auth.verifyPassword(cleanCode(code), hash))) return res.status(401).json({ error: 'That username and code do not match' });
+    if (!hash || founderIds.has(user.id) || vipIds.has(user.id) || !(await auth.verifyPassword(cleanCode(code), hash))) return res.status(401).json({ error: 'That username and code do not match' });
     await db.setPassword(user.id, await auth.hashPassword(password));
     res.json({ token: auth.makeToken(user.id), account: publicAccount(user), code: await newRecovery(user.id) });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Something went wrong' }); }
@@ -260,7 +303,7 @@ app.post('/api/delete-account', async (req, res) => {
   try {
     const user = await owner(req, res);
     if (!user) return;
-    if (founderIds.has(user.id)) return res.status(400).json({ error: 'Founder accounts cannot be deleted here' });
+    if (founderIds.has(user.id) || vipIds.has(user.id)) return res.status(400).json({ error: 'This account is set on the server and cannot be deleted here' });
     await db.deleteUser(user.id);
     for (const s of [...(userSockets.get(user.id) || [])]) s.disconnect(true);
     res.json({ ok: true });
@@ -280,6 +323,78 @@ app.get('/api/chithi-audio/:id', async (req, res) => {
     if (start > end || start >= size) return res.status(416).set('Content-Range', `bytes */${size}`).end();
     res.status(206).set('Content-Range', `bytes ${start}-${end}/${size}`).end(a.data.subarray(start, end + 1));
   } catch (e) { console.error('[chithi audio]', e.message); res.sendStatus(500); }
+});
+
+// ---------- Continue with Google ----------
+const GOOGLE_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
+app.get('/api/config', (req, res) => res.json({ google: GOOGLE_ID || null }));
+async function googleSignIn(credential) {
+  const g = await auth.verifyGoogle(credential, GOOGLE_ID);
+  if (!g) return null;
+  const user = await db.findUserByGoogle(g.sub);
+  if (user) return { token: auth.makeToken(user.id), account: publicAccount(user) };
+  // new here: they choose the name in their link next
+  const base = g.name.normalize('NFKD').replace(/[^A-Za-z0-9 ]/g, '').trim().replace(/\s+/g, '_').slice(0, 16).replace(/_+$/, '');
+  let suggest = base.length >= 3 && !auth.usernameProblem(base) ? base : '';
+  for (let i = 0; suggest && i < 5 && await db.findUserByName(suggest); i++) suggest = `${base}${crypto.randomInt(10, 999)}`;
+  return { ticket: auth.makeTicket(g.sub), suggest };
+}
+app.post('/api/google', async (req, res) => {
+  try {
+    if (!authLimit(clientIp(req.headers, req.ip))) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    const r = await googleSignIn((req.body || {}).credential);
+    if (!r) return res.status(401).json({ error: 'Google sign-in did not work. Try again.' });
+    res.json(r);
+  } catch (e) { console.error('[google]', e.message); res.status(500).json({ error: 'Google sign-in did not work. Try again.' }); }
+});
+app.post('/api/google/finish', async (req, res) => {
+  try {
+    if (!authLimit(clientIp(req.headers, req.ip))) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+    const { ticket, username } = req.body || {};
+    const sub = auth.readTicket(ticket);
+    if (!sub) return res.status(401).json({ error: 'That took too long. Continue with Google again.' });
+    const problem = auth.usernameProblem(username);
+    if (problem) return res.status(400).json({ error: problem });
+    const user = await db.findUserByGoogle(sub) || await db.createUser({ username, passwordHash: 'google', avatar: randomAvatar(), googleSub: sub });
+    res.json({ token: auth.makeToken(user.id), account: publicAccount(user) });
+  } catch (e) {
+    if (e.code === 'taken') return res.status(409).json({ error: 'That name is taken' });
+    console.error('[google]', e.message); res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+// installed on an iPhone, Google cannot open a small window, so it sends people back here instead
+app.post('/api/google/redirect', express.urlencoded({ extended: false, limit: '10kb' }), async (req, res) => {
+  const cookie = (/(?:^|;\s*)g_csrf_token=([^;]+)/.exec(req.headers.cookie || '') || [])[1];
+  let r = null;
+  try { if (cookie && cookie === (req.body || {}).g_csrf_token && authLimit(clientIp(req.headers, req.ip))) r = await googleSignIn(req.body.credential); } catch (e) { console.error('[google]', e.message); }
+  const data = JSON.stringify(r || { error: 1 }).replace(/</g, '\\u003c');
+  res.set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><meta charset="utf-8"><title>Ochenaa</title><script>try{sessionStorage.setItem('ochena.google',${JSON.stringify(data).replace(/</g, '\\u003c')})}catch(e){}location.replace('/?inbox')</script>`);
+});
+
+// ---------- everyone's own chithi link: ochenaa.com/@name ----------
+app.get('/api/box/:name', async (req, res) => {
+  if (!checkLimit(clientIp(req.headers, req.ip))) return res.status(429).json({ error: 'Slow down' });
+  const user = /^[A-Za-z0-9_]{3,20}$/.test(req.params.name) ? await db.findUserByName(req.params.name).catch(() => null) : null;
+  if (!user) return res.status(404).json({ error: 'Nobody has this link' });
+  res.json({ name: user.username, avatar: user.avatar, gender: user.gender, open: user.boxOpen, founder: founderIds.has(user.id), vip: vipIds.get(user.id) || null });
+});
+const INDEX = path.join(__dirname, 'public', 'index.html');
+const CARD_PICS = ['krishnochura', 'rain', 'river', 'moon', 'kash', 'rickshaw', 'shapla', 'window', 'nakshi', 'post'], CHAT_PICS = ['krishnochura', 'rain', 'moon', 'rickshaw', 'kash', 'shapla'];
+// ochenaa.com/@name is for letters, ochenaa.com/@name/chat asks that person to chat. Apps that preview links get one of the photo cards.
+app.get(/^\/@([A-Za-z0-9_]{3,20})(\/chat)?\/?$/, async (req, res) => {
+  const user = await db.findUserByName(req.params[0]).catch(() => null);
+  const html = await fs.promises.readFile(INDEX, 'utf8');
+  res.set('Cache-Control', 'no-cache').set('X-Robots-Tag', 'noindex').type('html'); // a person's own link does not show up in Google
+  if (!user) return res.status(404).send(html);
+  const chat = !!req.params[1], site = `https://${PUBLIC_HOST || req.headers.host}`.replace(/["<>&]/g, '');
+  const title = chat ? `Chat with ${user.username}` : `Write an Ochenaa Chithi to ${user.username}`, url = `${site}/@${user.username}${chat ? '/chat' : ''}`;
+  const pick = a => a[[...user.username.toLowerCase()].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % a.length];
+  const pic = `${site}/cards/${chat ? 'chat-' + pick(CHAT_PICS) : pick(CARD_PICS)}.jpg`;
+  res.send(html.replace(/<title>[^<]*<\/title>/, `<title>${title} | Ochenaa</title>`)
+    .replace(/(<meta property="og:title" content=")[^"]*/, `$1${title}`)
+    .replace(/(<meta property="og:description" content=")[^"]*/, `$1${chat ? 'Say hi on Ochenaa. No account needed.' : 'Say what you never said. They will not see your name.'}`)
+    .replace(/(<meta property="og:image" content=")[^"]*/, `$1${pic}`)
+    .replace(/(<meta property="og:url" content=")[^"]*/, `$1${url}`).replace(/(<link rel="canonical" href=")[^"]*/, `$1${url}`));
 });
 
 app.get('/api/me', async (req, res) => {
@@ -306,10 +421,13 @@ app.get('/healthz', (req, res) => res.send('ok'));
 
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: MAX_MEDIA_BYTES + 512 * 1024, pingInterval: 25000, pingTimeout: 60000, perMessageDeflate: { threshold: 1024 } });
-// When a phone puts Ochena in the background the connection can drop for a while.
+// When a phone puts Ochenaa in the background the connection can drop for a while.
 // We keep the person's chat, room and place for up to AWAY_MS and deliver what they missed when they come back.
-const AWAY_MS = Number(process.env.AWAY_MS) || 10 * 60000; // a dropped connection keeps its chat this long
+const AWAY_MS = Number(process.env.AWAY_MS) || 30 * 60000; // a dropped connection keeps its chat this long
+const AWAY_NOTE_MS = Number(process.env.AWAY_NOTE_MS) || 20000; // switching apps for a moment is not worth telling the other person about
 const awayUsers = new Map(); // resume key -> user
+const byResume = new Map();  // resume key -> user, connected or not
+const onlineCount = () => { let n = 0; for (const x of users.values()) if (!x.away || Date.now() - x.awayAt < 120000) n++; return n; };
 
 // ---------- live state ----------
 const users = new Map();   // socketId -> user
@@ -334,6 +452,11 @@ function subjectCounts() {
   for (const x of users.values()) if (!x.away && bySubject(x) && x.topic && (x.partner || queue.includes(x.id))) n[x.topic] = (n[x.topic] || 0) + 1;
   return n;
 }
+function campusCounts() {
+  const n = {};
+  for (const x of users.values()) if (!x.away && x.campus) n[x.campus] = (n[x.campus] || 0) + 1;
+  return n;
+}
 function statsPayload() {
   const g = { male: 0, female: 0, unknown: 0 };
   let avail = 0, availF = 0;
@@ -344,7 +467,7 @@ function statsPayload() {
   }
   const ended = stats.chats_ended || 0;
   return {
-    subjects: subjectCounts(), online: users.size, visitors: stats.visitors, matches: stats.matches, gender: g,
+    subjects: subjectCounts(), campuses: campusCounts(), online: onlineCount(), visitors: stats.visitors, matches: stats.matches, gender: g,
     girlChance: avail ? Math.round((availF / avail) * 100) : null,
     avgChatMs: ended ? Math.round((stats.chat_ms || 0) / ended) : null,
     waitSec: waitSamples.length >= 3 ? Math.max(1, Math.round(waitSamples.reduce((a, b) => a + b, 0) / waitSamples.length / 1000)) : null,
@@ -403,7 +526,7 @@ const ROOM_TOPICS = ['adda', 'music', 'study', 'language', 'games', 'casual'];
 const rooms = new Map();
 function peerCard(room, sid) {
   const x = users.get(sid), m = room.members.get(sid);
-  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), muted: m.muted, host: room.hostSid === sid, stage: !!m.stage, hand: !!m.hand };
+  return { sid, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), vip: vipOf(x), muted: m.muted, host: room.hostSid === sid, stage: !!m.stage, hand: !!m.hand };
 }
 // names of rooms that have closed (never who hosted them)
 const roomHistory = [];
@@ -456,7 +579,7 @@ function cleanGuestName(n) {
   if (typeof n !== 'string') return null;
   const v = n.replace(/\s+/g, ' ').trim();
   if (v.length < 2 || v.length > 20 || !/^[A-Za-z0-9 _.\-]+$/.test(v)) return null;
-  if (/^ochena\d*$/i.test(v.replace(/\s/g, ''))) return null;
+  if (/^ochenaa?\d*$/i.test(v.replace(/\s/g, ''))) return null;
   return v;
 }
 async function guestNameProblem(n) {
@@ -476,7 +599,7 @@ function guestName() {
 
 const bySubject = u => u.space === 'voicematch' || u.space === 'subject';
 function publicProfile(u) {
-  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId, founder: isFounder(u), topic: bySubject(u) ? u.topic : null, role: bySubject(u) ? u.role : null, days: people.dayCount(u),
+  return { name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, perms: u.perms, registered: !!u.userId, founder: isFounder(u), vip: vipOf(u), mbti: u.mbti || null, campus: u.campus || null, topic: bySubject(u) ? u.topic : null, role: bySubject(u) ? u.role : null, days: people.dayCount(u),
     age: u.age || null, city: u.city || null, lang: u.lang || null, mood: u.mood || null, interests: u.interests, vibes: vibeUp(u) };
 }
 const PERM_TYPES = ['calls', 'video', 'media', 'links'];
@@ -507,7 +630,8 @@ function endPair(u) {
 // then anyone can be matched. Purposes (Adda, Casual...) also mix freely; a shared one just ranks higher.
 const PREF_WAIT_MS = 6000;
 const genderOk = (a, b) => !a.matchWith || a.matchWith === 'anyone' || b.gender === (a.matchWith === 'strict-female' ? 'female' : a.matchWith);
-const placeOk = (a, b) => (a.place === 'bd' ? b.bd : a.place === 'city' ? !!a.city && a.city === b.city : true);
+const sameCampus = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const placeOk = (a, b) => (a.place === 'bd' ? b.bd : a.place === 'city' ? !!a.city && a.city === b.city : a.place === 'campus' ? sameCampus(a.campus, b.campus) : true);
 // Talking by subject: the same subject first, then anyone after a short wait
 const SUBJECT_WAIT_MS = Number(process.env.SUBJECT_WAIT_MS) || 12000;
 const waited = (a, now) => a.findAt && now - a.findAt >= SUBJECT_WAIT_MS;
@@ -517,10 +641,14 @@ const samePool = (a, b, now) => (a.space || null) === (b.space || null)
 const patient = (a, now) => now - (a.findAt || 0) >= PREF_WAIT_MS;
 // "Strictly female" never falls back to anyone
 const strictMiss = (a, b) => a.matchWith === 'strict-female' && b.gender !== 'female';
+// "someone from BUET": only them for a while, then anyone
+const CAMPUS_WAIT_MS = Number(process.env.CAMPUS_WAIT_MS) || 25000;
+const campusMiss = (a, b, now) => !!a.wantCampus && !sameCampus(a.wantCampus, b.campus) && now - (a.findAt || 0) < CAMPUS_WAIT_MS;
 function canPair(u, o, now) {
   if (avoid(u, o)) return false;
   if (!samePool(u, o, now) || !subjectOk(u, o, now)) return false;
   if (strictMiss(u, o) || strictMiss(o, u)) return false;
+  if (campusMiss(u, o, now) || campusMiss(o, u, now)) return false;
   return ((genderOk(u, o) && placeOk(u, o)) || patient(u, now)) && ((genderOk(o, u) && placeOk(o, u)) || patient(o, now));
 }
 function pairScore(u, o, common) {
@@ -529,6 +657,8 @@ function pairScore(u, o, common) {
     + (bySubject(u) && u.topic === o.topic ? 40 : 0)
     + (bySubject(u) ? (roles === 'share+listen' || roles === 'listen+share' ? 15 : roles === 'listen+listen' ? 0 : 5) : 0)
     + (u.place && placeOk(u, o) ? 8 : 0) + (o.place && placeOk(o, u) ? 8 : 0)
+    + (sameCampus(u.wantCampus, o.campus) ? 30 : 0) + (sameCampus(o.wantCampus, u.campus) ? 30 : 0)
+    + (sameCampus(u.campus, o.campus) ? 3 : 0)
     + (u.matchWith && u.matchWith !== 'anyone' && genderOk(u, o) ? 20 : 0)
     + (o.matchWith && o.matchWith !== 'anyone' && genderOk(o, u) ? 20 : 0)
     + (u.lang && u.lang === o.lang ? 6 : 0) + (u.city && u.city === o.city ? 2 : 0);
@@ -621,6 +751,13 @@ io.use(async (socket, next) => {
       const r = await guestNameProblem(socket.handshake.auth.name);
       if (r.name) socket.data.guestName = r.name;
     }
+    // is this page coming back while its old connection still looks open? Same page: take its place.
+    // A reloaded page (or a copied tab): ask the old one first, and only replace it if nobody answers.
+    const a = socket.handshake.auth || {}, live = cleanResume(a.resume) && byResume.get(a.resume);
+    if (live && !live.away && users.get(live.id) === live) {
+      const alive = live.boot && live.boot === a.boot ? false : await new Promise(ok => live.socket.timeout(1200).emit('still-there', e => ok(!e)));
+      if (!alive) socket.data.takeOver = live.id;
+    }
     next();
   } catch (e) { console.error(e); next(new Error('server')); }
 });
@@ -633,33 +770,38 @@ const cleanResume = k => (typeof k === 'string' && /^[a-z0-9]{24,48}$/i.test(k) 
 io.on('connection', socket => {
   const acct = socket.data.user;
   const resumeKey = cleanResume(socket.handshake.auth && socket.handshake.auth.resume);
-  const back = resumeKey && awayUsers.get(resumeKey);
+  // the same page is back. Its old connection may not have been noticed as dead yet, so it is replaced straight away.
+  const boot = cleanResume(socket.handshake.auth && socket.handshake.auth.boot);
+  const back = resumeKey && (awayUsers.get(resumeKey) || (socket.data.takeOver && users.get(socket.data.takeOver)));
   if (back && (back.userId || null) === (acct ? acct.id : null)) {
     awayUsers.delete(resumeKey);
-    clearTimeout(back.awayTimer);
-    back.socket = socket; back.away = false;
+    clearTimeout(back.awayTimer); clearTimeout(back.awayNote);
+    const old = back.away ? null : back.socket;
+    back.socket = socket; back.away = false; back.boot = boot;
+    if (old && old !== socket) { if (back.userId && userSockets.get(back.userId)) userSockets.get(back.userId).delete(old); try { old.disconnect(old.conn !== socket.conn); } catch { /* already gone */ } }
     if (back.userId) {
       if (!userSockets.has(back.userId)) userSockets.set(back.userId, new Set());
       userSockets.get(back.userId).add(socket);
     }
     socket.emit('hello', { name: back.name, avatar: back.avatar, registered: !!acct, named: true });
-    socket.emit('online', users.size);
+    socket.emit('online', onlineCount());
     socket.emit('stats', statsPayload());
     socket.emit('you-pub', back.pub);
     const missed = back.buffer.splice(0);
-    socket.emit('resumed', { chatting: !!back.partner, partner: back.partner && users.get(back.partner) ? publicProfile(users.get(back.partner)) : null, room: back.room || null, missed: missed.length });
+    socket.emit('resumed', { chatting: !!back.partner, partner: back.partner && users.get(back.partner) ? publicProfile(users.get(back.partner)) : null, space: back.space || null, talk: back.talk || null, since: back.pairedAt || null, room: back.room || null, missed: missed.length });
     for (const a of missed) socket.emit(...a);
     const p = partnerOf(back);
-    if (p) p.socket.emit('partner-back');
+    if (p && back.noted) p.socket.emit('partner-back');
+    back.noted = false;
     attach(socket, back);
     return;
   }
   const u = {
-    id: 'u' + crypto.randomBytes(8).toString('hex'), socket, ip: socket.data.ip, resume: resumeKey, buffer: [], away: false,
+    id: 'u' + crypto.randomBytes(8).toString('hex'), socket, ip: socket.data.ip, resume: resumeKey, boot, buffer: [], away: false,
     userId: acct ? acct.id : null,
     name: acct ? acct.username : (socket.data.guestName || guestName()),
     avatar: acct ? acct.avatar : randomAvatar(),
-    gender: null, purpose: null, matchWith: 'anyone', interests: [], age: null, city: null, lang: null, mood: null, findAt: 0,
+    gender: null, purpose: null, matchWith: 'anyone', interests: [], age: null, city: null, lang: null, mood: null, mbti: null, campus: null, findAt: 0,
     perms: { calls: false, video: false, media: false, links: false }, room: null,
     lastPartner: null, lastFind: 0, logged: false,
     mediaWindow: { start: Date.now(), bytes: 0, count: 0 },
@@ -678,6 +820,7 @@ io.on('connection', socket => {
   }
   resetPairState(u);
   users.set(u.id, u);
+  if (resumeKey) byResume.set(resumeKey, u);
   if (u.userId) {
     const first = !userSockets.has(u.userId);
     if (first) userSockets.set(u.userId, new Set());
@@ -687,11 +830,12 @@ io.on('connection', socket => {
   onlineNames.add(u.name);
   socket.emit('hello', { name: u.name, avatar: u.avatar, registered: !!acct, named: !!(acct || socket.data.guestName) });
   if (announcement) socket.emit('announce', announcement);
-  socket.emit('online', users.size);
+  socket.emit('online', onlineCount());
   socket.emit('stats', statsPayload());
   socket.emit('you-pub', u.pub);
   attach(socket, u);
   socket.emit('session-new');
+  if (u.userId && u.devKey) db.adoptGuest('d:' + u.devKey, 'u:' + u.userId).then(n => { if (n) u.socket.emit('letters-changed'); }).catch(e => console.error('[letters]', e.message));
   people.countDay(u);
   // the app says right after connecting whether this person takes letters from strangers
   setTimeout(() => { if (users.has(u.id) && !u.away) people.deliverWaiting(u).catch(() => {}); }, 2500);
@@ -719,13 +863,14 @@ function chithiSocial(extra, k) {
   const reacts = {}, mineR = [];
   for (const kind of CHITHI_REACTS) { const list = Array.isArray(r[kind]) ? r[kind] : []; reacts[kind] = list.length; if (k && list.includes(k)) mineR.push(kind); }
   const replies = (Array.isArray(extra && extra.replies) ? extra.replies : []).map(x => ({ id: x.id, name: x.name, body: x.body, at: x.at, founder: !!x.founder, mine: !!k && x.author === k }));
-  return { reacts, myReacts: mineR, replies, paper: (extra && extra.paper) || 'cream', voice: (extra && extra.voice) || 0 };
+  const e = extra || {};
+  return { reacts, myReacts: mineR, replies, paper: e.paper || 'cream', pen: e.pen || 'ink', stamp: e.stamp || null, feel: e.feel || null, dear: e.dear || '', campus: e.campus || null, voice: e.voice || 0, ask: e.ask || null };
 }
 const cleanLine = (t, max) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 function finishLeaving(u) {
   if (u.sosId) closeSos(u.sosId, 'cancelled');
-  // the full goodbye: used when someone closes Ochena, or stays away too long
+  // the full goodbye: used when someone closes Ochenaa, or stays away too long
   for (const x of users.values()) if (x.outInvite && pubIndex.get(x.outInvite.to) === u.id) { clearTimeout(x.outInvite.timer); x.outInvite = null; x.socket.emit('direct-expired', { to: u.pub, name: u.name }); }
   if (u.outInvite) { clearTimeout(u.outInvite.timer); const t = users.get(pubIndex.get(u.outInvite.to)); if (t) t.socket.emit('direct-cancelled', { from: u.pub }); u.outInvite = null; }
   pubIndex.delete(u.pub);
@@ -734,15 +879,17 @@ function finishLeaving(u) {
   if (u.room) leaveRoom(u);
   if (u.userId && !userSockets.has(u.userId)) notifyFriends(u.userId, false);
   users.delete(u.id);
+  if (u.resume && byResume.get(u.resume) === u) byResume.delete(u.resume);
   if (![...users.values()].some(o => o.name === u.name)) onlineNames.delete(u.name);
 }
 
 // letters, people you met, blocks, days
 const noteReport = r => { recentReports.unshift({ at: Date.now(), ip: '', userId: null, count: 1, ...r }); if (recentReports.length > 200) recentReports.length = 200; };
-const people = require('./letters')({ db, users, keyOf, partnerOf, isBanned, cleanTalk, noteReport });
+const { cleanLook, cleanWord } = require('./letters');
+const people = require('./letters')({ db, users, keyOf, partnerOf, isBanned, cleanTalk, noteReport, ipLimit: ip => letterLimit(ip) });
 const meet = require('./meet')({ db, emitToUser: (...a) => emitToUser(...a), cleanTalk });
 function attach(socket, u) {
-  meet.attach(socket, u); // Ochena Meet (dating)
+  meet.attach(socket, u); // Ochenaa Meet (dating)
   people.attach(socket, u); // letters, people you met, blocks
   // talking by subject: another question for both; more than five minutes if both want it
   socket.on('prompt', () => {
@@ -812,7 +959,7 @@ function attach(socket, u) {
     if (typeof ack !== 'function') return;
     try {
       const k = myKey();
-      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, extra, ...c }) => ({ ...c, ...chithiSocial(extra, k), founder: author.startsWith('founder:'), mine: author.replace(/^founder:/, '') === k, expiresAt: c.at + CHITHI_HOURS * 3600000 }));
+      const items = (await db.listChithi(CHITHI_HOURS)).map(({ author, extra, ...c }) => ({ ...c, ...chithiSocial(extra, k), founder: author.startsWith('founder:'), vip: (extra && extra.vip) || null, ...(author.replace(/^founder:/, '') === k ? { mine: true, nick: (extra && extra.nick) || '' } : { mine: false }), expiresAt: c.at + CHITHI_HOURS * 3600000 }));
       ack({ ok: true, items });
     } catch (e) { console.error('[chithi]', e.message); ack({ ok: false, items: [] }); }
   });
@@ -824,21 +971,36 @@ function attach(socket, u) {
     const mime = String(d.mime || '').split(';')[0];
     if (audio && (audio.length > 900 * 1024 || !/^audio\/(webm|mp4|ogg|mpeg|aac)$/.test(mime))) return reply({ ok: false, error: 'That recording is too long.' });
     if (body.length < 3 && !audio) return reply({ ok: false, error: 'Write a little more first.' });
+    // answering a letter from your own link in the open. The letter comes from our own copy, never from the phone, and its nickname stays out.
+    let ask = null;
+    if (d.answer) {
+      const l = await db.getLetter(String(d.answer)).catch(() => null);
+      if (!l || l.to !== keyOf(u) || l.kind !== 'box') return reply({ ok: false, error: 'Only a letter from your own link can go on the wall.' });
+      ask = cleanTalk(l.body).slice(0, 600);
+    }
+    const nick = ask ? cleanWord(u.name, 20) || 'Answer' : cleanWord(d.nick, 20);
+    if (nick.length < 2) return reply({ ok: false, error: 'Add a nickname.', field: 'nick' });
+    if (URL_RE.test(String(d.dear || ''))) return reply({ ok: false, error: 'Links are not allowed here.' });
     if (isBanned(u)) return reply({ ok: false, error: 'You cannot post right now.' });
     const now = Date.now();
     if (now - (u.lastChithi || 0) < 60000) return reply({ ok: false, error: 'Please wait a minute before posting another chithi.' });
     try {
       const k = myKey();
       const mineToday = (await db.listChithi(24)).filter(c => c.author.replace(/^founder:/, '') === k).length;
-      if (mineToday >= 3 && !isFounder(u)) return reply({ ok: false, error: 'You can post 3 chithi a day.' });
-      const name = d.anonymous ? 'Anonymous' : (cleanLine(d.name, 20) || u.name || 'Anonymous');
+      if (mineToday >= 3 && !isFounder(u) && !vipOf(u)) return reply({ ok: false, error: 'You can post 3 chithi a day.' });
+      // the nickname stays with the letter for its writer; readers never get it. Only the founder and VIPs can sign.
+      const signed = !!d.signed && (isFounder(u) || !!vipOf(u));
+      const name = signed ? u.name : 'Anonymous';
       const c = { id: crypto.randomBytes(6).toString('hex'), name, body, contact: cleanLine(d.contact, 80) || null,
-        mood: CHITHI_TYPES.includes(d.type) ? d.type : 'letter', author: (isFounder(u) && !d.anonymous ? 'founder:' : '') + k };
-      c.extra = { paper: ['cream', 'rose', 'leaf', 'night'].includes(d.paper) ? d.paper : 'cream' };
+        mood: CHITHI_TYPES.includes(d.type) ? d.type : 'letter', author: (isFounder(u) && signed ? 'founder:' : '') + k };
+      // "Dear ___" on an open letter is one word, so nobody's full name ends up on the wall
+      c.extra = { ...cleanLook(d), nick, dear: cleanWord(d.dear, 40).split(' ')[0].slice(0, 16), campus: cleanCampus(d.campus) };
+      if (ask) c.extra.ask = ask;
+      if (signed && vipOf(u)) c.extra.vip = vipOf(u);
       if (audio) { c.extra.voice = Math.min(60, Math.max(1, Math.round(Number(d.secs) || 1))); await db.addChithiAudio(c.id, mime, audio); }
       await db.addChithi(c);
       u.lastChithi = now;
-      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, founder: isFounder(u) && !d.anonymous, at: now, expiresAt: now + CHITHI_HOURS * 3600000, ...chithiSocial(c.extra, null) };
+      const pub = { id: c.id, name: c.name, body: c.body, contact: c.contact, mood: c.mood, founder: isFounder(u) && signed, vip: c.extra.vip || null, at: now, expiresAt: now + CHITHI_HOURS * 3600000, ...chithiSocial(c.extra, null) };
       for (const x of users.values()) if (!x.away) x.socket.emit('chithi-new', { ...pub, mine: keyOf(x) === k });
       reply({ ok: true, id: c.id });
     } catch (e) { console.error('[chithi]', e.message); reply({ ok: false, error: 'Could not post. Try again.' }); }
@@ -915,6 +1077,8 @@ function attach(socket, u) {
     if ('mood' in d) u.mood = cleanMood(d.mood);
     if ('city' in d) u.city = CITIES.includes(d.city) ? d.city : null;
     if ('age' in d) u.age = cleanAge(d.age);
+    if ('mbti' in d) u.mbti = MBTI.includes(d.mbti) ? d.mbti : null;
+    if ('campus' in d) u.campus = cleanCampus(d.campus);
   });
   socket.on('who', (d, ack) => {
     if (typeof ack !== 'function') return;
@@ -925,10 +1089,10 @@ function attach(socket, u) {
       const st = statusOf(x);
       counts[st]++;
       if (!wantPeople || x === u || x.away || !x.listed || people.length >= 60 || avoid(u, x)) continue;
-      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null });
+      people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), vip: vipOf(x), purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null, mbti: x.mbti || null, campus: x.campus || null });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
-    people.sort((a, b) => (b.founder - a.founder) || order[a.status] - order[b.status] || a.name.localeCompare(b.name));
+    people.sort((a, b) => (b.founder - a.founder) || (!!b.vip - !!a.vip) || order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     if (!wantPeople) return ack({ counts, ...statsPayload() });
     // same list as last time? send a short "same" instead of the whole list
     const ver = crypto.createHash('sha1').update(JSON.stringify(people)).digest('base64').slice(0, 12);
@@ -944,13 +1108,26 @@ function attach(socket, u) {
     if (t && notify) t.socket.emit('direct-cancelled', { from: x.pub });
     x.outInvite = null;
   };
+  // someone opened a person's chat link: are they here?
+  socket.on('chat-peek', async (d, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {}, name = String((d && d.name) || '');
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(name) || !checkLimit('peek:' + u.ip)) return reply({ ok: false });
+    const o = await db.findUserByName(name).catch(() => null);
+    if (!o) return reply({ ok: false, error: 'Nobody has this link' });
+    const face = { ok: true, name: o.username, avatar: o.avatar, gender: o.gender, star: founderIds.has(o.id) || vipIds.has(o.id), chat: o.chatOpen, letters: o.boxOpen };
+    if (!o.chatOpen || o.id === u.userId) return reply({ ...face, here: false, mine: o.id === u.userId });
+    const on = [...users.values()].filter(x => x.userId === o.id && reachable(x) && !avoid(u, x)).sort((a, b) => !!a.partner - !!b.partner)[0];
+    u.viaLink = on ? o.id : null;
+    reply({ ...face, here: !!on, busy: !!(on && on.partner), pub: on ? on.pub : null });
+  });
   socket.on('direct-request', (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const t = users.get(pubIndex.get(d.to));
     const now = Date.now();
     if (now - u.inviteWindow.start > 60000) u.inviteWindow = { start: now, count: 0 };
     if (u.inviteWindow.count >= 10) return reply({ ok: false, error: 'Too many requests. Wait a minute and try again.' });
-    if (!t || t === u || !t.listed) return reply({ ok: false, error: 'That person is no longer online.' });
+    const byLink = !!t && !!t.userId && u.viaLink === t.userId;
+    if (!t || t === u || (!t.listed && !byLink)) return reply({ ok: false, error: 'That person is no longer online.' });
     if (!reachable(t) || avoid(u, t)) return reply({ ok: false, error: `${t.name} is busy right now.` });
     if (u.partner) return reply({ ok: false, error: 'Finish your chat first.' });
     if (isBanned(u)) return reply({ ok: false, error: 'You cannot send requests right now.' });
@@ -968,7 +1145,7 @@ function attach(socket, u) {
       socket.emit('direct-expired', { to: t.pub, name: t.name });
       t.socket.emit('direct-cancelled', { from: u.pub });
     }, 25000) };
-    t.socket.emit('direct-invite', { from: u.pub, name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, expiresIn: 25000, busy: !!t.partner });
+    t.socket.emit('direct-invite', { from: u.pub, name: u.name, avatar: u.avatar, gender: u.gender, purpose: u.purpose, expiresIn: 25000, busy: !!t.partner, link: byLink });
     reply({ ok: true, name: t.name });
   });
   socket.on('direct-cancel', () => {
@@ -1178,6 +1355,8 @@ function attach(socket, u) {
     if ('age' in d && c.age !== u.age) { changes.push(c.age ? `is ${c.age}` : 'removed their age'); u.age = c.age; }
     if ('city' in d && c.city !== u.city) { changes.push(c.city ? `is from ${c.city}` : 'removed their city'); u.city = c.city; }
     if ('mood' in d && c.mood !== u.mood) { u.mood = c.mood; if (c.mood) changes.push('updated their personality'); }
+    if ('mbti' in d && c.mbti !== u.mbti) { u.mbti = c.mbti; if (c.mbti) changes.push(`is ${c.mbti}`); }
+    if ('campus' in d && c.campus !== u.campus) { u.campus = c.campus; if (c.campus) changes.push(`is from ${c.campus}`); }
     if ('lang' in d && c.lang !== u.lang) { u.lang = c.lang; if (c.lang) changes.push('updated their chat language'); }
     if ('gender' in d && c.gender !== u.gender) { u.gender = c.gender; }
     const p = partnerOf(u);
@@ -1619,6 +1798,7 @@ function attach(socket, u) {
     reply({ ok: true });
   }));
 
+  socket.on('ping-me', (_d, ack) => { if (typeof ack === 'function') ack(); }); // "is my connection still alive?"
   socket.on('leaving', () => { u.leaving = true; }); // the tab is closing: don't hold their place
   socket.on('disconnect', reason => {
     if (u.socket !== socket) return; // an older connection of someone who already came back
@@ -1629,12 +1809,11 @@ function attach(socket, u) {
     const meantToLeave = u.leaving || reason === 'client namespace disconnect' || reason === 'server namespace disconnect';
     if (u.resume && !meantToLeave && !isBanned(u)) {
       // keep their place; the chat partner is told they may be back in a moment
-      u.away = true;
+      u.away = true; u.awayAt = Date.now();
       u.socket = awaySocket(u, socket);
       removeFromQueue(u.id);
       awayUsers.set(u.resume, u);
-      const p = partnerOf(u);
-      if (p) p.socket.emit('partner-away');
+      u.awayNote = setTimeout(() => { const p = partnerOf(u); if (u.away && p) { u.noted = true; p.socket.emit('partner-away'); } }, AWAY_NOTE_MS);
       u.awayTimer = setTimeout(() => { awayUsers.delete(u.resume); finishLeaving(u); }, AWAY_MS);
       return;
     }
@@ -1642,7 +1821,7 @@ function attach(socket, u) {
   });
 }
 
-setInterval(() => { io.emit('online', users.size); io.emit('stats', statsPayload()); }, 15000);
+setInterval(() => { io.emit('online', onlineCount()); io.emit('stats', statsPayload()); }, 15000);
 
 const purge = () => {
   db.purgeLogs(LOG_RETENTION_DAYS).catch(e => console.error('[purge]', e.message));
@@ -1657,5 +1836,5 @@ db.init().then(async () => {
   await people.load();
   await setupFounders();
   purge();
-  server.listen(PORT, () => console.log(`Ochena running on http://localhost:${PORT} (storage: ${db.kind})`));
+  server.listen(PORT, () => console.log(`Ochenaa running on http://localhost:${PORT} (storage: ${db.kind})`));
 }).catch(e => { console.error('Database setup failed:', e); process.exit(1); });

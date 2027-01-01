@@ -17,12 +17,17 @@ function rowToUser(r) {
     matchWith: r.match_with ?? r.matchWith ?? null,
     interests: Array.isArray(r.interests) ? r.interests : [],
     createdAt: r.created_at ?? r.createdAt,
+    google: !!(r.google_sub ?? r.googleSub),
+    role: r.role || null,
+    boxOpen: (r.box_open ?? r.boxOpen) !== false,
+    boxClean: (r.box_clean ?? r.boxClean) !== false,
+    chatOpen: !!(r.chat_open ?? r.chatOpen), // their chat link works only after they switch it on
   };
 }
 
 function rowToLetter(x) {
   const t = v => (v ? new Date(v).getTime() : null);
-  return { id: x.id, from: x.from_key, to: x.to_key, fromName: x.from_name, fromAvatar: x.from_avatar, toName: x.to_name, body: x.body, paper: x.paper, kind: x.kind, replyTo: x.reply_to, at: t(x.created_at), openAt: t(x.open_at), readAt: t(x.read_at) };
+  return { id: x.id, from: x.from_key, to: x.to_key, fromName: x.from_name, fromAvatar: x.from_avatar, toName: x.to_name, body: x.body, paper: x.paper, kind: x.kind, replyTo: x.reply_to, at: t(x.created_at), openAt: t(x.open_at), readAt: t(x.read_at), extra: x.extra || {} };
 }
 
 // ---------------- Postgres ----------------
@@ -64,13 +69,21 @@ function pgStore(url) {
         create table if not exists chithi (id text primary key, name text not null, body text not null, contact text, mood text, author text not null, reports int not null default 0, created_at timestamptz not null default now());
         alter table chithi add column if not exists extra jsonb not null default '{}'::jsonb;
         alter table users add column if not exists recovery_hash text;
+        alter table users add column if not exists google_sub text;
+        create unique index if not exists users_google_idx on users (google_sub);
+        alter table users add column if not exists role text;
+        alter table users add column if not exists box_open boolean not null default true;
+        alter table users add column if not exists box_clean boolean not null default true;
+        alter table users add column if not exists chat_open boolean not null default false;
         create table if not exists chithi_audio (id text primary key, mime text not null, data bytea not null, created_at timestamptz not null default now());
         create table if not exists letters (id text primary key, from_key text not null, to_key text, from_name text, from_avatar int, to_name text,
           body text not null, paper text, kind text, reply_to text, hidden_from boolean not null default false, hidden_to boolean not null default false,
           created_at timestamptz not null default now(), open_at timestamptz not null default now(), read_at timestamptz);
+        alter table letters add column if not exists extra jsonb not null default '{}'::jsonb;
         create index if not exists letters_to_idx on letters (to_key, open_at);
         create index if not exists letters_from_idx on letters (from_key, created_at);
         create table if not exists blocks (owner text not null, target text not null, id text not null, name text, created_at timestamptz not null default now(), primary key (owner, target));
+        alter table blocks add column if not exists until_at timestamptz;
         create table if not exists days_seen (key text primary key, n int not null default 0, last text);
         create table if not exists feedback (id text primary key, name text, body text not null, created_at timestamptz not null default now());
         create table if not exists vibes (key text primary key, up int not null default 0, down int not null default 0);
@@ -137,11 +150,15 @@ function pgStore(url) {
       const r = await pool.query('select * from users where id = $1', [id]);
       return rowToUser(r.rows[0]);
     },
-    async createUser({ username, passwordHash, avatar }) {
+    async findUserByGoogle(sub) { const r = await pool.query('select * from users where google_sub = $1', [sub]); return rowToUser(r.rows[0]); },
+    async setRole(id, role) { await pool.query('update users set role=$2 where id=$1', [id, role]); },
+    async setBox(id, b) { const r = await pool.query('update users set box_open=$2, box_clean=$3, chat_open=$4 where id=$1 returning *', [id, b.open, b.clean, b.chat]); return rowToUser(r.rows[0]); },
+    async countBox(k) { const r = await pool.query("select count(*)::int as n from letters where to_key=$1 and kind='box'", [k]); return r.rows[0].n; },
+    async createUser({ username, passwordHash, avatar, googleSub, role }) {
       try {
         const r = await pool.query(
-          'insert into users (username, username_lower, password_hash, avatar) values ($1,$2,$3,$4) returning *',
-          [username, username.toLowerCase(), passwordHash, avatar]);
+          'insert into users (username, username_lower, password_hash, avatar, google_sub, role) values ($1,$2,$3,$4,$5,$6) returning *',
+          [username, username.toLowerCase(), passwordHash, avatar, googleSub || null, role || null]);
         return rowToUser(r.rows[0]);
       } catch (e) {
         if (e.code === '23505') { const err = new Error('taken'); err.code = 'taken'; throw err; }
@@ -192,14 +209,24 @@ function pgStore(url) {
     async deleteChithiAny(id) { await pool.query('delete from chithi_audio where id=$1', [id]); return (await pool.query('delete from chithi where id=$1', [id])).rowCount === 1; },
     // private letters
     async addLetter(l) {
-      await pool.query(`insert into letters (id, from_key, to_key, from_name, from_avatar, to_name, body, paper, kind, reply_to, created_at, open_at)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [l.id, l.from, l.to, l.fromName, l.fromAvatar, l.toName, l.body, l.paper, l.kind, l.replyTo, new Date(l.at), new Date(l.openAt)]);
+      await pool.query(`insert into letters (id, from_key, to_key, from_name, from_avatar, to_name, body, paper, kind, reply_to, created_at, open_at, extra)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [l.id, l.from, l.to, l.fromName, l.fromAvatar, l.toName, l.body, l.paper, l.kind, l.replyTo, new Date(l.at), new Date(l.openAt), l.extra || {}]);
     },
-    async listLetters(k) {
-      const r = await pool.query('select * from letters where (to_key=$1 and not hidden_to) or (from_key=$1 and not hidden_from) order by created_at desc limit 200', [k]);
+    async listLetters(k, before) {
+      const r = await pool.query(`select * from letters where ((to_key=$1 and not hidden_to) or (from_key=$1 and not hidden_from))
+        and ($2::timestamptz is null or created_at < $2) order by created_at desc limit 200`, [k, before ? new Date(before) : null]);
       return r.rows.map(rowToLetter);
     },
     async getLetter(id) { const r = await pool.query('select * from letters where id=$1', [id]); return r.rows[0] ? rowToLetter(r.rows[0]) : null; },
+    // someone wrote or got letters as a guest on this phone, then signed in: those letters are theirs now
+    async adoptGuest(from, to) {
+      const a = await pool.query('update letters set from_key=$2 where from_key=$1 and to_key is distinct from $2', [from, to]);
+      const b = await pool.query('update letters set to_key=$2 where to_key=$1 and from_key <> $2', [from, to]);
+      await pool.query('update chithi set author=$2 where author=$1', [from, to]);
+      return a.rowCount + b.rowCount;
+    },
+    async setLetterExtra(id, extra) { await pool.query('update letters set extra=$2 where id=$1', [id, extra]); },
+    async unreadLetters(k) { const r = await pool.query('select id, from_key from letters where to_key=$1 and not hidden_to and read_at is null and open_at <= now() limit 500', [k]); return r.rows.map(x => x.from_key); },
     async readLetter(id, k) { await pool.query('update letters set read_at=now() where id=$1 and to_key=$2 and read_at is null', [id, k]); },
     async deleteLetter(id, k) {
       const r = await pool.query('update letters set hidden_from = hidden_from or from_key=$2, hidden_to = hidden_to or to_key=$2 where id=$1 and (from_key=$2 or to_key=$2)', [id, k]);
@@ -209,10 +236,11 @@ function pgStore(url) {
     async lettersLooking() { const r = await pool.query('select * from letters where to_key is null and not hidden_from order by created_at limit 50'); return r.rows.map(rowToLetter); },
     async claimLetter(id, k, name) { return (await pool.query('update letters set to_key=$2 where id=$1 and to_key is null', [id, k])).rowCount === 1; },
     async lettersOpening(a, b) { const r = await pool.query('select * from letters where open_at > $1 and open_at <= $2 and open_at > created_at', [new Date(a), new Date(b)]); return r.rows.map(rowToLetter); },
-    async countLetters(k, kind, since) { const r = await pool.query("select count(*)::int as n from letters where from_key=$1 and created_at > $2 and ($3 = 'all' or kind=$3)", [k, new Date(since), kind]); return r.rows[0].n; },
-    async purgeLetters(d) { await pool.query("delete from letters where created_at < now() - ($1 || ' days')::interval", [String(d)]); },
-    async listBlocks() { const r = await pool.query('select * from blocks'); return r.rows.map(x => ({ owner: x.owner, target: x.target, id: x.id, name: x.name, at: new Date(x.created_at).getTime() })); },
-    async addBlock(b) { await pool.query('insert into blocks (owner, target, id, name) values ($1,$2,$3,$4) on conflict do nothing', [b.owner, b.target, b.id, b.name]); },
+    async countLetters(k, kind, since, to) { const r = await pool.query("select count(*)::int as n from letters where from_key=$1 and created_at > $2 and ($3 = 'all' or kind=$3) and ($4::text is null or to_key=$4)", [k, new Date(since), kind, to || null]); return r.rows[0].n; },
+    // letters in someone's own inbox (kind 'box') stay until they delete them; the rest go after a while
+    async purgeLetters(d) { await pool.query("delete from letters where (kind <> 'box' or hidden_to) and created_at < now() - ($1 || ' days')::interval", [String(d)]); await pool.query('delete from blocks where until_at < now()'); },
+    async listBlocks() { const r = await pool.query('select * from blocks'); return r.rows.map(x => ({ owner: x.owner, target: x.target, id: x.id, name: x.name, at: new Date(x.created_at).getTime(), until: x.until_at ? new Date(x.until_at).getTime() : null })); },
+    async addBlock(b) { await pool.query('insert into blocks (owner, target, id, name, until_at) values ($1,$2,$3,$4,$5) on conflict (owner, target) do update set until_at=excluded.until_at, name=excluded.name', [b.owner, b.target, b.id, b.name, b.until ? new Date(b.until) : null]); },
     async removeBlock(owner, target) { await pool.query('delete from blocks where owner=$1 and target=$2', [owner, target]); },
     async listDays() { return (await pool.query('select key, n, last from days_seen')).rows; },
     async saveDay(key, n, last) { await pool.query('insert into days_seen (key, n, last) values ($1,$2,$3) on conflict (key) do update set n=excluded.n, last=excluded.last', [key, n, last]); },
@@ -363,11 +391,15 @@ function fileStore(dir) {
       return rowToUser(users.find(u => u.username.toLowerCase() === name.toLowerCase()));
     },
     async getUser(id) { return rowToUser(users.find(u => u.id === id)); },
-    async createUser({ username, passwordHash, avatar }) {
+    async findUserByGoogle(sub) { return rowToUser(users.find(u => u.googleSub === sub)); },
+    async setRole(id, role) { const u = users.find(x => x.id === id); if (u) { u.role = role; save(); } },
+    async setBox(id, b) { const u = users.find(x => x.id === id); if (!u) return null; u.boxOpen = b.open; u.boxClean = b.clean; u.chatOpen = b.chat; save(); return rowToUser(u); },
+    async countBox(k) { return plus.letters.filter(l => l.to === k && l.kind === 'box').length; },
+    async createUser({ username, passwordHash, avatar, googleSub, role }) {
       if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
         const err = new Error('taken'); err.code = 'taken'; throw err;
       }
-      const u = { id: nextId++, username, passwordHash, avatar, gender: null, purpose: null, matchWith: null, interests: [], createdAt: new Date().toISOString() };
+      const u = { id: nextId++, username, passwordHash, avatar, googleSub: googleSub || null, role: role || null, gender: null, purpose: null, matchWith: null, interests: [], createdAt: new Date().toISOString() };
       users.push(u); save();
       return rowToUser(u);
     },
@@ -394,17 +426,25 @@ function fileStore(dir) {
     async getChithiAudio(id) { const a = plus.audio[id]; return a ? { mime: a.mime, data: Buffer.from(a.b64, 'base64') } : null; },
     async deleteChithiAny(id) { const n = chithis.length; chithis = chithis.filter(c => c.id !== id); write(chithiFile, chithis); delete plus.audio[id]; savePlus(); return chithis.length < n; },
     async addLetter(l) { plus.letters.unshift({ ...l }); savePlus(); },
-    async listLetters(k) { return plus.letters.filter(l => (l.to === k && !l.hiddenTo) || (l.from === k && !l.hiddenFrom)).slice(0, 200); },
+    async listLetters(k, before) { return plus.letters.filter(l => ((l.to === k && !l.hiddenTo) || (l.from === k && !l.hiddenFrom)) && (!before || l.at < before)).slice(0, 200); },
+    async adoptGuest(from, to) {
+      let n = 0;
+      for (const l of plus.letters) { if (l.from === from && l.to !== to) { l.from = to; n++; } else if (l.to === from && l.from !== to) { l.to = to; n++; } }
+      for (const c of chithis) if (c.author === from) c.author = to;
+      if (n) savePlus(); write(chithiFile, chithis); return n;
+    },
+    async setLetterExtra(id, extra) { const l = plus.letters.find(x => x.id === id); if (l) { l.extra = extra; savePlus(); } },
+    async unreadLetters(k) { return plus.letters.filter(l => l.to === k && !l.hiddenTo && !l.readAt && l.openAt <= Date.now()).map(l => l.from); },
     async getLetter(id) { return plus.letters.find(l => l.id === id) || null; },
     async readLetter(id, k) { const l = plus.letters.find(x => x.id === id && x.to === k); if (l && !l.readAt) { l.readAt = Date.now(); savePlus(); } },
     async deleteLetter(id, k) { const l = plus.letters.find(x => x.id === id && (x.to === k || x.from === k)); if (!l) return false; if (l.to === k) l.hiddenTo = true; if (l.from === k) l.hiddenFrom = true; plus.letters = plus.letters.filter(x => !(x.hiddenFrom && (x.hiddenTo || !x.to))); savePlus(); return true; },
     async lettersLooking() { return plus.letters.filter(l => !l.to && !l.hiddenFrom).reverse(); },
     async claimLetter(id, k) { const l = plus.letters.find(x => x.id === id && !x.to); if (!l) return false; l.to = k; savePlus(); return true; },
     async lettersOpening(a, b) { return plus.letters.filter(l => l.openAt > a && l.openAt <= b && l.openAt > l.at); },
-    async countLetters(k, kind, since) { return plus.letters.filter(l => l.from === k && l.at > since && (kind === 'all' || l.kind === kind)).length; },
-    async purgeLetters(d) { const cut = Date.now() - d * 86400000; plus.letters = plus.letters.filter(l => l.at > cut); savePlus(); },
+    async countLetters(k, kind, since, to) { return plus.letters.filter(l => l.from === k && l.at > since && (kind === 'all' || l.kind === kind) && (!to || l.to === to)).length; },
+    async purgeLetters(d) { const cut = Date.now() - d * 86400000; plus.letters = plus.letters.filter(l => l.at > cut || (l.kind === 'box' && !l.hiddenTo)); plus.blocks = plus.blocks.filter(b => !b.until || b.until > Date.now()); savePlus(); },
     async listBlocks() { return plus.blocks; },
-    async addBlock(b) { plus.blocks.push(b); savePlus(); },
+    async addBlock(b) { plus.blocks = plus.blocks.filter(x => !(x.owner === b.owner && x.target === b.target)); plus.blocks.push(b); savePlus(); },
     async removeBlock(owner, target) { plus.blocks = plus.blocks.filter(b => !(b.owner === owner && b.target === target)); savePlus(); },
     async listDays() { return Object.entries(plus.days).map(([key, d]) => ({ key, ...d })); },
     async saveDay(key, n, last) { plus.days[key] = { n, last }; savePlus(); },
