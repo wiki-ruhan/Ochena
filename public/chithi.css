@@ -256,3 +256,53 @@ html[data-theme="dark"] .campus-tile small{color:#8FD3BF}
 @media (max-width:480px){#chat .next-mini span{display:none}#chat .next-mini{width:42px;height:42px;min-width:42px;padding:0;border-radius:50%;justify-content:center;flex:none}}
 .door-letter.by-founder::after{content:"";position:absolute;inset:0;border-radius:20px 20px 0 0;box-shadow:inset 0 0 0 2.5px #D9A94A;pointer-events:none}
 @media (min-width:900px){.door-letter .pa{height:140px}}
+
+/* photo cards */
+.card-row{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;margin:8px -20px 14px;padding:6px calc(50% - 105px) 14px;scrollbar-width:none}
+.card-row::-webkit-scrollbar{display:none}
+.card-pick{flex:none;width:210px;padding:0;border:0;background:none;border-radius:14px;scroll-snap-align:center;cursor:pointer;opacity:.55;transform:scale(.93);transition:transform .35s var(--ios,ease),opacity .35s}
+.card-pick.on{opacity:1;transform:none}
+.card-pick canvas{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 10px 28px rgba(23,32,42,.22)}
+@media(max-height:700px){.card-row[data-size="story"]{padding-inline:calc(50% - 80px)}.card-row[data-size="story"] .card-pick{width:160px}}
+@media(prefers-reduced-motion:reduce){.card-pick{transition:none}}
+
+.card-size{display:flex!important;width:max-content;margin:12px auto 0}
+.card-do{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* a chat link */
+.chat-with{text-align:center}
+.chat-with .face{width:96px;height:96px;margin:6px auto 14px}
+.chat-with h3{font-size:1.9rem!important;line-height:1.08;overflow-wrap:anywhere}
+.chat-with p{margin:4px 0 20px;color:var(--slate);font-weight:600}
+.chat-with p::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dim);margin-right:8px;vertical-align:1px}
+.chat-with p[data-on="1"]::before{background:#2E9E62}
+.chat-with .btn{width:100%;margin-bottom:10px}
+.chat-with small{color:var(--dim)}.chat-with small a{color:inherit}
+#chatLink{margin-top:12px}.bm-clean+.bm-clean{margin-top:10px}.box-mine .switch{display:flex}.bm-top .switch{display:inline-flex}
+/* home: start, then chithi before everything else */
+.get-pill{margin-bottom:14px}
+.start-top{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:60px;margin:0 0 26px;padding:0 18px;border:0;border-radius:999px;background:var(--g-pink2);color:#fff;font:inherit;font-weight:700;font-size:1.12rem;cursor:pointer;transition:transform .42s var(--ios,ease)}
+.start-top svg{width:22px;height:22px;fill:currentColor}
+.start-top small{font-weight:600;font-size:.84rem;opacity:.92}.start-top small:empty{display:none}.start-top small::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#B7F2CF;margin:0 7px 0 4px;vertical-align:1px}
+.start-top:active{transform:scale(.97)}
+.doors{grid-template-columns:minmax(0,1fr);gap:18px}
+.door-chithi{overflow:visible;box-shadow:0 1px 0 var(--hair),0 16px 44px rgba(23,32,42,.1)}
+.door-letter .cp-body{min-height:150px;padding-top:10px}
+.door-foot h2{font-size:2.3rem}
+.door-foot{padding:16px 16px 12px 20px}
+.door-chithi .door-write{width:calc(100% - 32px);margin:0 16px 12px;display:flex}.door-write svg{width:21px;height:21px;fill:currentColor}
+.door-link{display:flex;align-items:center;justify-content:space-between;gap:12px;width:calc(100% - 32px);margin:0 16px 18px;padding:13px 16px;border:1px dashed var(--line);border-radius:16px;background:var(--surface-2);font:inherit;font-weight:600;color:var(--slate);text-align:left;cursor:pointer;min-width:0}
+.door-link span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.door-link span b{color:var(--ink)}
+.door-link>b{flex:none;color:var(--green);font-size:.92rem}html[data-theme="dark"] .door-link>b{color:#8FD3BF}
+.doors .chithi-home{min-width:0;margin:2px 0 4px}
+.doors .door-voice{height:120px}.doors .door-voice canvas{inset:8px 8px 8px 42%;width:58%;height:calc(100% - 16px)}.doors .door-voice .door-name{bottom:50%;transform:translateY(50%)}
+.home-more{grid-template-columns:minmax(0,1fr)!important}
+.bottom-nav [data-nav="chithi"] svg{color:#fff;background:var(--green);border-radius:10px;padding:4px;width:30px;height:30px;margin:-3px 0}
+@media(min-width:900px){.start-top{max-width:420px}.intro .doors{max-width:none}}
+.door-letter .pa{height:96px}.door-letter .pa-bot{height:104px;margin-top:-34px}.door-letter .cp-body{min-height:112px;padding-top:0;padding-bottom:0}
+@media(min-width:900px){.door-letter .pa{height:130px}.door-letter .pa-bot{height:140px}.door-letter .cp-body{min-height:140px}}
+
+/* an answer, with the letter it answers */
+.cp-ask{margin:0 0 14px;padding:2px 0 2px 14px;border-left:3px solid var(--p-act);white-space:pre-wrap;overflow-wrap:anywhere;opacity:.86}
+.cp-ask small{display:block;font-family:var(--sans);font-size:.76rem;font-weight:600;color:var(--p-soft);margin-bottom:3px}
+.card-sheet h3{margin:0 0 4px!important;text-align:center}#cardFb{margin-bottom:10px}
+@media(min-width:900px){.start-top{margin-inline:auto}}

@@ -217,6 +217,7 @@
   function reconnectSocket() { socket.disconnect(); socket.connect(); }
 
   function renderIdentity() {
+    setTimeout(() => OC.onAccount && OC.onAccount());
     if (!account && Number.isInteger(prefs.avatar)) me.avatar = prefs.avatar;
     sendPresence();
     const myName = account ? account.username : (savedName || me.name || '');
@@ -2226,6 +2227,7 @@
       document.querySelectorAll('.person-tile').forEach(t => t.classList.remove('asked'));
     });
   }
+  OC.askToChat = askToChat; OC.hello = name => { playSound('match'); buzz([80, 60, 80]); toast(`${name} is here`); };
   $('outCancel').onclick = () => { socket.emit('direct-cancel'); outgoing = null; $('outgoing').hidden = true; };
   const endOutgoing = msg => { outgoing = null; $('outgoing').hidden = true; if (msg) toast(msg); refreshWho(); };
   socket.on('direct-declined', d => endOutgoing(d.busy ? `${d.name} is busy right now.` : `${d.name} can't chat right now.`));
@@ -2246,7 +2248,7 @@
     $('inviteTitle').textContent = `${d.name} wants to chat`;
     $('inviteSub').textContent = d.busy
       ? `Switch to ${d.name} now, or talk with them next when this chat ends.`
-      : `They found you in Online now.`;
+      : d.link ? 'They opened your chat link.' : 'They found you in Online now.';
     $('inviteYes').textContent = d.busy ? 'Switch now' : 'Chat now';
     $('inviteNext').hidden = !d.busy;
     const arc = $('inviteArc');
@@ -3644,6 +3646,8 @@
     $('startBtn').textContent = $('startBtn2').textContent = 'Join the voice room';
     $('homeError').textContent = "You've been invited to a voice room. Add your name and press Join.";
   }
+  const goParam = new URLSearchParams(location.search).get('go'); // from the pages people find in a search
+  if (['chithi', 'talk', 'campus', 'meet', 'spaces'].includes(goParam)) { history.replaceState(null, '', '/'); setTimeout(() => go(goParam), 60); }
   if (store.get('ochena.agreed') === '1') $('agree').checked = true;
 
   // ---------- boot ----------

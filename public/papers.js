@@ -64,7 +64,7 @@
     },
     river: {
       name: 'River', bg: '#FCE2C4', ink: '#43251A', soft: '#8B6048', act: '#C4532B',
-      top: () => C(86, 76, 46, 'fill="#F0804E"') + C(86, 76, 62, 'fill="#F0804E" opacity=".16"') + P('M150 40h120M176 50h150M24 100h74', 'stroke="#F7C196" stroke-width="7" stroke-linecap="round"') + `<g color="#8B4A32">${at(212, 78, -6, 1, bird(11))}${at(238, 92, 4, 1, bird(8))}${at(254, 74, 0, 1, bird(7))}</g>`,
+      top: () => C(86, 76, 46, 'fill="#F0804E"') + C(86, 76, 53, 'fill="#F0804E" opacity=".16"') + P('M150 40h120M176 50h150M24 100h74', 'stroke="#F7C196" stroke-width="7" stroke-linecap="round"') + `<g color="#8B4A32">${at(212, 78, -6, 1, bird(11))}${at(238, 92, 4, 1, bird(8))}${at(254, 74, 0, 1, bird(7))}</g>`,
       bottom: () => P('M-4 66C50 56 90 62 130 66C200 58 300 54 404 64V80H-4Z', 'fill="#B9724E"') + '<rect x="-2" y="74" width="404" height="80" fill="#EE9A66"/>' + many(8, i => P(wave(84 + i * 9, 2.4, 52, -20 - i * 11), `stroke="${i % 2 ? '#F9C795' : '#D9774A'}" stroke-width="1.6" fill="none"`))
         + at(262, 100, 0, 1, P('M-58 -4C-36 12 36 12 60 -10C50 22 -44 24 -58 -4Z', 'fill="#4A2619"') + P('M-4 4V-74', 'stroke="#4A2619" stroke-width="2.6"') + P('M-2 -72C34 -58 40 -26 30 -2L-2 -6Z', 'fill="#FFF1DA"') + P('M0 -52C18 -46 30 -40 36 -34M0 -28C14 -24 26 -22 35 -20', 'stroke="#E7B98D" stroke-width="1.4" fill="none"') + P('M-44 -2C-44 -14 -26 -14 -26 0', 'fill="#7A3E28"') + C(-50, -14, 4.4, 'fill="#4A2619"') + P('M-50 -9l-3 13M-50 -6l16 -6M-40 -26L-58 20', 'stroke="#4A2619" stroke-width="2" fill="none"')),
     },
@@ -194,13 +194,14 @@
     const m = document.createElement('canvas').getContext('2d'); m.font = font;
     const lines = wrapText(m, (l.dear ? `Dear ${l.dear},\n` : '') + l.body, W - M * 2), lh = size * n.lh;
     const top = p.top ? 130 * S : 150, bot = p.bottom ? 150 * S : 120;
-    const H = Math.max(1350, Math.round(top + lines.length * lh + 210 + bot));
+    const clear = l.stamp ? (p.top ? 175 : 115) : 40; // words start below the stamp
+    const H = Math.max(1350, Math.round(top + lines.length * lh + 170 + clear + bot));
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
     g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
     if (p.top) g.drawImage(await toImage(p._t || (p._t = p.top()), '0 0 400 130', 1080, 351), 0, 0);
     if (p.bottom) g.drawImage(await toImage(p._b || (p._b = p.bottom()), '0 0 400 150', 1080, 405), 0, H - 405);
-    const free = H - top - bot - 130, y0 = top + Math.max(40, (free - lines.length * lh) / 2);
+    const free = H - top - bot - 130, y0 = top + Math.max(clear, (free - lines.length * lh) / 2);
     g.fillStyle = p.ink; g.font = font; g.textBaseline = 'alphabetic';
     lines.forEach((t, i) => g.fillText(t, M, y0 + size + i * lh));
     if (l.stamp) g.drawImage(await toImage(stampInner(l.stamp), '0 0 60 72', 150, 180), W - 150 - 64, top - (p.top ? 30 : 90));
@@ -208,31 +209,5 @@
     g.fillText(link || 'ochenaa.com', W / 2, H - bot - 30);
     return new Promise(ok => c.toBlob(ok, 'image/png'));
   }
-  // the card people put in their story: "write me a chithi" and their link
-  async function storyCard(name, host) {
-    const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const g = c.getContext('2d'), p = PAPERS.window;
-    try { await Promise.all([document.fonts.load('600 90px "Cormorant Garamond"'), document.fonts.load('600 40px Manrope'), document.fonts.load('400 60px "Chithi Ink Bn"', 'চিঠি')]); } catch { /* fine */ }
-    g.fillStyle = p.bg; g.fillRect(0, 0, W, H);
-    g.drawImage(await toImage(p.top(), '0 0 400 130', 1080, 351), 0, 120);
-    g.drawImage(await toImage(p.bottom(), '0 0 400 150', 1080, 405), 0, H - 405);
-    // envelope
-    const x = 150, y = 560, w = 780, h = 500;
-    g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 60; g.shadowOffsetY = 26; g.fillStyle = '#F7EFDC'; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, 26) : g.rect(x, y, w, h); g.fill(); g.restore();
-    g.strokeStyle = '#D9C9A6'; g.lineWidth = 5; g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(x + 10, y + h - 12); g.lineTo(x + w / 2, y + h * .5); g.lineTo(x + w - 10, y + h - 12); g.stroke();
-    g.fillStyle = '#FBF5E6'; g.beginPath(); g.moveTo(x + 8, y + 12); g.lineTo(x + w / 2, y + h * .6); g.lineTo(x + w - 8, y + 12); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#B3273D'; g.beginPath(); g.arc(W / 2, y + h * .58, 62, 0, 7); g.fill();
-    g.drawImage(await toImage(`<g fill="#fff">${FEELS.love.mark}</g>`, '0 0 24 24', 64, 64), W / 2 - 32, y + h * .58 - 32);
-    g.textAlign = 'center'; g.fillStyle = p.ink;
-    g.font = '400 92px "Chithi Ink","Chithi Ink Bn",serif'; g.fillText('আমাকে একটা চিঠি লেখো', W / 2, 1230, 960);
-    g.font = '600 62px "Cormorant Garamond",serif'; g.fillStyle = p.soft; g.fillText('I will never know it was you.', W / 2, 1320);
-    const link = `${host}/@${name}`; g.font = '600 46px Manrope,sans-serif';
-    const lw = Math.min(960, g.measureText(link).width + 110);
-    g.fillStyle = p.act; g.beginPath(); g.roundRect ? g.roundRect(W / 2 - lw / 2, 1385, lw, 104, 52) : g.rect(W / 2 - lw / 2, 1385, lw, 104); g.fill();
-    g.fillStyle = '#2A1B08'; g.fillText(link, W / 2, 1453, lw - 60);
-    return new Promise(ok => c.toBlob(ok, 'image/png'));
-  }
-
-  window.CHITHI = { PAPERS, PENS, FEELS, STAMPS: STAMP_ART, dress, artTop, artBottom, thumb, stamp, seal, letterEl, picture, storyCard };
+  window.CHITHI = { PAPERS, PENS, FEELS, STAMPS: STAMP_ART, dress, artTop, artBottom, thumb, stamp, seal, letterEl, picture, toImage, stampInner, wrapText };
 })();

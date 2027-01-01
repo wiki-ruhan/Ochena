@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /api/
+Disallow: /socket.io/
+Disallow: /carry.html
+
+Sitemap: https://www.ochenaa.com/sitemap.xml

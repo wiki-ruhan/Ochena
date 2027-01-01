@@ -64,6 +64,7 @@
     const body = document.createElement('div'); body.className = 'cp-body';
     if (head.children.length) body.appendChild(head);
     if (c.dear) { const d = document.createElement('p'); d.className = 'cp-dear'; d.textContent = `Dear ${c.dear},`; body.appendChild(d); }
+    if (c.ask) { const q = document.createElement('blockquote'); q.className = 'cp-ask'; const s = document.createElement('small'); s.textContent = 'Someone wrote'; q.append(s, c.ask); body.appendChild(q); }
     if (c.voice) body.append(voiceBar('/api/chithi-audio/' + c.id, c.voice));
     if (c.body) { const t = document.createElement('p'); t.className = 'cp-text ch-body'; t.textContent = c.body; body.appendChild(t); }
     if (c.body.length > 280) {
@@ -118,10 +119,10 @@
       const url = `${location.origin}/?chithi=${c.id}`;
       OC.actions('Share', [
         { label: 'Send the link', run: async () => {
-          if (navigator.share) { try { await navigator.share({ title: 'A chithi on Ochenaa', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+          if (navigator.share) { try { await navigator.share({ title: 'An Ochenaa Chithi', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
           try { await navigator.clipboard.writeText(url); OC.toast('Link copied'); } catch { OC.toast(url); }
         } },
-        ...(c.body ? [{ label: 'Save as a picture', run: () => OC.sharePicture(CHITHI.picture(c), 'Ochenaa chithi') }] : []),
+        ...(c.body ? [{ label: 'Save as a picture', run: () => OC.sharePicture(c.ask ? CHITHI.card({ ...(CHITHI.CARDS.find(x => x.paper === c.paper) || CHITHI.CARDS[0]), ask: c.ask, say: c.body, sayPen: c.pen, by: '' }, 'ochenaa.com', 'story') : CHITHI.picture(c), 'Ochenaa Chithi') }] : []),
       ]);
     });
     bar.append(reacts, replyBtn, saveBtn, shareBtn, more);
@@ -197,6 +198,7 @@
   let wanted = new URLSearchParams(location.search).get('chithi');
   if (wanted && !/^[a-f0-9]{12}$/.test(wanted)) wanted = null;
   function openOne(id) { wanted = id; filter = 'all'; campus = $('wallCampus').value = ''; paintFilter(); OC.go('chithi'); OC.chithiTab('wall'); }
+  OC.seeChithi = openOne; // go to one letter on the wall
   OC.wallFor = c => { filter = 'all'; paintFilter(); if (![...$('wallCampus').options].some(o => o.value === c)) $('wallCampus').add(new Option(c, c)); campus = $('wallCampus').value = c; OC.chithiTab('wall'); render(); };
   let lit = null; // stays marked when the list is drawn again
   function showWanted() {

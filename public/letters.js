@@ -47,17 +47,30 @@
     $('boxName').textContent = acc.username; $('boxUrl').textContent = `${HOST}/@${acc.username}`;
     box = box && box.name === acc.username ? box : { name: acc.username, open: true, clean: true, total: 0 };
     try { box = await OC.request('box', {}); } catch { return; }
-    $('boxOpen').checked = box.open; $('boxClean').checked = box.clean;
+    $('boxOpen').checked = box.open; $('boxClean').checked = box.clean; paintChat();
     $('boxTotal').textContent = box.total ? `${box.total} ${box.total === 1 ? 'letter' : 'letters'}` : '';
   }
   $('boxOpen').onchange = e => OC.request('box', { open: e.target.checked }).then(r => { box = r; OC.toast(r.open ? 'Your inbox is open' : 'Your inbox is closed'); }, () => { e.target.checked = !e.target.checked; });
   $('boxClean').onchange = e => OC.request('box', { clean: e.target.checked }).then(r => { box = r; }, () => { e.target.checked = !e.target.checked; });
+  const chatUrl = () => `${HOST}/@${box.name}/chat`;
+  function paintChat() { $('boxChat').checked = !!box.chat; $('chatLink').hidden = !box.chat; $('chatUrl').textContent = chatUrl(); }
+  const setChat = on => OC.request('box', { chat: on }).then(r => { box = r; paintChat(); return r; });
+  OC.chatLinkOn = () => (box && box.chat ? Promise.resolve() : setChat(true));
+  $('boxChat').onchange = e => setChat(e.target.checked).catch(() => { e.target.checked = !e.target.checked; });
+  $('chatLink').onclick = () => copy(`${location.protocol}//${chatUrl()}`);
+  // on the home page: your link, or the way to get one
+  function paintHomeLink() {
+    const a = OC.account, u = $('homeLinkUrl'); u.textContent = `ochenaa.com/@${a ? a.username : ''}`; if (!a) { const b = document.createElement('b'); b.textContent = 'you'; u.appendChild(b); }
+    $('homeLinkDo').textContent = a ? 'Share' : 'Get my link';
+  }
+  $('homeLink').onclick = () => { if (OC.account) { box = box && box.name === OC.account.username ? box : { name: OC.account.username, open: true, clean: true, total: 0 }; OC.openCards(OC.account.username, HOST); } else { OC.go('chithi'); showTab('inbox'); } };
+  paintHomeLink(); OC.onAccount = paintHomeLink;
   $('boxLink').onclick = () => copy(mine());
   $('boxShare').onclick = async () => {
-    if (navigator.share) { try { await navigator.share({ title: `Write a chithi to ${box.name}`, text: 'Write me a chithi. I will never know it was you.', url: mine() }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    if (navigator.share) { try { await navigator.share({ title: `Write an Ochenaa Chithi to ${box.name}`, text: 'Write me an Ochenaa Chithi. I will never know it was you.', url: mine() }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     copy(mine());
   };
-  $('boxStory').onclick = () => { copy(mine()); OC.sharePicture(CHITHI.storyCard(box.name, HOST), `Ochenaa ${box.name}`); };
+  $('boxStory').onclick = () => OC.openCards(box.name, HOST);
 
   function loadLetters() {
     socket.emit('letters', {}, r => {
@@ -90,8 +103,8 @@
     $('letterList').replaceChildren(...out.map(sentRow)); $('letterEmpty').hidden = out.length > 0;
   }
   socket.on('letter-new', l => {
-    OC.toast(l.reply ? `${l.name} wrote back` : 'A new chithi'); OC.playSound('match'); OC.buzz([40, 60, 40]);
-    if (OC.prefs.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('A chithi arrived', { body: l.feel ? FEELS[l.feel].name : 'Open Ochenaa to read it', icon: '/logo-192.png', tag: 'ochena-letter' }); } catch { /* not supported */ } }
+    OC.toast(l.reply ? `${l.name} wrote back` : 'A new Ochenaa Chithi'); OC.playSound('match'); OC.buzz([40, 60, 40]);
+    if (OC.prefs.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('An Ochenaa Chithi arrived', { body: l.feel ? FEELS[l.feel].name : 'Open Ochenaa to read it', icon: '/logo-192.png', tag: 'ochena-letter' }); } catch { /* not supported */ } }
     loadLetters(); if (OC.account && tab === 'inbox') paintBox();
   });
   socket.on('letters-changed', loadLetters);
@@ -113,7 +126,9 @@
       h.setAttribute('aria-label', 'Love this letter'); h.setAttribute('aria-pressed', String(!!l.loved));
       act('btn primary', '', 'Write back', () => { close(); compose({ kind: 'reply:' + l.id, name: l.name }); });
     } else if (l.nick) acts.append(el('span', 'rd-nick', `You wrote as ${l.nick}`));
-    act('btn soft', '', 'Save', () => OC.sharePicture(CHITHI.picture(l, { link: l.box && !l.out && OC.account ? `${HOST}/@${OC.account.username}` : '' }), 'Ochenaa chithi'));
+    const pair = l.out ? [letters.find(x => x.id === l.re), l] : [l, letters.find(x => x.out && x.re === l.id)];
+    if (pair[0] && pair[1] && !pair[0].out && pair[0].box && OC.account) act('btn soft', '', 'Share answer', () => { close(); shareAnswer(pair[0], pair[1]); });
+    else act('btn soft', '', 'Save', () => OC.sharePicture(CHITHI.picture(l, { link: l.box && !l.out && OC.account ? `${HOST}/@${OC.account.username}` : '' }), 'Ochenaa chithi'));
     const gone = () => { letters = letters.filter(x => x !== l); paintLetters(); close(); };
     act('round sm ghost', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>', '', () => OC.actions('This chithi', [
       { label: 'Delete', danger: true, run: () => socket.emit('letter-delete', { id: l.id }, gone) },
@@ -138,6 +153,8 @@
       setTimeout(paintLetters, 400);
     }
   }
+  // the letter and your answer on one card, for a story or for the wall
+  const shareAnswer = (q, a) => OC.openAnswer(OC.account.username, HOST, { id: q.id, box: q.box, feel: q.feel, paper: q.paper, ask: q.body, askPen: q.pen, say: a.body, sayPen: a.pen });
   const close = () => { clearTimeout(openTimer); $('reader').classList.remove('open', 'ready'); };
   $('rdClose').onclick = close;
   OC.pullable($('reader'), $('rdStage'));
@@ -287,7 +304,8 @@
       if (nick) { P.chNick = nick; OC.savePrefs(); }
       for (const id of ['chBody', 'chContact', 'chHint', 'chDear', 'chFor']) $(id).value = '';
       $('chWhen').value = 'now'; setClip(null);
-      shut(); fly(sent, open);
+      const asked = replying && OC.account && letters.find(x => x.id === person.kind.slice(6)); // answered a letter from your own link: it can be shared
+      shut(); fly(sent, open, asked && asked.box ? () => shareAnswer(asked, sent) : null);
       if (open) OC.chithiPosted(); else loadLetters();
     } catch (err) { fail(err.message, err.field === 'nick' ? $('chNick') : null); }
     sending = false; $('chSend').disabled = false;
@@ -295,11 +313,11 @@
 
   // the letter is folded, sealed and gone
   let flyTimer = null;
-  function fly(l, open) {
+  function fly(l, open, answered) {
     const s = $('sentScene'), e = envelope(l, true); $('ssEnv').replaceChildren(e);
-    $('ssTitle').textContent = open ? 'On the wall' : 'Sent'; $('ssMine').hidden = !!OC.account; s.classList.add('open');
+    $('ssTitle').textContent = open ? 'On the wall' : 'Sent'; $('ssMine').hidden = !!OC.account; $('ssShare').hidden = !answered; $('ssShare').onclick = () => { endFly(); answered(); }; s.classList.add('open');
     setTimeout(() => e.classList.remove('opened'), 420); setTimeout(() => { e.classList.add('stamped'); OC.buzz(18); }, 1000);
-    clearTimeout(flyTimer); if (OC.account) flyTimer = setTimeout(endFly, 2300);
+    clearTimeout(flyTimer); if (OC.account && !answered) flyTimer = setTimeout(endFly, 2300);
   }
   const endFly = () => { clearTimeout(flyTimer); $('sentScene').classList.remove('open'); };
   $('ssDone').onclick = endFly;
@@ -333,6 +351,29 @@
     history.replaceState(null, '', '/');
     let r = null; try { r = JSON.parse(sessionStorage.getItem('ochena.google') || 'null'); sessionStorage.removeItem('ochena.google'); } catch { /* nothing waiting */ }
     setTimeout(() => { OC.go('chithi'); showTab('inbox'); if (r && !r.error) afterGoogle(r); else if (r) OC.toast('Google sign-in did not work. Try again.'); }, 60);
+  }
+
+  // =====================================================================
+  // ochenaa.com/@name/chat: asking someone to chat
+  // =====================================================================
+  const talkTo = /^\/@([A-Za-z0-9_]{3,20})\/chat\/?$/.exec(location.pathname);
+  if (talkTo) {
+    history.replaceState(null, '', '/');
+    const sheet = $('chatWith'); let now = null, timer = null, was = null;
+    const shut = () => { sheet.classList.remove('open'); clearInterval(timer); };
+    const look = async first => {
+      let r; try { r = await OC.request('chat-peek', { name: talkTo[1] }); } catch (e) { if (first) { shut(); OC.toast(e.message); } return; }
+      if (r.mine) { shut(); OC.go('chithi'); return showTab('inbox'); }
+      now = r; OC.setFace($('cwFace'), r.avatar, r.gender, r.star); $('cwName').textContent = `Chat with ${r.name}`;
+      $('cwState').textContent = !r.chat ? 'Not taking chats right now' : r.here ? (r.busy ? 'In a chat right now' : 'Online now') : 'Not here right now'; $('cwState').dataset.on = r.here ? 1 : 0;
+      $('cwAsk').hidden = !r.here; $('cwWrite').hidden = !r.letters; $('cwWrite').classList.toggle('primary', !r.here); $('cwWrite').classList.toggle('soft', r.here);
+      if (was === false && r.here) OC.hello(r.name); // they came while this page was open
+      was = r.here; if (first) sheet.classList.add('open');
+    };
+    look(true); timer = setInterval(() => { if (sheet.classList.contains('open') && !document.hidden) look(); }, 12000);
+    sheet.addEventListener('click', e => { if (e.target === sheet) shut(); });
+    $('cwAsk').onclick = () => { shut(); OC.askToChat({ pub: now.pub, name: now.name, avatar: now.avatar, gender: now.gender, status: now.busy ? 'chatting' : 'free' }); };
+    $('cwWrite').onclick = () => { shut(); $('chFor').value = now.name; compose(null, { locked: true, to: 'box', still: true }); };
   }
 
   // =====================================================================

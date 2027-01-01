@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Ochenaa</title></head><body><script>
+// ochenaa.com became www.ochenaa.com: hands this phone's own login and letters to the new address, and to nobody else
+try {
+  const out = {};
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('ochena.')) out[k] = localStorage.getItem(k); }
+  if (parent !== window) parent.postMessage({ ochena: out }, location.protocol + '//www.' + location.host);
+} catch (e) { /* storage is off: nothing to hand over */ }
+</script></body></html>

@@ -21,10 +21,11 @@
   $('actSheet').addEventListener('click', e => { if (e.target.id === 'actSheet') shut(e.target); });
 
   // a picture to keep or to put in a story
-  OC.sharePicture = async (making, name) => {
+  OC.sharePicture = async (making, name, { save, hint } = {}) => {
     let blob; try { blob = await making; } catch { return OC.toast('Could not make the picture'); }
     const file = new File([blob], `${name}.png`, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    if (hint) OC.toast(hint);
+    if (!save && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000); OC.toast('Saved to your downloads');
   };
