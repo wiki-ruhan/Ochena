@@ -44,8 +44,8 @@ const cleanCampus = c => {
   const t = c.replace(/[^\p{L}\p{N} .&'\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
   return t.length < 2 ? null : CAMPUSES.find(x => x.toLowerCase() === t.toLowerCase()) || t;
 };
-const SPACES = ['liberal', 'adulting', 'suvro', 'voicematch', 'subject']; // separate chat pools and rooms
-// Suvro zone: clean talk only. Vulgar words are hidden before they reach anyone.
+const SPACES = ['liberal', 'adulting', 'voicematch', 'subject']; // separate chat pools and rooms
+// Meet and letters: vulgar words are hidden before they reach anyone.
 const VULGAR = ['fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'bitch', 'slut', 'whore', 'nude', 'nudes', 'sex', 'sexy', 'sexting',
   'horny', 'dick', 'cock', 'pussy', 'boobs', 'boob', 'tits', 'porn', 'xxx', 'choda', 'chodi', 'chudi', 'chudbo', 'chodbo', 'chodachodi',
   'magi', 'khanki', 'khankir', 'dhon', 'voda', 'bhoda', 'bokachoda', 'madarchod', 'madarchud', 'bhenchod', 'randi', 'haramjada', 'haramzada'];
@@ -379,7 +379,7 @@ app.get('/api/box/:name', async (req, res) => {
   res.json({ name: user.username, avatar: user.avatar, gender: user.gender, open: user.boxOpen, founder: founderIds.has(user.id), vip: vipIds.get(user.id) || null });
 });
 const INDEX = path.join(__dirname, 'public', 'index.html');
-const CARD_PICS = ['krishnochura', 'rain', 'river', 'moon', 'kash', 'rickshaw', 'shapla', 'window', 'nakshi', 'post'], CHAT_PICS = ['krishnochura', 'rain', 'moon', 'rickshaw', 'kash', 'shapla'];
+const CARD_PICS = ['ochena', 'krishnochura', 'rain', 'river', 'jonaki', 'moon', 'kash', 'rickshaw', 'shapla', 'window'], CHAT_PICS = ['ochena', 'krishnochura', 'rain', 'moon', 'rickshaw', 'kash'];
 // ochenaa.com/@name is for letters, ochenaa.com/@name/chat asks that person to chat. Apps that preview links get one of the photo cards.
 app.get(/^\/@([A-Za-z0-9_]{3,20})(\/chat)?\/?$/, async (req, res) => {
   const user = await db.findUserByName(req.params[0]).catch(() => null);
@@ -427,7 +427,7 @@ const AWAY_MS = Number(process.env.AWAY_MS) || 30 * 60000; // a dropped connecti
 const AWAY_NOTE_MS = Number(process.env.AWAY_NOTE_MS) || 20000; // switching apps for a moment is not worth telling the other person about
 const awayUsers = new Map(); // resume key -> user
 const byResume = new Map();  // resume key -> user, connected or not
-const onlineCount = () => { let n = 0; for (const x of users.values()) if (!x.away || Date.now() - x.awayAt < 120000) n++; return n; };
+const onlineCount = () => { let n = 0; for (const x of users.values()) if (!x.away) n++; return n; };
 
 // ---------- live state ----------
 const users = new Map();   // socketId -> user
@@ -466,13 +466,17 @@ function statsPayload() {
     if (!x.partner && !x.room) { avail++; if (x.gender === 'female') availF++; }
   }
   const ended = stats.chats_ended || 0;
-  return {
-    subjects: subjectCounts(), campuses: campusCounts(), online: onlineCount(), visitors: stats.visitors, matches: stats.matches, gender: g,
+  return { visits: Math.max(stats.visits || 0, stats.visitors) + VISITORS_BEFORE,
+    subjects: subjectCounts(), campuses: campusCounts(), online: onlineCount(), visitors: stats.visitors + VISITORS_BEFORE, matches: stats.matches + MATCHES_BEFORE, gender: g,
     girlChance: avail ? Math.round((availF / avail) * 100) : null,
     avgChatMs: ended ? Math.round((stats.chat_ms || 0) / ended) : null,
     waitSec: waitSamples.length >= 3 ? Math.max(1, Math.round(waitSamples.reduce((a, b) => a + b, 0) / waitSamples.length / 1000)) : null,
   };
 }
+// real totals from an older server, added to what this one has counted
+const VISITORS_BEFORE = Math.max(0, parseInt(process.env.VISITORS_BEFORE, 10) || 0), MATCHES_BEFORE = Math.max(0, parseInt(process.env.MATCHES_BEFORE, 10) || 0);
+const lastVisit = new Map();
+setInterval(() => { const t = Date.now() - 1800000; for (const [k, v] of lastVisit) if (v < t) lastVisit.delete(k); }, 600000).unref();
 const waitSamples = []; // how long the last people waited for a match (ms)
 // Good vibes: after a chat each side can give a thumbs up or down; kept per account / device
 const vibes = new Map(); // key -> { up, down }
@@ -608,6 +612,35 @@ const URL_RE = /\b(?:https?:\/\/|www\.)[^\s]+/i;
 function removeFromQueue(id) { queue = queue.filter(q => q !== id); }
 const partnerOf = u => (u.partner ? users.get(u.partner) : null);
 
+// Right after a chat nobody is shown in the online list for five minutes
+const REST_MS = process.env.REST_MS ? Number(process.env.REST_MS) : 5 * 60 * 1000;
+const resting = x => !x.partner && (x.restUntil || 0) > Date.now();
+
+// ----- friends: the same chat, calls and games as with a stranger, between two accounts -----
+const OPEN_PERMS = { calls: true, video: true, media: true, links: true }; // friends never have to ask
+// while a friend's chat is open everything live goes to every phone that friend is signed in on
+function friendPeer(u) {
+  const to = u.dm;
+  return { friend: true, userId: to, perms: OPEN_PERMS, online: userSockets.has(to), socket: { emit: (ev, data) => emitToUser(to, 'fr', { from: u.userId, ev, data }) } };
+}
+const peerOf = u => partnerOf(u) || (u.dm && u.userId ? friendPeer(u) : null);
+// a call between friends: everyone who rings is remembered by the caller, and the first to answer gets the call
+const callPeer = u => partnerOf(u) || (u.fc && users.get(u.fc)) || null;
+function dropFriendCall(u) {
+  if (u.rings) {
+    for (const id of u.rings) { const x = users.get(id); if (x && x.fc === u.id) { x.fc = null; x.call = null; x.socket.emit('call-cancelled'); } }
+    u.rings = null; u.call = null;
+  }
+  if (!u.fc) return;
+  const p = users.get(u.fc);
+  u.fc = null; u.call = null;
+  if (!p) return;
+  if (p.rings) { // this phone was ringing
+    p.rings = p.rings.filter(i => i !== u.id);
+    if (!p.rings.length) { p.rings = null; p.call = null; p.socket.emit('call-declined'); }
+  } else if (p.fc === u.id) { p.fc = null; p.call = null; p.socket.emit('call-ended'); }
+}
+
 function resetPairState(u) {
   u.swap = null; u.more = false; u.talk = null;
   u.partner = null; u.call = null; u.callVideo = false; u.callAsks = 0;
@@ -618,6 +651,7 @@ function resetPairState(u) {
 function endPair(u) {
   const p = partnerOf(u);
   if (p && u.pairedAt) recordChat(Date.now() - u.pairedAt);
+  if (p) { u.restUntil = p.restUntil = Date.now() + REST_MS; play.leave(u); }
   u.pairedAt = null; if (p) p.pairedAt = null;
   resetPairState(u);
   if (p && p.partner === u.id) {
@@ -704,6 +738,7 @@ setInterval(() => {
 }, 1500).unref();
 
 function pairUp(u, o, common, direct, support) {
+  for (const x of [u, o]) { dropFriendCall(x); play.leave(x); x.dm = null; }
   resetPairState(u); resetPairState(o);
   // the subject of whoever waited longer is the one they talk about
   const lead = bySubject(u) && bySubject(o) ? ((o.findAt || Infinity) < (u.findAt || Infinity) ? o : u) : bySubject(u) ? u : bySubject(o) ? o : null;
@@ -817,6 +852,13 @@ io.on('connection', socket => {
     const hash = crypto.createHash('sha256').update(STATS_SALT + ':' + dev).digest('hex').slice(0, 32);
     u.devKey = hash;
     db.addVisitor(hash).then(isNew => { if (isNew) stats.visitors++; }, e => console.error('[stats]', e.message));
+    // a visit: this phone opened Ochenaa, and had not in the last half hour
+    const nowV = Date.now();
+    if (nowV - (lastVisit.get(hash) || 0) > 1800000) {
+      if (!stats.visits) { stats.visits = stats.visitors; if (stats.visits) db.incStat('visits', stats.visits).catch(() => {}); } // the first time: every known visitor came at least once
+      stats.visits++; db.incStat('visits', 1).catch(() => {});
+    }
+    lastVisit.set(hash, nowV);
   }
   resetPairState(u);
   users.set(u.id, u);
@@ -874,6 +916,7 @@ function finishLeaving(u) {
   for (const x of users.values()) if (x.outInvite && pubIndex.get(x.outInvite.to) === u.id) { clearTimeout(x.outInvite.timer); x.outInvite = null; x.socket.emit('direct-expired', { to: u.pub, name: u.name }); }
   if (u.outInvite) { clearTimeout(u.outInvite.timer); const t = users.get(pubIndex.get(u.outInvite.to)); if (t) t.socket.emit('direct-cancelled', { from: u.pub }); u.outInvite = null; }
   pubIndex.delete(u.pub);
+  dropFriendCall(u); play.leave(u);
   endPair(u);
   removeFromQueue(u.id);
   if (u.room) leaveRoom(u);
@@ -887,6 +930,8 @@ function finishLeaving(u) {
 const noteReport = r => { recentReports.unshift({ at: Date.now(), ip: '', userId: null, count: 1, ...r }); if (recentReports.length > 200) recentReports.length = 200; };
 const { cleanLook, cleanWord } = require('./letters');
 const people = require('./letters')({ db, users, keyOf, partnerOf, isBanned, cleanTalk, noteReport, ipLimit: ip => letterLimit(ip) });
+const play = require('./play')({ users, partnerOf, emitToUser: (...a) => emitToUser(...a) });
+setInterval(() => db.purgeVanish(24).catch(e => console.error('[dm]', e.message)), 15 * 60000).unref(); // disappearing messages nobody opened
 const meet = require('./meet')({ db, emitToUser: (...a) => emitToUser(...a), cleanTalk });
 function attach(socket, u) {
   meet.attach(socket, u); // Ochenaa Meet (dating)
@@ -1085,10 +1130,13 @@ function attach(socket, u) {
     const wantPeople = !(d && d.counts);
     const counts = { free: 0, searching: 0, chatting: 0, room: 0 };
     const people = [];
+    const once = new Set(u.userId ? [u.userId] : []); // an account on two phones is one person
     for (const x of users.values()) {
+      if (x.away) continue;
       const st = statusOf(x);
       counts[st]++;
-      if (!wantPeople || x === u || x.away || !x.listed || people.length >= 60 || avoid(u, x)) continue;
+      if (!wantPeople || x === u || !x.listed || resting(x) || people.length >= 60 || avoid(u, x)) continue;
+      if (x.userId) { if (once.has(x.userId)) continue; once.add(x.userId); }
       people.push({ pub: x.pub, name: x.name, avatar: x.avatar, gender: x.gender, founder: isFounder(x), vip: vipOf(x), purpose: x.purpose, status: st, mood: x.mood || null, city: x.city || null, age: x.age || null, mbti: x.mbti || null, campus: x.campus || null });
     }
     const order = { free: 0, searching: 1, chatting: 2, room: 3 };
@@ -1127,7 +1175,7 @@ function attach(socket, u) {
     if (now - u.inviteWindow.start > 60000) u.inviteWindow = { start: now, count: 0 };
     if (u.inviteWindow.count >= 10) return reply({ ok: false, error: 'Too many requests. Wait a minute and try again.' });
     const byLink = !!t && !!t.userId && u.viaLink === t.userId;
-    if (!t || t === u || (!t.listed && !byLink)) return reply({ ok: false, error: 'That person is no longer online.' });
+    if (!t || t === u || ((!t.listed || resting(t)) && !byLink)) return reply({ ok: false, error: 'That person is no longer online.' });
     if (!reachable(t) || avoid(u, t)) return reply({ ok: false, error: `${t.name} is busy right now.` });
     if (u.partner) return reply({ ok: false, error: 'Finish your chat first.' });
     if (isBanned(u)) return reply({ ok: false, error: 'You cannot send requests right now.' });
@@ -1197,6 +1245,7 @@ function attach(socket, u) {
     if (fp && isFounder(fp) && !isFounder(u) && !data.leaving) { socket.emit('no-skip', { name: fp.name }); return; }
     u.lastFind = now;
     if (isBanned(u)) { socket.emit('banned'); socket.disconnect(true); return; }
+    dropFriendCall(u); play.leave(u); u.dm = null;
     endPair(u);
     removeFromQueue(u.id);
     Object.assign(u, cleanProfile(data));
@@ -1276,9 +1325,8 @@ function attach(socket, u) {
     if (m.reply && cleanId(m.reply.id) && typeof m.reply.text === 'string') {
       replyTo = { id: m.reply.id, text: m.reply.text.slice(0, 140), mine: !!m.reply.mine };
     }
-    const clean = u.space === 'suvro' || p.space === 'suvro' ? cleanTalk(msg) : msg;
-    p.socket.emit('chat', { id, text: clean, reply: replyTo });
-    reply({ ok: true, cleaned: clean !== msg });
+    p.socket.emit('chat', { id, text: msg, reply: replyTo });
+    reply({ ok: true });
   });
   // reactions and "seen" receipts (passed through live, never stored)
   const REACTIONS = ['heart', 'haha', 'fire', 'like', 'angry'];
@@ -1288,7 +1336,7 @@ function attach(socket, u) {
     if (p && id && (m.r === null || REACTIONS.includes(m.r))) p.socket.emit('react', { id, r: m.r });
   });
   // ----- stickers, edits, vanish mode, polls, nudges (all live, nothing stored) -----
-  const STICKERS = ['hi', 'hello', 'lol', 'thanks', 'wow', 'love', 'sorry', 'ok', 'night', 'bye', 'yes', 'hmm'];
+  const STICKERS = ['hi', 'hello', 'lol', 'thanks', 'wow', 'love', 'sorry', 'ok', 'night', 'bye', 'yes', 'hmm', 'like'];
   socket.on('sticker', (m = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const p = partnerOf(u);
@@ -1313,7 +1361,7 @@ function attach(socket, u) {
     if (p) p.socket.emit('vanish', { on: !!(m && m.on) });
   });
   socket.on('poll', (m = {}) => {
-    const p = partnerOf(u);
+    const p = peerOf(u);
     const id = cleanId(m && m.id);
     if (!p || !id || typeof m.q !== 'string' || !Array.isArray(m.options)) return;
     const options = m.options.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim().slice(0, 60)).slice(0, 4);
@@ -1322,13 +1370,13 @@ function attach(socket, u) {
     p.socket.emit('poll', { id, q, options });
   });
   socket.on('vote', (m = {}) => {
-    const p = partnerOf(u);
+    const p = peerOf(u);
     const id = cleanId(m && m.id);
     const i = Number(m && m.i);
     if (p && id && Number.isInteger(i) && i >= -1 && i < 4) p.socket.emit('vote', { id, i });
   });
   socket.on('nudge', () => {
-    const p = partnerOf(u);
+    const p = peerOf(u);
     const now = Date.now();
     if (!p || now - (u.lastNudge || 0) < 8000) return;
     u.lastNudge = now;
@@ -1379,20 +1427,18 @@ function attach(socket, u) {
     if (p && id) p.socket.emit('unsent', { id });
   });
   socket.on('media-opened', (m = {}) => {
-    const p = partnerOf(u);
+    const p = peerOf(u);
     const id = cleanId(m && m.id);
     if (p && id) p.socket.emit('media-opened', { id });
   });
-  socket.on('typing', on => { const p = partnerOf(u); if (p) p.socket.emit('typing', !!on); });
+  socket.on('typing', on => { const p = peerOf(u); if (p) p.socket.emit('typing', !!on); });
   socket.on('draft', t => {
-    const p = partnerOf(u);
+    const p = peerOf(u);
     if (!p || typeof t !== 'string') return;
     const now = Date.now();
     if (now - (u.lastDraft || 0) < 60) return; // at most ~16 a second
     u.lastDraft = now;
-    let text = t.slice(0, 500);
-    if (u.space === 'suvro' || p.space === 'suvro') text = cleanTalk(text);
-    p.socket.emit('draft', text);
+    p.socket.emit('draft', t.slice(0, 500));
   });
 
   // ----- permissions -----
@@ -1428,9 +1474,8 @@ function attach(socket, u) {
 
   // ----- voice calls (ring -> accept -> WebRTC) -----
   socket.on('call-invite', (d = {}) => {
-    const p = partnerOf(u);
-    if (!p) return;
-    const video = !!(d && d.video);
+    const p = partnerOf(u), video = !!(d && d.video);
+    if (!p) return callFriend(video);
     if (u.call || p.call) {
       // both tapped call at once: answer theirs instead
       if (u.call === 'incoming' && p.call === 'outgoing') return socket.emit('call-incoming', { video: !!p.callVideo });
@@ -1447,37 +1492,63 @@ function attach(socket, u) {
     u.call = 'outgoing'; p.call = 'incoming'; u.callVideo = p.callVideo = video;
     p.socket.emit('call-incoming', { video, ask: !allowed });
   });
+  function callFriend(video) {
+    if (!u.userId || !u.dm) return;
+    const theirs = [...users.values()].filter(x => x.userId === u.dm && !x.away);
+    const back = theirs.find(x => x.rings && x.rings.includes(u.id)); // both tapped call at once
+    if (back) return socket.emit('call-incoming', { video: !!back.callVideo, friend: friendCard(back) });
+    dropFriendCall(u);
+    if (!theirs.length) return socket.emit('call-unavailable', { reason: 'offline', video });
+    const free = theirs.filter(x => !x.partner && !x.room && !x.call);
+    if (!free.length) return socket.emit('call-unavailable', { reason: 'busy', video });
+    u.call = 'outgoing'; u.callVideo = video; u.rings = free.map(x => x.id);
+    for (const x of free) { x.fc = u.id; x.call = 'incoming'; x.callVideo = video; x.socket.emit('call-incoming', { video, friend: friendCard(u) }); }
+  }
   socket.on('call-cancel', () => {
-    const p = partnerOf(u);
     if (u.call !== 'outgoing') return;
+    if (u.rings) return dropFriendCall(u);
+    const p = callPeer(u);
     u.call = null;
     if (p) { p.call = null; p.socket.emit('call-cancelled'); }
   });
   socket.on('call-accept', () => {
-    const p = partnerOf(u);
+    const p = callPeer(u);
     if (!p || u.call !== 'incoming') return;
+    if (p.rings) { // a friend: this phone takes it, the others stop ringing
+      const others = p.rings.filter(i => i !== u.id);
+      p.rings = null; p.fc = u.id;
+      for (const id of others) { const x = users.get(id); if (x && x.fc === p.id) { x.fc = null; x.call = null; x.socket.emit('call-cancelled'); } }
+      removeFromQueue(u.id);
+      u.dm = p.userId;
+    }
     u.call = 'active'; p.call = 'active';
     // answering is a yes for this chat
-    if (!(u.callVideo ? u.perms.video : u.perms.calls)) {
+    if (u.partner && !(u.callVideo ? u.perms.video : u.perms.calls)) {
       u.perms = { ...u.perms, calls: true, video: u.perms.video || !!u.callVideo };
       p.socket.emit('partner-perms', u.perms);
     }
     p.socket.emit('call-accepted');
   });
   socket.on('call-decline', () => {
-    const p = partnerOf(u);
     if (u.call !== 'incoming') return;
-    u.call = null;
+    const p = callPeer(u);
+    if (p && p.rings) { // no on one phone is no on all of them
+      for (const id of p.rings) { const x = users.get(id); if (x && x.fc === p.id) { x.fc = null; x.call = null; if (x !== u) x.socket.emit('call-cancelled'); } }
+      p.rings = null; p.call = null; p.socket.emit('call-declined');
+      return;
+    }
+    u.call = null; u.fc = null;
     if (p) { p.call = null; p.socket.emit('call-declined'); }
   });
   socket.on('call-end', () => {
-    const p = partnerOf(u);
     if (!u.call) return;
+    if (u.fc || u.rings) return dropFriendCall(u);
+    const p = callPeer(u);
     u.call = null;
     if (p) { p.call = null; p.socket.emit('call-ended'); }
   });
   socket.on('signal', data => {
-    const p = partnerOf(u);
+    const p = callPeer(u);
     if (!p || u.call !== 'active' || !data || typeof data !== 'object') return;
     p.socket.emit('signal', data);
   });
@@ -1485,8 +1556,9 @@ function attach(socket, u) {
   // ----- photos / videos / voice messages: relayed live, never stored -----
   socket.on('media', (m, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
-    const p = partnerOf(u);
+    const p = peerOf(u);
     if (!p) return reply({ ok: false, reason: 'no-partner' });
+    if (p.friend && !p.online) return reply({ ok: false, reason: 'offline' }); // photos are never kept, so there is nowhere to leave one
     if (!p.perms.media) return reply({ ok: false, reason: 'not-allowed' });
     if (!m || !['image', 'video', 'voice'].includes(m.kind)) return reply({ ok: false, reason: 'bad' });
     const data = m.data;
@@ -1507,7 +1579,7 @@ function attach(socket, u) {
 
   // ----- games (Truth or Dare, Would You Rather): relayed between the pair -----
   socket.on('game', (g = {}) => {
-    const p = partnerOf(u);
+    const p = peerOf(u);
     if (!p || !g || typeof g !== 'object') return;
     if (!['tod', 'wyr', 'ice', 'ttl', 'ttt'].includes(g.game)) return;
     if (!['invite', 'accept', 'decline', 'move', 'pick', 'next', 'end'].includes(g.type)) return;
@@ -1559,6 +1631,7 @@ function attach(socket, u) {
     emitToUser(p.userId, 'friend-added', { friend: card(u) });
     emitToUser(u.userId, 'friend-added', { friend: card(p) });
   });
+  const friendCard = x => ({ id: x.userId, username: x.name, avatar: x.avatar, gender: x.gender, online: true });
   socket.on('friends-list', async (_d, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     if (!u.userId) return reply({ ok: false, friends: [] });
@@ -1570,45 +1643,108 @@ function attach(socket, u) {
     const other = Number(d.id);
     if (!u.userId || !other) return reply({ ok: false });
     await db.removeFriend(u.userId, other);
+    for (const x of users.values()) if ((x.userId === u.userId && x.dm === other) || (x.userId === other && x.dm === u.userId)) { dropFriendCall(x); play.leave(x); x.dm = null; }
     emitToUser(u.userId, 'friend-removed', { id: other });
     emitToUser(other, 'friend-removed', { id: u.userId });
     reply({ ok: true });
   });
 
-  // ----- saved friend chats -----
+  // ----- friend chats: permanent (text is saved until it is deleted) or disappearing -----
+  const isMine = async id => !!u.userId && Number.isInteger(id) && id > 0 && id !== u.userId && await db.areFriends(u.userId, id);
+  const others = () => [...(userSockets.get(u.userId) || [])].filter(x => x !== socket); // this person's other phones
+  // open a friend's chat: until it is closed, everything live goes to them
+  socket.on('dm-open', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = Number(d.id);
+    try {
+      if (!(await isMine(id))) return reply({ ok: false });
+      const f = await db.getUser(id);
+      if (!f) return reply({ ok: false });
+      if (u.partner) endPair(u);
+      removeFromQueue(u.id);
+      if (u.room) leaveRoom(u);
+      if (u.dm !== id) play.leave(u);
+      u.dm = id;
+      reply({ ok: true, friend: { id, username: f.username, avatar: f.avatar, gender: f.gender, founder: founderIds.has(id), vip: vipIds.get(id) || null, online: userSockets.has(id) },
+        mode: await db.friendMode(u.userId, id) || 'keep', messages: await db.listDm(u.userId, id, null, 50) });
+    } catch (e) { console.error('[dm]', e.message); reply({ ok: false }); }
+  });
+  socket.on('dm-close', () => { u.dm = null; play.leave(u); });
   socket.on('dm-history', async (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const other = Number(d.with);
-    if (!u.userId || !other || !(await db.areFriends(u.userId, other))) return reply({ ok: false, messages: [] });
-    const msgs = await db.listDm(u.userId, other, d.before || null, 50);
-    reply({ ok: true, messages: msgs });
+    if (!(await isMine(other))) return reply({ ok: false, messages: [] });
+    reply({ ok: true, messages: await db.listDm(u.userId, other, d.before || null, 50) });
   });
   socket.on('dm-send', async (d = {}, ack) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     const to = Number(d.to), id = cleanId(d.id);
-    const body = typeof d.text === 'string' ? d.text.trim().slice(0, 2000) : '';
+    const body = STICKERS.includes(d.s) ? '[[sticker]]' + d.s : typeof d.text === 'string' ? d.text.trim().slice(0, 2000) : '';
     if (!u.userId || !to || !id || !body) return reply({ ok: false, reason: 'bad' });
     const w = u.dmWindow, now = Date.now();
     if (now - w.start > 60000) { w.start = now; w.count = 0; }
-    if (++w.count > 40) return reply({ ok: false, reason: 'slow-down' });
-    if (!(await db.areFriends(u.userId, to))) return reply({ ok: false, reason: 'not-friends' });
-    const msg = await db.saveDm({ id, from: u.userId, to, body });
-    emitToUser(to, 'dm', { msg });
-    for (const s2 of userSockets.get(u.userId) || []) if (s2 !== socket) s2.emit('dm', { msg });
-    reply({ ok: true, msg });
+    if (++w.count > 60) return reply({ ok: false, reason: 'slow-down' });
+    try {
+      if (!(await isMine(to))) return reply({ ok: false, reason: 'not-friends' });
+      const extra = {};
+      if (d.reply && cleanId(d.reply.id) && typeof d.reply.text === 'string') extra.reply = { id: d.reply.id, text: d.reply.text.slice(0, 140), mine: !!d.reply.mine };
+      if (await db.friendMode(u.userId, to) === 'fade') extra.vanish = true;
+      const msg = await db.saveDm({ id, from: u.userId, to, body, extra });
+      emitToUser(to, 'dm', { msg });
+      for (const s2 of others()) s2.emit('dm', { msg });
+      reply({ ok: true, msg });
+    } catch (e) { console.error('[dm]', e.message); reply({ ok: false, reason: 'server' }); }
   });
+  socket.on('dm-edit', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = cleanId(d.id), to = Number(d.to), text = typeof d.text === 'string' ? d.text.trim().slice(0, 2000) : '';
+    if (!id || !text || !(await isMine(to)) || !(await db.editDm(id, u.userId, text))) return reply({ ok: false });
+    emitToUser(to, 'fr', { from: u.userId, ev: 'edited', data: { id, text } });
+    reply({ ok: true });
+  });
+  socket.on('dm-react', async (d = {}) => {
+    const id = cleanId(d.id), to = Number(d.to);
+    if (!id || !(d.r === null || REACTIONS.includes(d.r)) || !(await isMine(to))) return;
+    emitToUser(to, 'fr', { from: u.userId, ev: 'react', data: { id, r: d.r } });
+    db.reactDm(id, u.userId, to, u.userId, d.r || '').catch(e => console.error('[dm]', e.message));
+  });
+  // they have read up to this message. Disappearing ones leave the server now, and the screens a minute later.
+  socket.on('dm-seen', async (d = {}) => {
+    const id = cleanId(d.id), to = Number(d.to);
+    if (!id || !(await isMine(to))) return;
+    emitToUser(to, 'fr', { from: u.userId, ev: 'seen', data: { id } });
+    db.dropVanished(to, u.userId).catch(e => console.error('[dm]', e.message));
+  });
+  socket.on('dm-mode', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = Number(d.id), mode = d.mode === 'fade' ? 'fade' : 'keep';
+    if (!(await isMine(id))) return reply({ ok: false });
+    await db.setFriendMode(u.userId, id, mode);
+    emitToUser(id, 'dm-mode', { with: u.userId, mode, by: u.name });
+    for (const s2 of others()) s2.emit('dm-mode', { with: id, mode, by: null });
+    reply({ ok: true, mode });
+  });
+  // delete the whole chat: only here, or for both people
+  socket.on('dm-clear', async (d = {}, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const id = Number(d.id);
+    if (!(await isMine(id))) return reply({ ok: false });
+    if (d.both) { await db.clearDm(u.userId, id); emitToUser(id, 'dm-cleared', { with: u.userId, by: u.name }); }
+    else await db.clearDmFor(u.userId, id);
+    for (const s2 of others()) s2.emit('dm-cleared', { with: id, by: null });
+    reply({ ok: true });
+  });
+  // a friend took a screenshot, as far as a web page can notice
+  socket.on('dm-shot', () => { const now = Date.now(); if (!u.dm || !u.userId || now - (u.lastShot || 0) < 5000) return; u.lastShot = now; friendPeer(u).socket.emit('shot', {}); });
   socket.on('dm-unsend', async (d = {}) => {
     const id = cleanId(d.id);
     if (!u.userId || !id) return;
     const to = await db.deleteDm(id, u.userId);
-    if (to === null) return;
+    if (to === null) { const t = Number(d.to); if (t && await isMine(t)) emitToUser(t, 'dm-deleted', { id, with: u.userId }); return; } // a photo, or one that has already faded
     emitToUser(to, 'dm-deleted', { id, with: u.userId });
     emitToUser(u.userId, 'dm-deleted', { id, with: to });
   });
-  socket.on('dm-typing', (d = {}) => {
-    const to = Number(d.to);
-    if (u.userId && to) emitToUser(to, 'dm-typing', { from: u.userId, on: !!d.on });
-  });
+  play.attach(socket, u);
 
   // ----- voice rooms -----
   socket.on('rooms-list', (_d, ack) => { if (typeof ack === 'function') ack({ rooms: roomList(), history: roomHistory }); });
@@ -1634,6 +1770,7 @@ function attach(socket, u) {
     if (u.room === room.id) return reply({ ok: true, room: roomPublic(room), peers: roomPeers(room, u.id), you: u.id });
     if (room.members.size >= roomMax(room)) return reply({ ok: false, error: 'This room is full' });
     if (room.kicked && room.kicked.has(u.ip)) return reply({ ok: false, error: 'The host removed you from this room' });
+    dropFriendCall(u); play.leave(u); u.dm = null;
     endPair(u); removeFromQueue(u.id);
     if (u.room) leaveRoom(u);
     u.room = room.id;
@@ -1687,7 +1824,7 @@ function attach(socket, u) {
     const text = typeof d.text === 'string' ? d.text.trim().slice(0, 500) : '';
     if (!room || !text) return;
     if (URL_RE.test(text)) return socket.emit('room-notice', { text: 'Links are not allowed in voice rooms.' });
-    roomEmit(room, 'room-chat', { sid: u.id, name: u.name, text: room.space === 'suvro' ? cleanTalk(text) : text }, u.id);
+    roomEmit(room, 'room-chat', { sid: u.id, name: u.name, text }, u.id);
   });
   // one song for the room: a YouTube video, opened only by people who tap Listen; half the room can skip it
   const songOut = room => (room.song ? { ...room.song, skips: room.skips.size, need: Math.ceil(room.members.size / 2) } : null);

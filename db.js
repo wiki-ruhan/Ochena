@@ -95,6 +95,9 @@ function pgStore(url) {
           body text not null,
           created_at timestamptz not null default now()
         );
+        alter table dm_messages add column if not exists extra jsonb not null default '{}'::jsonb;
+        alter table friends add column if not exists mode text not null default 'keep';
+        create table if not exists dm_cleared (owner int not null, friend int not null, at timestamptz not null default now(), primary key (owner, friend));
         create index if not exists dm_pair_idx on dm_messages (least(from_id, to_id), greatest(from_id, to_id), created_at);
       `);
     },
@@ -107,6 +110,7 @@ function pgStore(url) {
       await pool.query('delete from friends where user_a=$1 and user_b=$2', [x, y]);
       await pool.query('delete from dm_messages where (from_id=$1 and to_id=$2) or (from_id=$2 and to_id=$1)', [a, b]);
       await pool.query('delete from friend_labels where (owner=$1 and friend=$2) or (owner=$2 and friend=$1)', [a, b]);
+      await pool.query('delete from dm_cleared where (owner=$1 and friend=$2) or (owner=$2 and friend=$1)', [a, b]);
     },
     async areFriends(a, b) {
       const [x, y] = a < b ? [a, b] : [b, a];
@@ -117,27 +121,47 @@ function pgStore(url) {
       const r = await pool.query(`
         select u.id, u.username, u.avatar, u.gender,
           (select label from friend_labels l where l.owner=$1 and l.friend=u.id) as label,
-          (select max(created_at) from dm_messages m where (m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id)) as last_at,
-          (select body from dm_messages m where (m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id) order by created_at desc limit 1) as last_body
+          l.created_at as last_at, l.from_id as last_from, case when l.extra ? 'vanish' then '' else l.body end as last_body, f.mode
         from friends f join users u on u.id = case when f.user_a=$1 then f.user_b else f.user_a end
+        left join dm_cleared c on c.owner=$1 and c.friend=u.id
+        left join lateral (select body, created_at, extra, from_id from dm_messages m where ((m.from_id=u.id and m.to_id=$1) or (m.from_id=$1 and m.to_id=u.id)) and (c.at is null or m.created_at > c.at) order by created_at desc limit 1) l on true
         where f.user_a=$1 or f.user_b=$1
         order by last_at desc nulls last, u.username`, [uid]);
-      return r.rows.map(x => ({ id: x.id, username: x.username, avatar: x.avatar, gender: x.gender, label: x.label || 'friend', lastAt: x.last_at, lastBody: x.last_body }));
+      return r.rows.map(x => ({ id: x.id, username: x.username, avatar: x.avatar, gender: x.gender, label: x.label || 'friend', lastAt: x.last_at, lastBody: x.last_body, lastFrom: x.last_from, mode: x.mode }));
     },
     async setFriendLabel(owner, friend, label) {
       await pool.query(`insert into friend_labels (owner, friend, label) values ($1,$2,$3)
         on conflict (owner, friend) do update set label = excluded.label`, [owner, friend, label]);
     },
     async saveDm(m) {
-      const r = await pool.query('insert into dm_messages (id, from_id, to_id, body) values ($1,$2,$3,$4) returning created_at', [m.id, m.from, m.to, m.body]);
+      const r = await pool.query('insert into dm_messages (id, from_id, to_id, body, extra) values ($1,$2,$3,$4,$5) returning created_at', [m.id, m.from, m.to, m.body, JSON.stringify(m.extra || {})]);
       return { ...m, at: r.rows[0].created_at };
     },
     async listDm(a, b, before, limit) {
-      const r = await pool.query(`select id, from_id, to_id, body, created_at from dm_messages
+      const r = await pool.query(`select id, from_id, to_id, body, created_at, extra from dm_messages
         where ((from_id=$1 and to_id=$2) or (from_id=$2 and to_id=$1)) and ($3::timestamptz is null or created_at < $3)
-        order by created_at desc limit $4`, [a, b, before || null, limit]);
-      return r.rows.reverse().map(x => ({ id: x.id, from: x.from_id, to: x.to_id, body: x.body, at: x.created_at }));
+          and created_at > coalesce((select at from dm_cleared where owner=$1 and friend=$2), 'epoch')
+        order by created_at desc limit $4`, [a, b, before || null, limit]); // a is the person reading
+      return r.rows.reverse().map(x => ({ id: x.id, from: x.from_id, to: x.to_id, body: x.body, at: x.created_at, extra: x.extra || {} }));
     },
+    async editDm(id, fromId, body) {
+      const r = await pool.query(`update dm_messages set body=$3, extra = extra || '{"edited":true}'::jsonb where id=$1 and from_id=$2`, [id, fromId, body]);
+      return r.rowCount > 0;
+    },
+    async reactDm(id, a, b, uid, what) { // kept with the message, one each
+      await pool.query(`update dm_messages set extra = jsonb_set(extra, '{r}', coalesce(extra->'r','{}'::jsonb) || jsonb_build_object($4::text, $5::text))
+        where id=$1 and ((from_id=$2 and to_id=$3) or (from_id=$3 and to_id=$2))`, [id, a, b, String(uid), what]);
+    },
+    async clearDm(a, b) { await pool.query('delete from dm_messages where (from_id=$1 and to_id=$2) or (from_id=$2 and to_id=$1)', [a, b]); },
+    async clearDmFor(owner, friend) { await pool.query('insert into dm_cleared (owner, friend) values ($1,$2) on conflict (owner, friend) do update set at=now()', [owner, friend]); },
+    async dropVanished(from, to) { await pool.query(`delete from dm_messages where from_id=$1 and to_id=$2 and extra ? 'vanish'`, [from, to]); },
+    async purgeVanish(hours) { await pool.query(`delete from dm_messages where extra ? 'vanish' and created_at < now() - make_interval(hours => $1)`, [hours]); },
+    async friendMode(a, b) {
+      const [x, y] = a < b ? [a, b] : [b, a];
+      const r = await pool.query('select mode from friends where user_a=$1 and user_b=$2', [x, y]);
+      return r.rows[0] ? r.rows[0].mode : null;
+    },
+    async setFriendMode(a, b, mode) { const [x, y] = a < b ? [a, b] : [b, a]; await pool.query('update friends set mode=$3 where user_a=$1 and user_b=$2', [x, y, mode]); },
     async deleteDm(id, fromId) {
       const r = await pool.query('delete from dm_messages where id=$1 and from_id=$2 returning to_id', [id, fromId]);
       return r.rowCount ? r.rows[0].to_id : null;
@@ -253,7 +277,7 @@ function pgStore(url) {
     async setPassword(id, hash) { await pool.query('update users set password_hash=$2 where id=$1', [id, hash]); },
     async deleteUser(id) {
       const k = 'u:' + id;
-      for (const q of ['delete from friends where user_a=$1 or user_b=$1', 'delete from dm_messages where from_id=$1 or to_id=$1', 'delete from friend_labels where owner=$1 or friend=$1',
+      for (const q of ['delete from friends where user_a=$1 or user_b=$1', 'delete from dm_messages where from_id=$1 or to_id=$1', 'delete from friend_labels where owner=$1 or friend=$1', 'delete from dm_cleared where owner=$1 or friend=$1',
         'delete from meet_actions where from_id=$1 or to_id=$1', 'delete from meet_profiles where user_id=$1']) await pool.query(q, [id]);
       await pool.query('delete from chithi_audio where id in (select id from chithi where author=$1 or author=$2)', [k, 'founder:' + k]);
       await pool.query('delete from chithi where author=$1 or author=$2', [k, 'founder:' + k]);
@@ -321,7 +345,7 @@ function fileStore(dir) {
   const socialFile = path.join(dir, 'social.json');
   let users = [];
   let nextId = 1;
-  let social = { friends: [], dms: [], labels: {} };
+  let social = { friends: [], dms: [], labels: {}, modes: {}, cleared: {} };
   const statsFile = path.join(dir, 'stats.json');
   let stats = { visitors: [], matches: 0, chat_ms: 0, chats_ended: 0 };
   const chithiFile = path.join(dir, 'chithi.json');
@@ -343,22 +367,23 @@ function fileStore(dir) {
     async init() {
       if (fs.existsSync(usersFile)) users = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
       nextId = users.reduce((m, u) => Math.max(m, u.id), 0) + 1;
-      if (fs.existsSync(socialFile)) social = { labels: {}, ...JSON.parse(fs.readFileSync(socialFile, 'utf8')) };
+      if (fs.existsSync(socialFile)) social = { labels: {}, modes: {}, cleared: {}, ...JSON.parse(fs.readFileSync(socialFile, 'utf8')) };
       if (fs.existsSync(chithiFile)) chithis = JSON.parse(fs.readFileSync(chithiFile, 'utf8'));
       if (fs.existsSync(statsFile)) stats = { visitors: [], matches: 0, ...JSON.parse(fs.readFileSync(statsFile, 'utf8')) };
     },
-    async getStats() { return { visitors: stats.visitors.length, matches: stats.matches, chat_ms: stats.chat_ms || 0, chats_ended: stats.chats_ended || 0 }; },
+    async getStats() { return { visitors: stats.visitors.length, matches: stats.matches, chat_ms: stats.chat_ms || 0, chats_ended: stats.chats_ended || 0, visits: stats.visits || 0 }; },
     async addVisitor(hash) {
       if (stats.visitors.includes(hash)) return false;
       stats.visitors.push(hash); write(statsFile, stats); return true;
     },
-    async incStat(key, n) { if (['matches', 'chat_ms', 'chats_ended'].includes(key)) { stats[key] = (stats[key] || 0) + n; write(statsFile, stats); } },
+    async incStat(key, n) { if (['matches', 'chat_ms', 'chats_ended', 'visits'].includes(key)) { stats[key] = (stats[key] || 0) + n; write(statsFile, stats); } },
     async addFriend(a, b) { const k = pairKey(a, b); if (!social.friends.includes(k)) { social.friends.push(k); saveSocial(); } },
     async removeFriend(a, b) {
       const k = pairKey(a, b);
       social.friends = social.friends.filter(x => x !== k);
       social.dms = social.dms.filter(m => !inPair(m, a, b));
-      delete social.labels[`${a}>${b}`]; delete social.labels[`${b}>${a}`];
+      for (const k2 of [`${a}>${b}`, `${b}>${a}`]) { delete social.labels[k2]; delete social.cleared[k2]; }
+      delete social.modes[k];
       saveSocial();
     },
     async areFriends(a, b) { return social.friends.includes(pairKey(a, b)); },
@@ -369,18 +394,27 @@ function fileStore(dir) {
         if (x !== uid && y !== uid) continue;
         const other = users.find(u => u.id === (x === uid ? y : x));
         if (!other) continue;
-        const msgs = social.dms.filter(m => inPair(m, uid, other.id));
+        const since = social.cleared[`${uid}>${other.id}`] || '', msgs = social.dms.filter(m => inPair(m, uid, other.id) && m.at > since);
         const last = msgs[msgs.length - 1];
-        out.push({ id: other.id, username: other.username, avatar: other.avatar, gender: other.gender || null, label: social.labels[`${uid}>${other.id}`] || 'friend', lastAt: last ? last.at : null, lastBody: last ? last.body : null });
+        out.push({ id: other.id, username: other.username, avatar: other.avatar, gender: other.gender || null, label: social.labels[`${uid}>${other.id}`] || 'friend', lastAt: last ? last.at : null, lastBody: last ? (last.extra && last.extra.vanish ? '' : last.body) : null, lastFrom: last ? last.from : null, mode: social.modes[k] || 'keep' });
       }
       return out.sort((p, q) => String(q.lastAt || '').localeCompare(String(p.lastAt || '')) || p.username.localeCompare(q.username));
     },
     async setFriendLabel(owner, friend, label) { social.labels[`${owner}>${friend}`] = label; saveSocial(); },
     async saveDm(m) { const row = { ...m, at: new Date().toISOString() }; social.dms.push(row); saveSocial(); return row; },
     async listDm(a, b, before, limit) {
-      const msgs = social.dms.filter(m => inPair(m, a, b) && (!before || m.at < new Date(before).toISOString()));
-      return msgs.slice(-limit);
+      const since = social.cleared[`${a}>${b}`] || '';
+      const msgs = social.dms.filter(m => inPair(m, a, b) && m.at > since && (!before || m.at < new Date(before).toISOString()));
+      return msgs.slice(-limit).map(m => ({ extra: {}, ...m }));
     },
+    async editDm(id, fromId, body) { const m = social.dms.find(x => x.id === id && x.from === fromId); if (!m) return false; m.body = body; m.extra = { ...m.extra, edited: true }; saveSocial(); return true; },
+    async reactDm(id, a, b, uid, what) { const m = social.dms.find(x => x.id === id && inPair(x, a, b)); if (!m) return; m.extra = { ...m.extra, r: { ...(m.extra && m.extra.r), [uid]: what } }; saveSocial(); },
+    async clearDm(a, b) { social.dms = social.dms.filter(m => !inPair(m, a, b)); saveSocial(); },
+    async clearDmFor(owner, friend) { social.cleared[`${owner}>${friend}`] = new Date().toISOString(); saveSocial(); },
+    async dropVanished(from, to) { const n = social.dms.length; social.dms = social.dms.filter(m => !(m.from === from && m.to === to && m.extra && m.extra.vanish)); if (social.dms.length !== n) saveSocial(); },
+    async purgeVanish(hours) { const t = new Date(Date.now() - hours * 3600e3).toISOString(); social.dms = social.dms.filter(m => !(m.extra && m.extra.vanish && m.at < t)); saveSocial(); },
+    async friendMode(a, b) { const k = pairKey(a, b); return social.friends.includes(k) ? social.modes[k] || 'keep' : null; },
+    async setFriendMode(a, b, mode) { social.modes[pairKey(a, b)] = mode; saveSocial(); },
     async deleteDm(id, fromId) {
       const m = social.dms.find(x => x.id === id && x.from === fromId);
       if (!m) return null;

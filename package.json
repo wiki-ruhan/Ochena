@@ -1,6 +1,6 @@
 {
   "name": "ochena",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "Ochenaa: letters, voice and text with people you have never met.",
   "main": "server.js",
   "scripts": {
