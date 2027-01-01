@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: ochena
+    runtime: node
+    plan: starter          # free sleeps after 15 minutes and drops chats; starter stays on
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL       # Neon Postgres connection string
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PUBLIC_HOST        # your own domain; the old onrender.com address redirects here
+        value: ochenaa.com
+      - key: FOUNDER_USERNAMES  # the founder accounts (golden ring, can't be skipped)
+        value: Ruhan,Founder
+      - key: FOUNDER_PASSKEY    # set this in the dashboard, never in the code
+        sync: false
+      - key: METERED_API_KEY
+        sync: false
+      - key: METERED_DOMAIN
+        sync: false
+      - key: TURN_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
+        sync: false

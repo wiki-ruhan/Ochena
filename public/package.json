@@ -1,0 +1,20 @@
+{
+  "name": "ochena",
+  "version": "4.0.0",
+  "description": "Ochenaa: letters, voice and text with people you have never met.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "start:env": "node --env-file=.env server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "compression": "^1.8.2",
+    "express": "^4.21.0",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.0"
+  }
+}
