@@ -7,9 +7,10 @@
   // =====================================================================
   // Chithi
   // =====================================================================
-  const TYPE_LABEL = { letter: 'Letter', friends: 'Looking for friends', confession: 'Confession', advice: 'Needs advice', thanks: 'Thank you' };
+  // the wall can show one kind of letter: what it is about, spoken ones, or the ones you saved
+  const SHOW = [['all', 'All'], ...Object.entries(CHITHI.FEELS).map(([k, f]) => [k, f.name]), ['voice', 'Spoken'], ['saved', 'Saved']];
   let items = [];
-  let filter = 'all', sort = 'new';
+  let filter = 'all', sort = 'new', campus = '';
   let saved = []; // whole letters, kept on this device only
   try { saved = JSON.parse(localStorage.getItem('ochena.saved') || '[]'); } catch { /* none */ }
   const keepSaved = () => { try { localStorage.setItem('ochena.saved', JSON.stringify(saved.slice(0, 100))); } catch { /* full or private */ } };
@@ -46,50 +47,39 @@
   OC.voiceBar = voiceBar;
   let loaded = false;
 
-  const ago = t => {
-    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
-  };
-  const left = t => {
-    const h = Math.max(0, (t - Date.now()) / 3600000);
-    return h >= 1 ? `${Math.floor(h)} h left` : `${Math.max(1, Math.round(h * 60))} min left`;
-  };
-
   function card(c) {
     const el = document.createElement('article');
-    el.className = 'chithi-card ct-' + (c.mood || 'letter');
-    el.dataset.id = c.id; el.dataset.paper = c.paper || 'cream';
+    el.className = 'chithi-card';
+    el.dataset.id = c.id;
+    CHITHI.dress(el, c);
+    el.innerHTML = CHITHI.artTop(c.paper) + (c.stamp ? `<span class="cp-stamp">${CHITHI.stamp(c.stamp)}</span>` : '');
     const head = document.createElement('header');
-    const who = document.createElement('b'); who.textContent = c.name || 'Anonymous';
-    if (c.founder) { el.classList.add('by-founder'); }
-    const type = document.createElement('span'); type.className = 'ch-type'; type.textContent = TYPE_LABEL[c.mood] || 'Letter';
-    const when = document.createElement('small'); when.textContent = ago(c.at);
-    head.append(who);
-    if (c.founder) { const fb = document.createElement('span'); fb.className = 'ch-founder'; fb.textContent = 'Founder'; head.appendChild(fb); }
-    head.append(type, when);
-    const body = document.createElement('p'); body.className = 'ch-body'; body.textContent = c.body;
-    el.append(head);
-    if (c.voice) el.append(voiceBar('/api/chithi-audio/' + c.id, c.voice));
-    if (c.body) el.append(body);
+    if (c.founder || c.vip) { // the founder and VIPs can sign; everyone else stays unknown
+      el.classList.add('by-founder');
+      const who = document.createElement('b'), fb = document.createElement('span'); who.textContent = c.name; fb.className = 'ch-founder'; fb.textContent = c.vip || 'Founder';
+      head.append(who, fb);
+    }
+    const about = [c.feel && CHITHI.FEELS[c.feel].name, c.campus].filter(Boolean);
+    for (const t of about) { const x = document.createElement('span'); x.className = 'ch-type'; x.textContent = t; head.appendChild(x); }
+    const body = document.createElement('div'); body.className = 'cp-body';
+    if (head.children.length) body.appendChild(head);
+    if (c.dear) { const d = document.createElement('p'); d.className = 'cp-dear'; d.textContent = `Dear ${c.dear},`; body.appendChild(d); }
+    if (c.voice) body.append(voiceBar('/api/chithi-audio/' + c.id, c.voice));
+    if (c.body) { const t = document.createElement('p'); t.className = 'cp-text ch-body'; t.textContent = c.body; body.appendChild(t); }
     if (c.body.length > 280) {
       el.classList.add('long');
       const more = document.createElement('button'); more.type = 'button'; more.className = 'ch-more'; more.textContent = 'Read all';
       more.onclick = () => { el.classList.toggle('open'); more.textContent = el.classList.contains('open') ? 'Show less' : 'Read all'; };
-      el.appendChild(more);
+      body.appendChild(more);
     }
-    const foot = document.createElement('footer');
     if (c.contact) {
-      const ct = document.createElement('span'); ct.className = 'ch-contact';
-      const lbl = document.createElement('small'); lbl.textContent = 'Reach them:';
-      const val = document.createElement('b'); val.textContent = c.contact;
-      ct.append(lbl, val);
+      const foot = document.createElement('footer'), ct = document.createElement('span'); ct.className = 'ch-contact'; ct.textContent = c.contact;
       const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn soft sm'; copy.textContent = 'Copy';
-      copy.onclick = async () => {
-        try { await navigator.clipboard.writeText(c.contact); OC.toast('Contact copied'); } catch { OC.toast(c.contact); }
-      };
-      foot.append(ct, copy);
-      el.appendChild(foot);
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(c.contact); OC.toast('Copied'); } catch { OC.toast(c.contact); } };
+      foot.append(ct, copy); body.appendChild(foot);
     }
+    el.appendChild(body);
+    el.insertAdjacentHTML('beforeend', CHITHI.artBottom(c.paper));
     // reactions
     const bar = document.createElement('div'); bar.className = 'ch-bar';
     const reacts = document.createElement('div'); reacts.className = 'ch-reacts';
@@ -112,10 +102,10 @@
     // more: delete your own, or report
     const more = document.createElement('button'); more.type = 'button'; more.className = 'ch-dots'; more.setAttribute('aria-label', 'More');
     more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>';
-    more.onclick = () => {
-      if (!confirm(c.mine ? 'Delete your chithi?' : 'Take down this chithi?')) return;
-      socket.emit('chithi-delete', { id: c.id }, r => { if (r && r.ok) OC.toast('Chithi deleted'); });
-    };
+    const canDelete = c.mine || (OC.account && OC.account.founder);
+    more.onclick = () => OC.actions(canDelete ? 'This chithi' : 'Report this chithi?', [canDelete
+      ? { label: c.mine ? 'Delete' : 'Take down', danger: true, run: () => socket.emit('chithi-delete', { id: c.id }, r => { if (r && r.ok) OC.toast('Deleted'); }) }
+      : { label: 'Report', danger: true, run: () => socket.emit('chithi-report', { id: c.id }, () => { OC.toast('Reported'); items = items.filter(x => x !== c); render(); }) }]);
     const tool = (kind, label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ch-dots ch-' + kind; b.setAttribute('aria-label', label); b.innerHTML = ICON[kind]; b.onclick = () => fn(b); return b; };
     const saveBtn = tool('save', 'Save', b => {
       const has = saved.some(x => x.id === c.id);
@@ -124,13 +114,17 @@
       if (filter === 'saved') render();
     });
     saveBtn.setAttribute('aria-pressed', String(saved.some(x => x.id === c.id)));
-    const shareBtn = tool('share', 'Share', async () => {
+    const shareBtn = tool('share', 'Share', () => {
       const url = `${location.origin}/?chithi=${c.id}`;
-      if (navigator.share) { try { await navigator.share({ title: 'A chithi on Ochena', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-      try { await navigator.clipboard.writeText(url); OC.toast('Link copied'); } catch { OC.toast(url); }
+      OC.actions('Share', [
+        { label: 'Send the link', run: async () => {
+          if (navigator.share) { try { await navigator.share({ title: 'A chithi on Ochenaa', url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+          try { await navigator.clipboard.writeText(url); OC.toast('Link copied'); } catch { OC.toast(url); }
+        } },
+        ...(c.body ? [{ label: 'Save as a picture', run: () => OC.sharePicture(CHITHI.picture(c), 'Ochenaa chithi') }] : []),
+      ]);
     });
-    bar.append(reacts, replyBtn, saveBtn, shareBtn);
-    if (c.mine || (OC.account && OC.account.founder)) bar.append(more); // only your own letters have a menu (delete); no report button
+    bar.append(reacts, replyBtn, saveBtn, shareBtn, more);
     el.appendChild(bar);
     // replies
     const thread = document.createElement('div'); thread.className = 'ch-thread'; thread.hidden = !openThreads.has(c.id);
@@ -165,8 +159,7 @@
     const d = document.createElement('div'); d.className = 'ch-reply' + (r.founder ? ' by-founder' : '');
     const n = document.createElement('b'); n.textContent = r.name || 'Anonymous';
     const t = document.createElement('span'); t.textContent = r.body;
-    const w = document.createElement('small'); w.textContent = ago(r.at);
-    d.append(n, t, w);
+    d.append(n, t);
     return d;
   }
   function paintReacts(el, c) {
@@ -178,58 +171,53 @@
     });
   }
 
-  // the newest few, on the home page
+  const love = c => Object.values(c.reacts || {}).reduce((a, b) => a + b, 0) + (c.replies || []).length;
+  // home: the most loved chithi on the big card, the newest few under it
   function renderHome() {
-    const row = $('chHomeRow');
-    row.innerHTML = '';
-    const lead = items.find(c => c.body && c.body.length > 20); // on the big card; the row shows the rest
+    const lead = items.filter(c => c.body && c.body.length > 10).sort((a, b) => love(b) - love(a) || b.at - a.at)[0];
+    const door = $('doorLetter');
+    door.replaceChildren(CHITHI.letterEl(lead || { paper: 'window', pen: 'ink', body: 'Some things are easier to write to someone who has never met you.' }, { clamp: true }));
+    door.classList.toggle('by-founder', !!lead && !!(lead.founder || lead.vip));
+    door.onclick = () => (lead ? openOne(lead.id) : OC.go('chithi'));
+    const n = lead ? (lead.reacts && lead.reacts.love) || 0 : 0;
+    if (n) { const h = document.createElement('span'); h.className = 'door-love'; h.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${CHITHI.FEELS.love.mark}</svg>`; h.append(String(n)); door.appendChild(h); }
     const show = items.filter(c => c !== lead).slice(0, 8);
-    if (lead) { $('doorLetter').classList.toggle('by-founder', !!lead.founder); $('doorLetter').dataset.paper = lead.paper || 'cream'; $('doorLetterText').textContent = lead.body; $('doorLetterFrom').textContent = lead.name || 'Anonymous'; }
     $('chithiHome').hidden = !show.length;
-    $('chithiHome').classList.toggle('empty', !show.length);
-    if (!show.length) {
-      const e = document.createElement('p'); e.className = 'ch-home-empty'; e.textContent = 'No chithi yet. Be the first to write one.';
-      row.appendChild(e); return;
-    }
-    show.forEach(c => {
-      const b = document.createElement('button'); b.type = 'button';
-      b.dataset.paper = c.paper || 'cream';
-      b.className = 'ch-mini ct-' + (c.mood || 'letter') + (c.founder ? ' by-founder' : '');
-      const h = document.createElement('span'); h.className = 'ch-mini-head';
-      const n = document.createElement('b'); n.textContent = c.name || 'Anonymous';
-      const t = document.createElement('small'); t.textContent = c.founder ? 'Founder' : (TYPE_LABEL[c.mood] || 'Letter');
-      h.append(n, t);
-      const body = document.createElement('span'); body.className = 'ch-mini-body'; body.textContent = c.body || `Spoken, ${c.voice} s`;
-      const foot = document.createElement('small'); foot.className = 'ch-mini-foot'; foot.textContent = ago(c.at);
-      b.append(h, body, foot);
+    $('chHomeRow').replaceChildren(...show.map(c => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'ch-mini' + (c.founder || c.vip ? ' by-founder' : '');
+      CHITHI.dress(b, c);
+      const t = document.createElement('span'); t.className = 'ch-mini-body'; t.textContent = (c.dear ? `Dear ${c.dear}, ` : '') + (c.body || `Spoken, ${c.voice} s`);
+      const f = document.createElement('small'); f.textContent = c.feel ? CHITHI.FEELS[c.feel].name : '';
+      b.innerHTML = CHITHI.seal(c.feel); b.append(t, f);
       b.onclick = () => openOne(c.id);
-      row.appendChild(b);
-    });
+      return b;
+    }));
   }
   // open the page at one letter (from the home page, or a shared link)
   let wanted = new URLSearchParams(location.search).get('chithi');
   if (wanted && !/^[a-f0-9]{12}$/.test(wanted)) wanted = null;
-  function openOne(id) { wanted = id; filter = 'all'; paintFilter(); OC.go('chithi'); }
+  function openOne(id) { wanted = id; filter = 'all'; campus = $('wallCampus').value = ''; paintFilter(); OC.go('chithi'); OC.chithiTab('wall'); }
+  OC.wallFor = c => { filter = 'all'; paintFilter(); if (![...$('wallCampus').options].some(o => o.value === c)) $('wallCampus').add(new Option(c, c)); campus = $('wallCampus').value = c; OC.chithiTab('wall'); render(); };
+  let lit = null; // stays marked when the list is drawn again
   function showWanted() {
     if (!wanted || !$('chithi').classList.contains('active')) return;
     const el = document.querySelector(`.chithi-card[data-id="${wanted}"]`), id = wanted;
     wanted = null; history.replaceState(null, '', '/');
     if (!el) { if (!items.some(x => x.id === id)) OC.toast('That chithi is gone. They last 7 days.'); return; }
-    el.scrollIntoView({ block: 'center' }); el.classList.add('found'); setTimeout(() => el.classList.remove('found'), 2200);
+    lit = id; el.scrollIntoView({ block: 'center' }); el.classList.add('found'); setTimeout(() => { lit = null; document.querySelectorAll('.chithi-card.found').forEach(x => x.classList.remove('found')); }, 2200);
   }
-  if (wanted) setTimeout(() => OC.go('chithi'), 60);
+  if (wanted) setTimeout(() => { OC.go('chithi'); OC.chithiTab('wall'); }, 60);
   socket.on('connect', () => { if (!loaded) load(); });
 
   function render() {
     renderHome();
     const list = $('chithiList');
     list.innerHTML = '';
-    const love = c => Object.values(c.reacts || {}).reduce((a, b) => a + b, 0) + (c.replies || []).length;
-    const show = filter === 'saved' ? saved.map(x => items.find(c => c.id === x.id) || x) : items.filter(c => filter === 'all' || (filter === 'voice' ? c.voice : c.mood === filter));
+    const show = filter === 'saved' ? saved.map(x => items.find(c => c.id === x.id) || x) : items.filter(c => (filter === 'all' || (filter === 'voice' ? c.voice : c.feel === filter)) && (!campus || (c.campus || '').toLowerCase() === campus.toLowerCase()));
     if (sort === 'loved' && filter !== 'saved') show.sort((a, b) => love(b) - love(a) || b.at - a.at);
-    show.forEach(c => list.appendChild(card(c)));
+    show.forEach(c => { const x = list.appendChild(card(c)); if (c.id === lit) { x.classList.add('found'); x.scrollIntoView({ block: 'center' }); } });
     $('chithiEmpty').hidden = show.length > 0;
-    $('chithiEmpty').textContent = items.length ? 'Nothing in this section right now.' : 'No chithi here yet. Write the first one.';
+    $('chithiEmpty').textContent = items.length ? 'Nothing here right now.' : 'No chithi here yet.';
   }
   function load() {
     socket.emit('chithi-list', null, r => { items = (r && r.items) || []; loaded = true; render(); showWanted(); });
@@ -242,7 +230,7 @@
   });
   socket.on('chithi-social', ({ id, reacts }) => {
     const c = items.find(x => x.id === id); if (!c) return;
-    c.reacts = reacts;
+    c.reacts = reacts; renderHome();
     const el = document.querySelector(`.chithi-card[data-id="${id}"]`); if (el) paintReacts(el, c);
   });
   socket.on('chithi-replied', ({ id, reply }) => {
@@ -262,10 +250,11 @@
     if ($('chithi').classList.contains('active')) render(); else if (items.length !== n) render();
   }, 60000);
 
-  function paintFilter() {
-    $('chithiFilter').querySelectorAll('button').forEach(x => { const on = x.dataset.v === filter; x.setAttribute('aria-pressed', String(on)); if (on) $('chFilterNow').textContent = x.textContent; });
-  }
-  $('chithiFilter').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; filter = b.dataset.v; paintFilter(); $('chFilterFold').open = false; render(); };
+  $('chithiFilter').replaceChildren(...SHOW.map(([v, name]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = v; b.textContent = name; return b; }));
+  function paintFilter() { $('chithiFilter').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === filter))); }
+  paintFilter();
+  $('chithiFilter').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; filter = b.dataset.v; paintFilter(); render(); };
+  $('wallCampus').onchange = () => { campus = $('wallCampus').value; render(); };
   $('chSort').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; sort = b.dataset.v; $('chSort').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); render(); };
 
   OC.chithiPosted = () => { if (!loaded) load(); };
@@ -305,7 +294,7 @@
     $('sosGo').disabled = true;
     socket.timeout(8000).emit('sos', { level, prefs: OC.findPayload() }, (err, r) => {
       $('sosGo').disabled = false;
-      if (err || !r) { $('sosError').textContent = 'Could not reach Ochena. Check your connection.'; return; }
+      if (err || !r) { $('sosError').textContent = 'Could not reach Ochenaa. Check your connection.'; return; }
       if (!r.ok) { $('sosError').textContent = r.error; return; }
       OC.keepAlive(true);
       setWaiting(r.id, r.reached);
@@ -350,7 +339,7 @@
     const p = OC.prefs;
     if (p.notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        const n = new Notification('Ochena: ' + (ALERT_TEXT[a.level] || ALERT_TEXT.lonely)[0], { body: 'Tap to open Ochena if you can listen.', icon: '/logo-192.png', tag: 'ochena-sos' });
+        const n = new Notification('Ochenaa: ' + (ALERT_TEXT[a.level] || ALERT_TEXT.lonely)[0], { body: 'Tap to open Ochenaa if you can listen.', icon: '/logo-192.png', tag: 'ochena-sos' });
         n.onclick = () => { window.focus(); n.close(); };
       } catch { /* not supported */ }
     }

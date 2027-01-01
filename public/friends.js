@@ -132,7 +132,7 @@
       if (msgs.length === 50 && all.length < 5000) { page(msgs[0].at); return; }
       if (!all.length) { OC.toast('Nothing to export yet'); done(); return; }
       const items = all.map(m => { const me = m.from === myId(); return { who: me ? 'me' : 'them', name: me ? 'You' : f.username, text: m.body, time: timeOf(m.at), quote: '' }; });
-      OC.saveChatImage(items, `Ochena chat with ${f.username}`, `Ochena chat with ${OC.safeName(f.username)} ${new Date().toISOString().slice(0, 10)}`)
+      OC.saveChatImage(items, `Ochenaa chat with ${f.username}`, `Ochenaa chat with ${OC.safeName(f.username)} ${new Date().toISOString().slice(0, 10)}`)
         .then(r => { if (r !== 'cancelled') OC.toast(r === 'shared' ? `Picture of ${all.length} messages ready` : `Saved ${all.length} messages as a picture`); })
         .catch(() => OC.toast('Could not make the picture'))
         .finally(done);
@@ -194,7 +194,7 @@
     d.dataset.id = m.id;
     const body = document.createElement('span');
     if (typeof m.body === 'string' && m.body.startsWith('[[meet]]')) {
-      // a "Let's meet" proposal from Ochena Meet
+      // a "Let's meet" proposal from Ochenaa Meet
       let x = {}; try { x = JSON.parse(m.body.slice(8)); } catch { /* shown as text below */ }
       const KIND = { coffee: 'Coffee', food: 'Food', walk: 'A walk', event: 'An event', call: 'Video call first' };
       d.classList.add('meet-proposal');
@@ -300,7 +300,7 @@
     socket.emit('friend-remove', { id: openWith.id }, () => {});
   };
 
-  // open the saved chat with one friend (used by Ochena Meet)
+  // open the saved chat with one friend (used by Ochenaa Meet)
   function openChatWith(id) {
     OC.showScreen($('friends'));
     load(() => { const f = friends.find(x => x.id === id); if (f) openChat(f); });

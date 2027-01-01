@@ -86,7 +86,7 @@
     document.querySelectorAll('.station').forEach(x => x.classList.toggle('on', x.dataset.id === st.stationuuid));
     if ('mediaSession' in navigator) {
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: st.name.trim(), artist: 'Ochena Radio', artwork: [{ src: st.favicon && st.favicon.startsWith('https://') ? st.favicon : '/logo-192.png', sizes: '192x192' }] });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: st.name.trim(), artist: 'Ochenaa Radio', artwork: [{ src: st.favicon && st.favicon.startsWith('https://') ? st.favicon : '/logo-192.png', sizes: '192x192' }] });
         navigator.mediaSession.setActionHandler('pause', () => audio.pause());
         navigator.mediaSession.setActionHandler('play', () => audio.play().catch(() => {}));
         navigator.mediaSession.setActionHandler('stop', stop);

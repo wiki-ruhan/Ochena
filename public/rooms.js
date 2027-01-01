@@ -453,8 +453,8 @@
   $('roomShare').onclick = async () => {
     if (!current) return;
     const url = `${location.origin}/?room=${current.id}`;
-    const text = `Join my ${kind} room "${current.title}" on Ochena`;
-    if (navigator.share) { try { await navigator.share({ title: `Ochena ${kind} room`, text, url }); return; } catch { /* fall back to copy */ } }
+    const text = `Join my ${kind} room "${current.title}" on Ochenaa`;
+    if (navigator.share) { try { await navigator.share({ title: `Ochenaa ${kind} room`, text, url }); return; } catch { /* fall back to copy */ } }
     try { await navigator.clipboard.writeText(url); OC.toast('Invite link copied'); }
     catch { prompt('Copy this invite link:', url); }
   };

@@ -43,7 +43,6 @@
   prefs.lang = null;
   if (prefs.mirrorSelf === undefined) prefs.mirrorSelf = true;
   if (prefs.noise === undefined) prefs.noise = true;
-  if (prefs.quickHidden === undefined) prefs.quickHidden = true; // a clean chat screen by default
   let savedName = store.get('ochena.name') || '';
   const genId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const savePrefs = () => store.set('ochena.prefs', JSON.stringify(prefs));
@@ -94,7 +93,16 @@
     resumeKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     try { sessionStorage.setItem('ochena.resume', resumeKey); } catch { /* private mode */ }
   }
-  const socket = io({ auth: cb => cb({ token, name: savedName, device: deviceId, resume: resumeKey }), transports: ['websocket', 'polling'] });
+  // new for every page load: lets the server tell "the same page is back" from "the page was opened again"
+  const bootKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const socket = io({ auth: cb => cb({ token, name: savedName, device: deviceId, resume: resumeKey, boot: bootKey }), transports: ['websocket', 'polling'],
+    reconnectionDelay: 250, reconnectionDelayMax: 1500, randomizationFactor: .2 });
+  // Coming back to the app fires several events at once. Asking for a connection twice makes the server drop both, so ask only once.
+  let asking = true; // io() asks by itself
+  socket.io.on('open', () => { asking = true; }); socket.io.on('close', () => { asking = false; });
+  for (const ev of ['connect', 'connect_error', 'disconnect']) socket.on(ev, () => { asking = false; });
+  function wake() { if (socket.connected || asking) return; asking = true; socket.connect(); setTimeout(() => { if (!socket.connected) asking = false; }, 4000); }
+  socket.on('still-there', ok => { if (typeof ok === 'function') ok(); });
 
   async function api(path, body) {
     const opts = { method: body ? 'POST' : 'GET', headers: {} };
@@ -131,11 +139,14 @@
   // back after a drop: the server kept our chat (and sends what we missed)
   socket.on('resumed', r => {
     wasDisconnected = false;
+    if (chatState === 'idle' && r.chatting && r.partner) return restoreChat(r); // the phone closed this page while it was away
+    if (r.room && !(OC.inRoom && OC.inRoom())) socket.emit('room-leave');
     if (chatState === 'chatting' && !r.chatting) return; // a buffered "partner-left" follows
     if (chatState === 'searching' && !r.chatting) find();
   });
   // the server started a new session for us: the old chat could not be kept
   socket.on('session-new', () => {
+    if (chatState === 'idle') dropSnap();
     if (!wasDisconnected) return;
     wasDisconnected = false;
     if (OC.inRoom && OC.inRoom()) OC.roomLost();
@@ -146,8 +157,37 @@
       find();
     }
   });
-  socket.on('partner-away', () => { if (partner) addSys(`${partner.name}'s connection dropped. Waiting for them to come back…`); });
-  socket.on('partner-back', () => { if (partner) addSys(`${partner.name} is back.`, 'common'); });
+  // they switched to another app: a small word under their name, nothing in the chat
+  socket.on('partner-away', () => { if (partner) { partner.away = true; renderPartner(); } });
+  socket.on('partner-back', () => { if (partner) { partner.away = false; renderPartner(); } });
+
+  // ---- coming back to the app: the chat is exactly as it was ----
+  // Phones close pages they have not shown for a while. The text of the chat is kept in this tab only, until the chat ends.
+  const SNAP = 'ochena.chat';
+  function dropSnap() { try { sessionStorage.removeItem(SNAP); } catch { /* private mode */ } }
+  function keepSnap() {
+    if (chatState !== 'chatting' || !partner || vanish) return dropSnap();
+    const items = [...messagesEl.querySelectorAll('.msg')].filter(d => !d.classList.contains('draft')).slice(-200).map(d => ({
+      w: d.classList.contains('me') ? 'me' : d.classList.contains('them') ? 'them' : 'sys', t: d.dataset.text || (d.classList.contains('media') ? 'A photo, video or voice message' : d.textContent), id: d.dataset.id || null, m: d.classList.contains('media') }));
+    try { sessionStorage.setItem(SNAP, JSON.stringify({ name: partner.name, items, start: chatStart })); } catch { /* full or private */ }
+  }
+  function restoreChat(r) {
+    let snap = null; try { snap = JSON.parse(sessionStorage.getItem(SNAP) || 'null'); } catch { /* start with an empty chat */ }
+    socket.emit('call-end');
+    chatSpace = r.space || null; talk = r.talk || null;
+    showScreen(chatEl); prepareChat();
+    partner = r.partner; setChatState('chatting');
+    if (snap && snap.name === partner.name) {
+      for (const x of snap.items) {
+        if (x.w === 'sys' || x.m) { addSys(x.t); continue; }
+        const d = addMsg(x.t, x.w);
+        if (!x.id) continue;
+        if (x.w === 'me') { allowUnsend(d, x.id); setTick(d, 'sent'); } else { d.dataset.id = x.id; addTheirActions(d, x.id); }
+      }
+    }
+    renderPartner(); startChatTimer(); if (r.since) { chatStart = (snap && snap.start) || r.since; tickChatTimer(); }
+    socket.emit('perms', myPerms); scrollDown(true);
+  }
   socket.on('hello', h => {
     me = h;
     if (token && !h.registered) { token = null; account = null; store.del('ochena.token'); } // expired login
@@ -164,11 +204,15 @@
   socket.on('banned', () => goHome("You've been temporarily blocked after multiple reports."));
   socket.on('disconnect', reason => {
     if (reason === 'io client disconnect') return;
-    wasDisconnected = true;
-    if (chatState !== 'idle' || (OC.inRoom && OC.inRoom())) showReconnecting();
+    wasDisconnected = true; planNotice();
   });
-  function showReconnecting() { $('reconnecting').hidden = false; }
-  function hideReconnecting() { $('reconnecting').hidden = true; }
+  // Say something only when you are looking at the app and the internet has been gone for a few seconds
+  let noticeTimer = null;
+  function planNotice() {
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { if (socket.disconnected && !document.hidden && (chatState !== 'idle' || (OC.inRoom && OC.inRoom()))) $('reconnecting').hidden = false; }, 5000);
+  }
+  function hideReconnecting() { clearTimeout(noticeTimer); $('reconnecting').hidden = true; }
 
   function reconnectSocket() { socket.disconnect(); socket.connect(); }
 
@@ -270,7 +314,7 @@
     const box = $('askFields'); box.innerHTML = '';
     for (const f of fields) {
       const el = document.createElement(f.area ? 'textarea' : 'input');
-      el.className = 'field'; el.name = f.name; el.placeholder = f.label; el.setAttribute('aria-label', f.label); el.required = true; el.maxLength = f.max || 100;
+      el.className = 'field'; el.name = f.name; el.placeholder = f.label; el.setAttribute('aria-label', f.label); el.required = true; el.maxLength = f.max || 100; if (f.value) el.value = f.value;
       if (f.area) el.rows = 5; else el.type = f.type || 'text';
       el.autocomplete = f.auto || 'off';
       box.appendChild(el);
@@ -287,7 +331,7 @@
   };
   for (const id of ['askSheet', 'codeSheet', 'blockSheet', 'reportSheet']) $(id).addEventListener('click', e => { if ((id !== 'codeSheet' && e.target.id === id) || e.target.closest('[data-close]')) $(id).classList.remove('open'); });
   // ask the server over the socket, as a promise
-  OC.request = (ev, d) => new Promise((ok, no) => socket.timeout(10000).emit(ev, d, (err, r) => (err ? no(new Error('Check your connection and try again.')) : r && r.ok ? ok(r) : no(new Error((r && r.error) || 'That did not work. Try again.')))));
+  OC.request = (ev, d) => new Promise((ok, no) => socket.timeout(10000).emit(ev, d, (err, r) => (err ? no(new Error('Check your connection and try again.')) : r && r.ok ? ok(r) : no(Object.assign(new Error((r && r.error) || 'That did not work. Try again.'), { field: r && r.field })))));
   function showCode(code) { if (!code) return; $('codeText').textContent = code; $('codeSheet').classList.add('open'); }
   $('codeCopy').onclick = async () => { try { await navigator.clipboard.writeText($('codeText').textContent); toast('Copied'); } catch { toast('Write it down'); } };
   $('forgotBtn').onclick = () => OC.ask({ title: 'Reset your password', go: 'Reset',
@@ -295,7 +339,7 @@
     run: async v => { const r = await api('/api/recover', v); token = r.token; store.set('ochena.token', token); applyAccount(r.account); reconnectSocket(); showCode(r.code); } });
   const shutSettings = () => $('settingsSheet').classList.remove('open');
   $('setCode').onclick = () => { shutSettings(); OC.ask({ title: 'New recovery code', note: 'Your old code stops working.', go: 'Get code', fields: [{ name: 'password', label: 'Your password', type: 'password', auto: 'current-password' }], run: async v => showCode((await api('/api/recovery-code', v)).code) }); };
-  $('setDelete').onclick = () => { shutSettings(); OC.ask({ title: 'Delete my account', note: 'Your friends, saved chats, letters and Meet profile are deleted now. This cannot be undone.', go: 'Delete for good', fields: [{ name: 'password', label: 'Your password', type: 'password', auto: 'current-password' }], run: async v => { await api('/api/delete-account', v); $('logoutBtn').click(); toast('Your account is deleted'); } }); };
+  $('setDelete').onclick = () => { shutSettings(); OC.ask({ title: 'Delete my account', note: 'Your friends, saved chats, letters and Meet profile are deleted now. This cannot be undone.', go: 'Delete for good', fields: [account && account.google ? { name: 'password', label: `Type your name: ${account.username}` } : { name: 'password', label: 'Your password', type: 'password', auto: 'current-password' }], run: async v => { await api('/api/delete-account', v); $('logoutBtn').click(); toast('Your account is deleted'); } }); };
   $('setFeedback').onclick = $('footFeedback').onclick = () => { shutSettings(); OC.ask({ title: 'Feedback', go: 'Send', fields: [{ name: 'text', label: 'What should we change?', area: true, max: 1000 }], run: async v => { await OC.request('feedback', v); toast('Thank you'); } }); };
   $('setBlocked').onclick = async () => {
     shutSettings(); $('blockSheet').classList.add('open');
@@ -389,6 +433,7 @@
         prefs[key] = v; savePrefs(); renderSegs(); profileChanged(); sendPresence();
         if (key === 'gender') renderIdentity();
         if (key === 'place' && v === 'city' && !prefs.city) { toast('Choose your city first'); $('cityInput').focus(); }
+        if (key === 'place' && v === 'campus' && !prefs.campus) { toast('Choose your university first'); $('campusInput').focus(); }
       };
     });
   });
@@ -424,10 +469,10 @@
   // =====================================================================
   // Matching + chat
   // =====================================================================
-  $('tapStart').onclick = () => { chatSpace = null; $('startForm').requestSubmit(); };
+  $('tapStart').onclick = () => { chatSpace = null; wantCampus = null; $('startForm').requestSubmit(); };
   $('startForm').addEventListener('submit', async e => {
     e.preventDefault();
-    chatSpace = null; // the home form is the everyday pool
+    chatSpace = null; wantCampus = null; // the home form is the everyday pool
     $('homeError').textContent = '';
     if (!account) {
       let v = $('guestNameInput').value.trim();
@@ -464,7 +509,7 @@
   });
 
   const NAV_OF = { home: 'home', chat: 'home', rooms: 'rooms', room: 'rooms', friends: 'friends', dm: 'friends', help: 'help',
-    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', meet: 'meet', talk: 'talk' };
+    chithi: 'chithi', spaces: 'spaces', support: 'spaces', games: 'spaces', radio: 'spaces', campus: 'spaces', meet: 'meet', talk: 'talk' };
   const navOf = el => {
     if (el.id === 'chat' && chatSpace) return chatSpace === 'voicematch' || chatSpace === 'subject' ? 'talk' : 'spaces';
     if ((el.id === 'rooms' || el.id === 'room') && OC.roomKind !== 'voice') return OC.roomKind === 'video' ? 'vrooms' : 'spaces';
@@ -501,7 +546,7 @@
     const inRoom = OC.inRoom && OC.inRoom();
     if (where === 'help') { showScreen($('help')); return; }
     // pages you can open in the middle of a chat (it keeps going)
-    if (['chithi', 'spaces', 'games', 'support', 'radio', 'meet', 'talk'].includes(where)) {
+    if (['chithi', 'spaces', 'games', 'support', 'radio', 'meet', 'talk', 'campus'].includes(where)) {
       if (where === 'support' && chatState !== 'idle' && !(OC.sosWaiting && OC.sosWaiting())) {
         if (!confirm('Leave this chat to ask for support?')) return;
         leaveStranger();
@@ -512,6 +557,7 @@
       if (where === 'radio' && OC.openRadio) OC.openRadio();
       if (where === 'meet' && OC.openMeet) OC.openMeet();
       if (where === 'talk') renderTalk();
+      if (where === 'campus') renderCampus();
       return;
     }
     if (where === 'home') {
@@ -590,6 +636,7 @@
   }
   function setSearchText(title, sub) {
     if (!title && bySubject()) title = subjectOf(prefs.talkTopic).title;
+    else if (!title && wantCampus) title = `Someone from ${wantCampus}`;
     else if (!title && chatSpace) { title = `Looking for someone in ${SPACE_LABEL[chatSpace]}…`; }
     $('searchTitle').textContent = title || 'Looking for someone…';
     $('searchSub').textContent = sub || '';
@@ -629,23 +676,49 @@
     setChatState('searching');
     renderPartner();
   }
+  var wantCampus = null; // "someone from BUET", chosen on the Campus page
   const bySubject = () => chatSpace === 'voicematch' || chatSpace === 'subject';
   const findPayload = () => ({
     gender: prefs.gender, purpose: prefs.purpose, matchWith: prefs.matchWith, interests: prefs.interests,
     avatar: account ? account.avatar : (Number.isInteger(prefs.avatar) ? prefs.avatar : undefined), perms: myPerms,
-    age: prefs.age || null, city: prefs.city || null, lang: null, mood: prefs.mood || null, space: chatSpace,
+    age: prefs.age || null, city: prefs.city || null, lang: null, mood: prefs.mood || null, mbti: prefs.mbti || null, campus: prefs.campus || null, wantCampus, space: chatSpace,
     topic: bySubject() ? subjectOf(prefs.talkTopic).id : null, role: bySubject() ? prefs.talkRole || 'both' : null,
     place: prefs.place || null, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
   function find() {
     prepareChat();
     clearTimeout(busyTimer);
+    if (wantCampus) busyTimer = setTimeout(() => { if (chatState === 'searching' && wantCampus) setSearchText('Anyone who is here now'); }, 25000);
     if (bySubject()) { clearTalkTimer(); busyTimer = setTimeout(() => { if (chatState === 'searching' && bySubject()) setSearchText('Anyone who is here now'); }, 12000); }
     if (!socket.connected) return; // 'connect' will call find()
     socket.emit('find', findPayload());
   }
   var busyTimer = null;
 
+  // ---- Campus: every university, and how many people from it are here ----
+  let campusNow = {};
+  function renderCampus() {
+    const list = [...new Set([...LISTS.CAMPUSES, ...Object.keys(campusNow)])];
+    if (document.activeElement !== $('campusMine')) $('campusMine').value = prefs.campus || '';
+    $('campusGrid').replaceChildren(...list.map(c => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'campus-tile' + (prefs.campus === c ? ' mine' : '');
+      const n = document.createElement('b'), k = document.createElement('small'); n.textContent = c; k.textContent = campusNow[c] ? `${campusNow[c]} here` : '';
+      b.append(n, k);
+      b.onclick = () => OC.actions(c, [
+        { label: `Chat with someone from ${c}`, run: () => campusChat(c) },
+        { label: `${c} chithi`, run: () => { go('chithi'); OC.wallFor(c); } },
+        ...(prefs.campus === c ? [] : [{ label: `I am from ${c}`, run: () => { prefs.campus = c; syncAbout(); aboutChanged({ campus: c }); renderCampus(); } }]),
+      ]);
+      return b;
+    }));
+  }
+  function campusChat(c) {
+    if (!ensureReady()) return;
+    if (OC.inRoom && OC.inRoom()) OC.leaveRoom();
+    if (chatState !== 'idle') leaveStranger();
+    chatSpace = null; wantCampus = c;
+    showScreen(chatEl); find(); setSearchText(`Someone from ${c}`);
+  }
   // ---- Voice: pick a subject, say whether you want to share or listen, and talk ----
   let voiceScene = null, homeScene = null, callScene = null;
   function paintStage(el, t) {
@@ -824,16 +897,20 @@
   }
   function renderPartner() {
     const on = !!partner;
-    if (on) setFace($('pFace'), partner.avatar, partner.gender, partner.founder); else { $('pFace').textContent = '?'; $('pFace').classList.remove('female', 'founder'); }
+    if (on) setFace($('pFace'), partner.avatar, partner.gender, partner.founder || partner.vip); else { $('pFace').textContent = '?'; $('pFace').classList.remove('female', 'founder'); }
     $('pName').textContent = on ? partner.name : chatState === 'ended' ? 'Chat ended' : 'Looking for someone…';
     const tags = $('pTags');
     tags.innerHTML = '';
     if (on) {
+      if (partner.away) addTag('Away', false, 'away-tag');
       if (partner.founder) addTag('Founder', false, 'founder-tag');
+      else if (partner.vip) addTag(partner.vip, false, 'founder-tag');
       if (partner.friend) addTag('Friend', true);
       if (partner.gender) addTag(GENDER_LABEL[partner.gender], false, 'g-' + partner.gender);
       if (partner.age) addTag(String(partner.age));
       if (partner.city) addTag(partner.city, partner.city === prefs.city);
+      if (partner.campus) addTag(partner.campus, !!prefs.campus && partner.campus.toLowerCase() === prefs.campus.toLowerCase());
+      if (partner.mbti) addTag(partner.mbti, partner.mbti === prefs.mbti);
       if (partner.days >= 3) addTag(`${partner.days} days here`, false, 'days-tag');
       if (partner.mood) addTag(MOOD_LABEL[partner.mood] || partner.mood);
       if (partner.vibes >= 3) addTag(`\u2665 ${partner.vibes}`, false, 'vibe-tag');
@@ -846,7 +923,7 @@
       t.className = 'tag' + (hot ? ' hot' : '') + (extra ? ' ' + extra : ''); t.textContent = text; tags.appendChild(t);
     }
     const founderChat = !!(on && partner.founder && !(account && account.founder));
-    chatEl.classList.toggle('with-founder', !!(on && partner.founder));
+    chatEl.classList.toggle('with-founder', !!(on && (partner.founder || partner.vip)));
     chatEl.classList.toggle('with-her', !!(on && partner.gender === 'female' && !partner.founder));
     chatEl.classList.toggle('with-him', !!(on && partner.gender === 'male' && !partner.founder));
     // people can't skip the founder: Next and Dislike are off (ending the chat and Report still work)
@@ -863,7 +940,7 @@
     videoBtn.classList.remove('locked');
     videoBtn.setAttribute('aria-label', 'Video call');
     friendBtn.hidden = !on || !!partner.friend;
-    $('quickBar').hidden = !on;
+    $('blockBtn').disabled = !on;
     $('tpVideo').classList.toggle('on', videoOk);
     plusBtn.disabled = !on;
     attachBtn.disabled = voiceBtn.disabled = !on;
@@ -876,7 +953,7 @@
     if (!on) { msgInput.value = ''; showTyping(false); }
     reportBtn.disabled = !on;
     $('dislikeBtn').disabled = !on; $('menuDislike').disabled = !on; $('menuSnooze').disabled = !on;
-    if (!on) { $('hiChip').hidden = true; $('topicChip').hidden = true; }
+    if (!on) hideOpeners();
     $('theirPerms').hidden = !on;
     $('tpCalls').classList.toggle('on', callsOk);
     $('tpMedia').classList.toggle('on', mediaOk);
@@ -888,7 +965,7 @@
 
   const noSkip = () => {
     if (!(partner && partner.founder && !(account && account.founder))) return false;
-    toast(`${partner.name} is the founder of Ochena, so this chat can't be skipped. Tap back to end it.`);
+    toast(`${partner.name} is the founder of Ochenaa, so this chat can't be skipped. Tap back to end it.`);
     buzz(30); return true;
   };
   nextBtn.onclick = () => { if (noSkip()) return; if (chatState !== 'idle') find(); };
@@ -913,13 +990,17 @@
     leaveStranger(); find();
   };
   socket.on('snoozed', ({ name, minutes }) => toast(`Snoozed ${name} for ${minutes} minutes`));
-  $('hiChip').onclick = () => { $('hiChip').hidden = true; sendText('Hi'); };
+  // Hi, today's question and a few openers sit in one row above the typing box. The row goes away as soon as either of you says something.
+  function hideOpeners() { $('hiChip').hidden = true; $('topicChip').hidden = true; hideStarters(); }
+  for (const ev of ['chat', 'sticker', 'media', 'poll', 'game', 'call-incoming']) socket.on(ev, hideOpeners);
+  socket.on('draft', t => { if (t) hideOpeners(); });
+  $('hiChip').onclick = () => sendText('Hi');
   const TOPICS = ['What made you smile today?', 'Cha or coffee?', 'Best food in your city?', 'One place you want to visit?', 'Last song you played?',
     'Morning person or night owl?', 'What are you learning these days?', 'Your comfort movie?', 'Rain or winter?', 'A small thing that makes your day?',
     'If you could live anywhere?', 'Favourite street food?', 'Books or series?', 'What would you do with a free day?', 'Best advice you ever got?',
     'Cricket or football?', 'Dream job as a kid?', 'Something you are proud of?', 'Your go-to adda spot?', 'One word for this week?'];
   function todayTopic() { const d = new Date(); return TOPICS[(d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate()) % TOPICS.length]; }
-  $('topicChip').onclick = () => { $('topicChip').hidden = true; sendText($('topicChip').textContent); };
+  $('topicChip').onclick = () => sendText($('topicChip').textContent);
   // the bars float over the messages, so the list needs room under and above them
   if (window.ResizeObserver) {
     const ro = new ResizeObserver(() => {
@@ -937,12 +1018,15 @@
     find();
     setSearchText('Report sent');
   };
-  $('menuBlock').onclick = () => {
-    closeMenu();
-    if (!partner || !confirm(`Block ${partner.name}? You won't meet each other again.`)) return;
+  // Block: for today (you don't meet again for 24 hours) or for good
+  function askBlock() {
+    if (!partner) return;
     const name = partner.name;
-    socket.emit('block', {}, r => { if (r && r.ok) { toast(`${name} is blocked`); if (chatState !== 'idle') find(); } });
-  };
+    const block = today => socket.emit('block', { today }, r => { if (!r || !r.ok) return toast('Try again in a moment'); toast(today ? `You won't meet ${name} today` : `${name} is blocked`); if (chatState !== 'idle') find(); });
+    OC.actions(`Block ${name}?`, [{ label: 'Block for today', danger: true, run: () => block(true) }, { label: 'Block for good', danger: true, run: () => block(false) }]);
+  }
+  $('blockBtn').onclick = askBlock;
+  $('menuBlock').onclick = () => { closeMenu(); askBlock(); };
   $('menuLetter').onclick = () => { closeMenu(); if (partner && OC.writeToPartner) OC.writeToPartner(partner); };
   document.addEventListener('keydown', e => {
     if (!chatEl.classList.contains('active') || e.key !== 'Escape') return;
@@ -959,12 +1043,13 @@
     $('searchScreen').classList.remove('open');
     document.body.classList.remove('searching');
     partner = null; game = null;
-    clearMessages();
+    clearMessages(); dropSnap();
   }
   function goHome(errorText) {
-    const sp = chatSpace;
+    const sp = chatSpace, fromCampus = wantCampus;
     leaveStranger();
-    chatSpace = null;
+    chatSpace = null; wantCampus = null;
+    if (fromCampus && !errorText) { go('campus'); return; }
     if (sp && !errorText) { go(sp === 'voicematch' || sp === 'subject' ? 'talk' : 'spaces'); return; }
     showScreen(homeEl);
     $('homeError').textContent = errorText || '';
@@ -1005,6 +1090,7 @@
   }
   function syncAbout() {
     $('ageInput').value = prefs.age || ''; $('cityInput').value = prefs.city || '';
+    $('mbtiInput').value = prefs.mbti || ''; $('campusInput').value = $('campusMine').value = prefs.campus || '';
     setMoodUi($('moodInput'), $('moodCustom'), prefs.mood);
   }
   const cleanCustom = v => v.replace(/[^\p{L}\p{N} '\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
@@ -1030,6 +1116,9 @@
     $('moodCustom').value = v;
     prefs.mood = v.length >= 2 ? v : null; aboutChanged({ mood: prefs.mood });
   };
+  const cleanCampus = v => { const t = String(v || '').replace(/[^\p{L}\p{N} .&'\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24); return t.length < 2 ? null : LISTS.CAMPUSES.find(x => x.toLowerCase() === t.toLowerCase()) || t; };
+  $('mbtiInput').onchange = () => { prefs.mbti = $('mbtiInput').value || null; aboutChanged({ mbti: prefs.mbti }); };
+  $('campusInput').onchange = $('campusMine').onchange = e => { prefs.campus = cleanCampus(e.target.value); syncAbout(); aboutChanged({ campus: prefs.campus }); };
   syncAbout();
 
   // the other person changed something mid-chat
@@ -1047,6 +1136,7 @@
     $('pfName').disabled = !!account;
     $('pfName').title = account ? 'Account names can\'t be changed' : '';
     $('pfAge').value = prefs.age || ''; $('pfCity').value = prefs.city || '';
+    $('pfCampus').value = prefs.campus || ''; $('pfMbti').value = prefs.mbti || '';
     setMoodUi($('pfMood'), $('pfMoodCustom'), prefs.mood);
     $('pfError').textContent = '';
     $('profileSub').textContent = partner ? `Changes show up for ${partner.name} straight away.` : 'Shown to the people you meet.';
@@ -1067,12 +1157,12 @@
     if (!account && name.length < 2) { $('pfError').textContent = 'Your name needs at least 2 characters.'; return; }
     let mood = $('pfMood').value || null;
     if (mood === '__custom') { const c = cleanCustom($('pfMoodCustom').value); mood = c.length >= 2 ? c : null; }
-    const fields = { age, city: $('pfCity').value || null, mood, lang: null };
+    const fields = { age, city: $('pfCity').value || null, mood, lang: null, campus: cleanCampus($('pfCampus').value), mbti: $('pfMbti').value || null };
     if (!account) fields.name = name;
     socket.timeout(8000).emit('profile-update', fields, (err, r) => {
       if (err || !r) { $('pfError').textContent = 'Could not save. Try again.'; return; }
       if (!r.ok) { $('pfError').textContent = r.error; return; }
-      Object.assign(prefs, { age: fields.age, city: fields.city, mood: fields.mood, lang: fields.lang });
+      Object.assign(prefs, { age: fields.age, city: fields.city, mood: fields.mood, lang: fields.lang, campus: fields.campus, mbti: fields.mbti });
       savePrefs(); syncAbout(); sendPresence();
       if (!account && r.name) { savedName = r.name; store.set('ochena.name', savedName); me.name = r.name; }
       renderIdentity();
@@ -1089,7 +1179,7 @@
     $('pcSince').textContent = (partner.registered ? 'Has an account' : 'Guest') + (chatStart ? `. Talking for ${sinceText()}` : '');
     const rows = [
       ['Gender', partner.gender ? GENDER_LABEL[partner.gender] : null], ['Age', partner.age], ['City', partner.city],
-      ['Mood', MOOD_LABEL[partner.mood]], ['Chat language', LANG_LABEL[partner.lang]],
+      ['University', partner.campus], ['MBTI', partner.mbti], ['Personality', MOOD_LABEL[partner.mood] || partner.mood], ['Chat language', LANG_LABEL[partner.lang]],
       ['Interests', (partner.interests || []).join(', ') || null],
       ['In common', (partner.interests || []).filter(x => prefs.interests.includes(x)).join(', ') || null],
     ];
@@ -1111,7 +1201,7 @@
   function stopChatTimer() { chatStart = 0; clearInterval(chatTimerInt); $('chatTimer').hidden = true; }
 
   // ----- conversation starters -----
-  const STARTERS = ['Hi! How is your day going?', 'Hey, what brings you to Ochena?', 'Hello! Where are you chatting from?',
+  const STARTERS = ['Hi! How is your day going?', 'Hey, what brings you to Ochenaa?', 'Hello! Where are you chatting from?',
     'Hi there. What have you been up to today?', 'Hey! Seen any good movies lately?', 'Hello! What kind of music are you into?',
     'Hi! Morning person or night owl?', 'Hey, what is something that made you smile this week?', 'Hi! Tea or coffee?'];
   function showStarters() {
@@ -1270,9 +1360,9 @@
     if (document.hidden) buzz(40);
     if (!document.hidden) return;
     unreadTitle++;
-    document.title = `(${unreadTitle}) New message · Ochena`;
+    document.title = `(${unreadTitle}) New message | Ochenaa`;
     if (prefs.notify && 'Notification' in window && Notification.permission === 'granted') {
-      try { const n = new Notification('Ochena', { body: text.slice(0, 120), icon: '/logo-192.png', tag: 'ochena-msg' }); n.onclick = () => { window.focus(); n.close(); }; } catch { /* not supported */ }
+      try { const n = new Notification('Ochenaa', { body: text.slice(0, 120), icon: '/logo-192.png', tag: 'ochena-msg' }); n.onclick = () => { window.focus(); n.close(); }; } catch { /* not supported */ }
     }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { unreadTitle = 0; document.title = baseTitle; } });
@@ -1281,11 +1371,10 @@
   // Chat extras: time + sent/seen dots, formatting, swipe to reply, emoji,
   // stickers, edit, copy, vanish mode, polls, nudge, voice typing
   // =====================================================================
-  const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   function addMeta(d, mine) {
+    if (!mine) return; // messages carry no time, only the sent and seen dots on your own
     const m = document.createElement('span'); m.className = 'mmeta';
-    const t = document.createElement('time'); t.textContent = clock(new Date()); m.appendChild(t);
-    if (mine) { const k = document.createElement('span'); k.className = 'ticks'; k.dataset.state = 'pending'; k.innerHTML = '<i></i><i></i>'; k.setAttribute('aria-label', 'Sending'); m.appendChild(k); }
+    { const k = document.createElement('span'); k.className = 'ticks'; k.dataset.state = 'pending'; k.innerHTML = '<i></i><i></i>'; k.setAttribute('aria-label', 'Sending'); m.appendChild(k); }
     d.appendChild(m);
   }
   function setTick(d, state) {
@@ -1380,7 +1469,8 @@
   function applyEdit(d, text) {
     const t = d.querySelector('.mtext'); if (!t) return;
     t.textContent = ''; renderRichText(t, text); d.dataset.text = text;
-    const meta = d.querySelector('.mmeta');
+    let meta = d.querySelector('.mmeta');
+    if (!meta) { meta = document.createElement('span'); meta.className = 'mmeta'; d.appendChild(meta); }
     if (meta && !meta.querySelector('.edited')) { const e = document.createElement('span'); e.className = 'edited'; e.textContent = 'edited'; meta.prepend(e); }
     d.classList.remove('flash'); void d.offsetWidth; d.classList.add('flash');
   }
@@ -1465,7 +1555,7 @@
     const d = addSticker(k, 'me', id);
     d.dataset.at = Date.now();
     allowUnsend(d, id);
-    hideStarters(); closeEmoji();
+    hideOpeners(); closeEmoji();
     socket.timeout(15000).emit('sticker', { id, s: k }, (err, r) => { if (!err && r && r.ok) setTick(d, 'sent'); else d.classList.add('failed'); });
   }
   socket.on('sticker', ({ id, s: k }) => {
@@ -1646,7 +1736,7 @@
 
   // export the conversation as a text file, to keep the memory
   function chatTranscript(box, title) {
-    const lines = [title, `Saved from Ochena on ${new Date().toLocaleString()}`, ''];
+    const lines = [title, `Saved from Ochenaa on ${new Date().toLocaleString()}`, ''];
     box.querySelectorAll('.msg:not(.draft), .poll-card, .game-card').forEach(el => {
       if (el.classList.contains('poll-card')) {
         lines.push(`[Poll] ${el.querySelector('.poll-q')?.textContent || ''}`);
@@ -1766,7 +1856,7 @@
         y += it.h;
       }
       g.fillStyle = C.sys; g.font = fSmall; g.textAlign = 'center';
-      g.fillText('Ochena \u00B7 talk to someone new', W / 2, H - 50); g.textAlign = 'left';
+      g.fillText('Ochenaa \u00B7 talk to someone new', W / 2, H - 50); g.textAlign = 'left';
       const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
       files.push(new File([blob], `${fileBase}${pages.length > 1 ? ' part ' + (pi + 1) : ''}.png`, { type: 'image/png' }));
     }
@@ -1785,7 +1875,7 @@
     const day = new Date().toISOString().slice(0, 10);
     closeMenu();
     toast('Making the picture…');
-    const r = await saveChatImage(chatItems(messagesEl, who), `Ochena chat with ${who}`, `Ochena chat with ${safeName(who)} ${day}`);
+    const r = await saveChatImage(chatItems(messagesEl, who), `Ochenaa chat with ${who}`, `Ochenaa chat with ${safeName(who)} ${day}`);
     if (r !== 'cancelled') toast(r === 'shared' ? 'Chat picture ready' : 'Chat picture saved to your downloads');
   };
   OC.chatTranscript = chatTranscript; OC.downloadText = downloadText; OC.safeName = safeName; OC.saveChatImage = (...a) => saveChatImage(...a);
@@ -1795,26 +1885,6 @@
   msgInput.addEventListener('focus', () => { if (coarse.matches) { document.body.classList.add('typing-mode'); setTimeout(fitViewport, 60); } });
   msgInput.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== msgInput) { document.body.classList.remove('typing-mode'); fitViewport(); } }, 120); });
 
-  // games bar: swipe it down (or tap the handle) to hide, swipe up to bring it back
-  function setQuick(hidden) {
-    prefs.quickHidden = hidden; savePrefs();
-    chatEl.classList.toggle('quick-off', hidden);
-    $('quickHandle').setAttribute('aria-expanded', String(!hidden));
-    $('quickHandle').setAttribute('aria-label', hidden ? 'Show games' : 'Hide games');
-  }
-  $('quickHandle').onclick = () => setQuick(!prefs.quickHidden);
-  let qy = null;
-  [$('quickBar'), $('quickHandle')].forEach(el => {
-    el.addEventListener('touchstart', e => { qy = e.touches[0].clientY; }, { passive: true });
-    el.addEventListener('touchend', e => {
-      if (qy === null) return;
-      const dy = e.changedTouches[0].clientY - qy; qy = null;
-      if (dy > 30 && !prefs.quickHidden) setQuick(true);
-      else if (dy < -30 && prefs.quickHidden) setQuick(false);
-    }, { passive: true });
-  });
-  setQuick(!!prefs.quickHidden);
-
   // keep the connection alive while minimised: a held Web Lock stops Chrome from freezing the tab
   var releaseLock = null; // var: renderPartner can run before this line
   function keepAlive(on) {
@@ -1823,9 +1893,15 @@
     } else if (!on && releaseLock) { releaseLock(); releaseLock = null; }
   }
   OC.keepAlive = keepAlive;
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && socket.disconnected) socket.connect(); });
-  window.addEventListener('pageshow', () => { if (socket.disconnected) socket.connect(); });
-  window.addEventListener('online', () => { if (socket.disconnected) socket.connect(); });
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); hideReconnecting(); keepSnap(); return; }
+    if (socket.disconnected) { wake(); planNotice(); return; }
+    // after a while in the background a connection can look open and be dead: ask, and open a new one if nobody answers
+    if (hiddenAt && Date.now() - hiddenAt > 10000) socket.timeout(2500).emit('ping-me', null, err => { if (err && socket.connected) { try { socket.io.engine.close(); } catch { /* it closes by itself */ } } });
+  });
+  window.addEventListener('pageshow', wake);
+  window.addEventListener('online', wake);
   // closing the tab (not just switching apps) ends the chat right away, so the other person isn't left waiting
   const leaving = () => { try { socket.emit('leaving'); } catch { /* closing anyway */ } };
   window.addEventListener('pagehide', e => { if (!e.persisted) leaving(); });
@@ -1845,7 +1921,7 @@
   // =====================================================================
   const SET_DEFAULTS = { theme: 'system', size: 'm', sound: true, notify: false, starters: true };
   for (const [k, v] of Object.entries(SET_DEFAULTS)) if (prefs[k] === undefined) prefs[k] = v;
-  // Themes: Auto, Light, Dark, Ochena Night (built from the logo), Rose, Ocean
+  // Themes: Auto, Light, Dark, Ochenaa Night (built from the logo), Rose, Ocean
   const PALETTE = { ochena: 'dark', rose: 'light', ocean: 'light' };
   const BAR = { light: '#F3F4F1', dark: '#111A18', ochena: '#0B1424', rose: '#FBF3F5', ocean: '#F1F5F9' };
   function applySettings() {
@@ -1926,7 +2002,7 @@
     }
     prefs.notify = $('setNotify').checked; savePrefs();
   };
-  $('settingsBtn').onclick = () => { applySettings(); $('adminOpen').hidden = !(account && account.founder); $('setCode').hidden = $('setDelete').hidden = !(account && !account.founder); $('settingsSheet').classList.add('open'); };
+  $('settingsBtn').onclick = () => { applySettings(); $('adminOpen').hidden = !(account && account.founder); $('setDelete').hidden = !(account && !account.founder && !account.vip); $('setCode').hidden = $('setDelete').hidden || !!account.google; $('settingsSheet').classList.add('open'); };
   // ---- founder panel: live numbers, reports, blocks, announcement ----
   let adminTimer = null;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -1965,42 +2041,41 @@
   $('settingsSheet').addEventListener('click', e => { if (e.target.id === 'settingsSheet') $('settingsSheet').classList.remove('open'); });
   $('shareApp').onclick = async () => {
     const url = location.origin + '/';
-    const text = 'Talk to someone new on Ochena';
-    if (navigator.share) { try { await navigator.share({ title: 'Ochena', text, url }); return; } catch { /* fall back */ } }
+    const text = 'Talk to someone new on Ochenaa';
+    if (navigator.share) { try { await navigator.share({ title: 'Ochenaa', text, url }); return; } catch { /* fall back */ } }
     try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere to invite friends.'); } catch { toast(url); }
   };
-  // Get the web app: installs Ochena on the home screen (Android: prompt, iPhone: Share > Add to Home Screen)
+  // Get the web app: installs Ochenaa on the home screen (Android: prompt, iPhone: Share > Add to Home Screen)
   let installEvt = null;
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function renderInstall() {
-    $('getAppLabel').textContent = standalone() ? 'Ochena is installed' : 'Get the web app';
-    $('getApp').disabled = standalone();
+    $('getAppLabel').textContent = standalone() ? 'Ochenaa is installed' : 'Get the web app';
+    $('getApp').disabled = standalone(); $('homeGetApp').hidden = standalone();
   }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; toast('Ochena is on your home screen'); renderInstall(); $('installHelp').hidden = true; });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('Ochenaa is on your home screen'); renderInstall(); });
   // "What's new" note on Home, once per update; it never covers anything
   // home: extra options stay folded unless you opened them last time
   if ($('moreOpts')) { $('moreOpts').open = !!prefs.moreOpen; $('moreOpts').addEventListener('toggle', () => { prefs.moreOpen = $('moreOpts').open; savePrefs(); }); }
   if ($('setHideIp')) { $('setHideIp').checked = !!prefs.hideIp; $('setHideIp').onchange = e => { prefs.hideIp = e.target.checked; savePrefs(); }; }
-  $('getApp').onclick = async () => {
-    const help = $('installHelp');
+  async function getApp() {
     if (installEvt) {
       installEvt.prompt();
-      const r = await installEvt.userChoice.catch(() => null);
-      installEvt = null;
-      if (r && r.outcome === 'accepted') return;
+      await installEvt.userChoice.catch(() => null);
+      installEvt = null; renderInstall(); return;
     }
-    help.textContent = isIOS
-      ? 'On iPhone or iPad: open Ochena in Safari, tap the Share button, then "Add to Home Screen".'
-      : 'Open your browser menu (the three dots) and tap "Install app" or "Add to Home screen".';
-    help.hidden = false;
-  };
+    OC.actions(isIOS ? 'In Safari: tap Share, then Add to Home Screen' : 'Open the browser menu (three dots), then tap Install app or Add to Home screen', []);
+  }
+  $('getApp').onclick = () => { $('settingsSheet').classList.remove('open'); getApp(); };
+  $('homeGetApp').onclick = getApp;
   renderInstall();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }
 
+  $('todayBox').open = prefs.todayOpen ?? innerWidth >= 900;
+  $('todayBox').addEventListener('toggle', () => { prefs.todayOpen = $('todayBox').open; savePrefs(); });
   applySettings();
   const yr = $('yr'); if (yr) yr.textContent = new Date().getFullYear();
 
@@ -2027,6 +2102,7 @@
   }
   function showStats(st) {
     if (!st) return;
+    if (st.campuses) { const was = JSON.stringify(campusNow); campusNow = st.campuses; if (was !== JSON.stringify(campusNow) && $('campus').classList.contains('active')) renderCampus(); }
     if (st.subjects) $('talkTopic').querySelectorAll('button').forEach(b => { const n = st.subjects[b.dataset.v]; b.lastChild.textContent = n ? `${n} here` : ''; });
     if (typeof st.online === 'number') $('doorOnline').textContent = `${st.online} online`;
     if ('waitSec' in st) { $('waitEst').hidden = !st.waitSec; if (st.waitSec) $('waitSec').textContent = st.waitSec < 60 ? `~${st.waitSec}s` : `~${Math.round(st.waitSec / 60)} min`; }
@@ -2060,7 +2136,7 @@
   listedEl.onchange = () => { prefs.listed = listedEl.checked; $('setListed').checked = prefs.listed; savePrefs(); sendPresence(); };
   function sendPresence() {
     const named = !!account || !!savedName;
-    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose, mood: prefs.mood || null, city: prefs.city || null, age: prefs.age || null, avatar: !account && Number.isInteger(prefs.avatar) ? prefs.avatar : undefined });
+    socket.emit('presence', { listed: !!prefs.listed && named, gender: prefs.gender, purpose: prefs.purpose, mood: prefs.mood || null, city: prefs.city || null, age: prefs.age || null, mbti: prefs.mbti || null, campus: prefs.campus || null, avatar: !account && Number.isInteger(prefs.avatar) ? prefs.avatar : undefined });
   }
   window.addEventListener('ochena:profile', sendPresence);
 
@@ -2122,8 +2198,8 @@
       b.type = 'button'; b.className = 'person-tile'; b.dataset.status = x.status; b.disabled = !open;
       b.dataset.pub = x.pub; b.dataset.sig = sig; b.style.animationDelay = Math.min(idx, 12) * 40 + 'ms';
       const f = document.createElement('span'); f.className = 'face';
-      setFace(f, x.avatar, x.gender, x.founder);
-      if (x.founder) b.classList.add('is-founder');
+      setFace(f, x.avatar, x.gender, x.founder || x.vip);
+      if (x.founder || x.vip) b.classList.add('is-founder');
       const dot = document.createElement('i'); dot.className = 'st-dot';
       const fw = document.createElement('span'); fw.className = 'tile-face'; fw.append(f, dot);
       const n = document.createElement('b'); n.textContent = x.name;
@@ -2215,7 +2291,6 @@
     c.appendChild(row);
   }
   function sendText(v) {
-    $('hiChip').hidden = true; $('topicChip').hidden = true;
     if (!v || !partner) return false;
     if (URL_RE.test(v) && !partner.perms.links) {
       requestPerm('links');
@@ -2228,7 +2303,7 @@
     allowUnsend(d, id);
     const rp = replyTo; clearReply();
     if (rp) addQuote(d, rp.text, rp.mine ? 'You' : partner.name, rp.id);
-    hideStarters(); careCard(v);
+    hideOpeners(); careCard(v);
     socket.timeout(15000).emit('chat', { id, text: v, reply: rp }, (err, r) => {
       if (!err && r && r.ok) { setTick(d, 'sent'); if (r.cleaned) toast('Some words were hidden. The Suvro zone is for clean talk.'); return; }
       d.classList.add('failed');
@@ -2279,7 +2354,6 @@
   function sendTyping(on) { if (on !== typingSent && partner) { typingSent = on; socket.emit('typing', on); } }
   socket.on('chat', m => {
     draftEl.remove();
-    if (messagesEl.querySelectorAll('.msg.me:not(.draft), .msg.them:not(.draft)').length >= 2) hideStarters();
     const d = addMsg(m.text, 'them');
     d.dataset.id = m.id;
     if (m.reply) addQuote(d, m.reply.text, m.reply.mine ? (partner ? partner.name : 'Them') : 'You', m.reply.id);
@@ -2353,7 +2427,7 @@
     scrollDown(false);
   }
   socket.on('draft', t => showDraft(typeof t === 'string' ? t : ''));
-  socket.on('no-skip', ({ name }) => toast(`${name} is the founder of Ochena, so this chat can't be skipped.`));
+  socket.on('no-skip', ({ name }) => toast(`${name} is the founder of Ochenaa, so this chat can't be skipped.`));
   function showTyping(on) { typingEl.classList.toggle('on', !!on); }
 
   // Keep reading older messages without being pulled down; show a "New messages" button instead
@@ -2384,7 +2458,7 @@
       a.append(hostEl, urlEl);
       a.onclick = ev => {
         ev.preventDefault(); ev.stopPropagation();
-        if (confirm(`Open ${host}?\n\nYou're leaving Ochena. Only open links from people you trust.`)) window.open(href, '_blank', 'noopener,noreferrer');
+        if (confirm(`Open ${host}?\n\nYou're leaving Ochenaa. Only open links from people you trust.`)) window.open(href, '_blank', 'noopener,noreferrer');
       };
       el.appendChild(a);
       last = m.index + raw.length;
@@ -2497,7 +2571,7 @@
     renderCallMini();
     holdAwake(s === 'active' && callVideo);
     if (s === 'active' && 'mediaSession' in navigator) {
-      try { navigator.mediaSession.metadata = new MediaMetadata({ title: callVideo ? 'Ochena video call' : 'Ochena call', artist: partner ? partner.name : 'Stranger', artwork: [{ src: '/logo-192.png', sizes: '192x192', type: 'image/png' }] }); } catch { /* fine */ }
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: callVideo ? 'Ochenaa video call' : 'Ochenaa call', artist: partner ? partner.name : 'Stranger', artwork: [{ src: '/logo-192.png', sizes: '192x192', type: 'image/png' }] }); } catch { /* fine */ }
     }
   }
   // minimise the call to keep texting; the chat gets the whole screen
@@ -2979,7 +3053,7 @@
   const DARES = [
     'Send a voice message singing one line of your favourite song.', 'Describe your room in exactly five words.',
     'Type your next message with your eyes closed.', 'Tell a joke, even a bad one.', 'Read your last message out loud like a news presenter, as a voice message.',
-    "Write a two-line poem about the other person's name.", 'Describe your day as a movie title.', "Say 'Ochena' in three different accents in a voice message.",
+    "Write a two-line poem about the other person's name.", 'Describe your day as a movie title.', "Say 'Ochenaa' in three different accents in a voice message.",
     'Name five things you can see right now.', 'Give the other person a nickname and explain why.', 'Talk for 20 seconds about potatoes in a voice message.',
     "Make up a short story that starts with 'Once on a rickshaw…'", 'Write your next three messages in capital letters.',
     'Rate your own cooking out of ten, honestly.', 'Hum a tune in a voice message and let them guess it.', 'Describe the weather where you are like a poet.',
@@ -3003,10 +3077,6 @@
 
   $('iceItem').onclick = () => { closeSheetEl('plusSheet'); sendIcebreaker(); };
   $('todItem').onclick = () => { closeSheetEl('plusSheet'); inviteGame('tod'); };
-  $('qTod').onclick = () => inviteGame('tod');
-  $('qWyr').onclick = () => inviteGame('wyr');
-  $('qIce').onclick = () => sendIcebreaker();
-  $('qTtl').onclick = () => sendTtl(true);
   $('ttlItem').onclick = () => { closeSheetEl('plusSheet'); sendTtl(true); };
   $('profileItem').onclick = () => { closeSheetEl('plusSheet'); openProfile(); };
   // Two truths and a lie: one person writes three things about themselves, the other spots the lie
@@ -3211,7 +3281,7 @@
     if (!partner) return;
     addSys(friendBtn.getAttribute('aria-pressed') === 'true'
       ? `${partner.name} wants to be friends too.`
-      : `${partner.name} wants to be friends. Tap the add friend button to accept.`, 'common');
+      : `${partner.name} wants to be friends. Open the chat menu and tap Add friend to accept.`, 'common');
   });
   socket.on('heart-result', r => {
     if (!partner) return;
@@ -3549,7 +3619,8 @@
 
   // ---------- shared with rooms.js and friends.js ----------
   Object.assign(OC, { refreshWho: () => refreshWho(),
-    go,
+    go, api, savePrefs, vip: () => account && (account.founder || account.vip),
+    signIn: r => { token = r.token; store.set('ochena.token', token); applyAccount(r.account); reconnectSocket(); if (r.code) showCode(r.code); },
     socket, $, setFace, AVATARS, PURPOSE_LABEL, genId, toast, showScreen, ensureReady, goHome, leaveStranger, renderRichText,
     myName: () => (account ? account.username : savedName || me.name),
     getIce: async () => {
